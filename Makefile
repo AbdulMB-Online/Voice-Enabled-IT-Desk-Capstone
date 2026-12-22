@@ -1,5 +1,5 @@
 # CI runs `make check`, so a pass here means a pass there.
-.PHONY: check install hooks format lint types imports test build-set
+.PHONY: check docker-check install hooks format lint types imports test build-set
 
 check: install lint types imports test build-set
 
@@ -30,3 +30,8 @@ test:
 
 build-set:
 	uv run python evals/policy_set/check_policy_set.py
+
+# The same checks in a container with no network.
+docker-check:
+	docker build --tag deskagent-check .
+	docker run --rm --network none deskagent-check

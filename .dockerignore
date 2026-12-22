@@ -1,0 +1,24 @@
+# Allowlist: everything stays out of the image unless it is named here.
+*
+
+!.dockerignore
+!.python-version
+!Makefile
+!pyproject.toml
+!uv.lock
+!env.example
+!deskagent
+!tests
+!tools
+!evals
+!data/build
+!data/policies
+!feedback/build_labels.json
+
+# Local files inside the folders above.
+**/.env*
+**/.state
+**/__pycache__
+**/*.pyc
+**/.coverage
+**/.DS_Store
