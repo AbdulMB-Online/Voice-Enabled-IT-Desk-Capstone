@@ -1,6 +1,6 @@
 # Voice-Enabled IT Service Desk: participant package
 
-> **Our calls.** We build and test against our own set of 80 calls, in `data/build/`. The client's 49 development calls are kept out of this repository on purpose, so they can test us later. The brief and the files in `docs/` still mention them. See `PLAN.md` and `CLAUDE.md` for the rules.
+> **Our calls.** We build and test against our own set of 355 calls, generated from the policies, in `data/build/`. The client's 49 development calls are kept out of this repository on purpose, so they can test us later. The brief and the files in `docs/` still mention them. See `PLAN.md` and `CLAUDE.md` for the rules.
 
 Start with the [capstone brief](BRIEF.md), the [domain primer](domain-primer.docx), and the [voice guide](docs/VOICE_GUIDE.md).
 
@@ -15,10 +15,10 @@ Start with the [capstone brief](BRIEF.md), the [domain primer](domain-primer.doc
 | `docs/OUTPUT_CONTRACT.md`   | The structured outcome your system produces for each call                                                     |
 | `docs/ASSESSMENT.md`        | Automated gates, rubric, and presentation agenda                                                              |
 | `docs/VOICE_GUIDE.md`       | How the simulated calls relate to live speech, and tooling options                                            |
-| `data/build/dataset.json`   | Our build world: 80 calls and the records behind them. Read it through the API, as on the holdout             |
+| `data/build/dataset.json`   | Our build world: 355 calls and the records behind them. Read it through the API, as on the holdout             |
 | `data/policies/`            | Policy library, including a superseded procedure                                                              |
 | `feedback/build_labels.json` | Expected handling of the build-set calls                                                                      |
-| `evals/build_set/`          | How the build set was made and checked. `REVIEW.md` explains each expected answer                             |
+| `evals/policy_set/`         | How the build set is made and checked. `SCENARIOS.md` lists every scenario and its policy section             |
 | `tools/runtime.py`          | The mock service                                                                                              |
 | `tools/evaluate.py`         | The automated checker                                                                                         |
 
