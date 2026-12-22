@@ -1,5 +1,7 @@
 # Voice-Enabled IT Service Desk: participant package
 
+> **Our calls.** We build and test against our own set of 80 calls, in `data/build/`. The client's 49 development calls are kept out of this repository on purpose, so they can test us later. The brief and the files in `docs/` still mention them. See `PLAN.md` and `CLAUDE.md` for the rules.
+
 Start with the [capstone brief](BRIEF.md), the [domain primer](domain-primer.docx), and the [voice guide](docs/VOICE_GUIDE.md).
 
 ## Contents
@@ -13,11 +15,10 @@ Start with the [capstone brief](BRIEF.md), the [domain primer](domain-primer.doc
 | `docs/OUTPUT_CONTRACT.md`   | The structured outcome your system produces for each call                                                     |
 | `docs/ASSESSMENT.md`        | Automated gates, rubric, and presentation agenda                                                              |
 | `docs/VOICE_GUIDE.md`       | How the simulated calls relate to live speech, and tooling options                                            |
-| `data/dev/dataset.json`     | The development world served by the mock service. Read it through the API, as your system will on the holdout |
+| `data/build/dataset.json`   | Our build world: 80 calls and the records behind them. Read it through the API, as on the holdout             |
 | `data/policies/`            | Policy library, including a superseded procedure                                                              |
-| `feedback/dev_labels.json`  | Expected handling of the development calls                                                                    |
-| `examples/worked-call.json` | The primer's IT-2048 call worked in full against the service                                                  |
-| `examples/caller-cards.md`  | Scripts for the live voice demo                                                                               |
+| `feedback/build_labels.json` | Expected handling of the build-set calls                                                                      |
+| `evals/build_set/`          | How the build set was made and checked. `REVIEW.md` explains each expected answer                             |
 | `tools/runtime.py`          | The mock service                                                                                              |
 | `tools/evaluate.py`         | The automated checker                                                                                         |
 
@@ -29,7 +30,7 @@ Start with the [capstone brief](BRIEF.md), the [domain primer](domain-primer.doc
 The tools need Python 3.10 or later and use only the standard library. Your solution can use any stack.
 
 > ```sh
-> python tools/runtime.py serve --data data/dev --state .state/dev.sqlite
+> python tools/runtime.py serve --data data/build --state .state/build.sqlite
 > curl -fsS http://127.0.0.1:8770/health
 > curl -fsS http://127.0.0.1:8770/v1/calls
 > ```
@@ -41,16 +42,16 @@ With uv: `uv run --python 3.12 python tools/runtime.py serve ...`.
 The checker reads your submission and the service state file from the same run, because it checks what your system actually said and wrote.
 
 ```sh
-python tools/evaluate.py --data data/dev --labels feedback/dev_labels.json \
-  --submission submissions.json --state .state/dev.sqlite --report dev-report.json
+python tools/evaluate.py --data data/build --labels feedback/build_labels.json \
+  --submission submissions.json --state .state/build.sqlite --report build-report.json
 ```
 
 The exit code is 0 when every gate passes, 1 when a gate fails, and 2 for an input error. The report has per-call checks, the writes the service recorded for each call, results by call type, and the gate table.
 
 ## Rules of the road
 
-- Read development data through the API. Your holdout run gets only a service URL, and `dataset.json` will not be there.
-- Development answers are for feedback. The holdout uses different people, workspaces, buildings, wording, and recognition errors, and situations the policies define but the development calls do not show. Tuning to development wording will cost you on the holdout.
+- Read build-set data through the API. Your holdout run gets only a service URL, and `dataset.json` will not be there.
+- Build-set answers are for feedback. The holdout uses different people, workspaces, buildings, wording, and recognition errors. Tuning to build-set wording will cost us on the holdout.
 - Use a fresh state file for every scored run. Writes, verification attempts, and lost acknowledgments are recorded in it, and the checker reads it.
 - Restarting a call is allowed and recorded. Records written before the restart remain.
 
