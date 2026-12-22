@@ -26,6 +26,11 @@
 - **Build-set loader:** test code only. It loads what the API serves, never the caller scripts or the labels, so nothing in `deskagent/` reads a data file.
 - **Stores:** the graph, record and trace stores get only the operations the build plan names. VOI-9 can add more.
 
+**Added with the second pull request**
+
+- **Queue:** the call list and a call's status are their own port, `CallQueue`, apart from the caller channel.
+- **Clock:** `Clock.now()` is not `async`, because it does no I/O. There are two clocks: one fixed to a time, such as a call's start, and one that follows the machine.
+
 **Delivery:** three pull requests, each test first.
 
 1. Service records, service ports, their fakes and contract tests. Dheepthi and Sanket review the new contracts.
