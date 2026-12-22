@@ -6,3 +6,7 @@ __pycache__/
 .env
 .env.*
 Reference Docs/
+
+# Kept local, not shared through the repo
+AI_Coding_Team_Guide.md
+decision.md
