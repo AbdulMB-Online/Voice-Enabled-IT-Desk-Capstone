@@ -168,3 +168,29 @@ class RecordKind(StrEnum):
     TICKET = "ticket"
     ENTITLEMENTS = "entitlements"
     DEVICES = "devices"
+
+
+class PushResult(StrEnum):
+    APPROVED = "approved"
+    DENIED = "denied"
+
+
+class IdentityMethod(StrEnum):
+    PUSH = "push"
+    APP_SESSION = "app_session"
+
+
+class IncidentStatus(StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+
+
+class IncidentFilter(StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+    ALL = "all"
+
+
+class ArticleStatus(StrEnum):
+    CURRENT = "current"
+    ARCHIVED = "archived"

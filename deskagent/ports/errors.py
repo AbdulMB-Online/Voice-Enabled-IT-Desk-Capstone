@@ -1,0 +1,53 @@
+"""Why a port could not do what was asked.
+
+Each message is fixed, so nothing about a caller or a record can reach a log through one.
+"""
+
+from typing import ClassVar
+
+
+class PortError(Exception):
+    message: ClassVar[str] = "the request to an outside system failed"
+
+    def __init__(self) -> None:
+        super().__init__(self.message)
+
+
+class NotFound(PortError):
+    message = "no such record"
+
+
+class NotAuthorized(PortError):
+    message = "the caller may not use this record"
+
+
+class CallerNotVerified(NotAuthorized):
+    message = "the caller is not verified"
+
+
+class ActionNotPermitted(PortError):
+    message = "the desk may not take this action"
+
+
+class InvalidRequest(PortError):
+    message = "the request is missing something or names something unknown"
+
+
+class CallNotActive(PortError):
+    message = "the call has not started or has ended"
+
+
+class AttemptLimitReached(PortError):
+    message = "no more verification attempts are allowed on this call"
+
+
+class IdentityUnavailable(PortError):
+    message = "the identity service could not send the push, which is not a result"
+
+
+class WriteOutcomeUnknown(PortError):
+    message = "the write may or may not have been recorded, so look before trying again"
+
+
+class ServiceUnreachable(PortError):
+    message = "the service could not be reached"
