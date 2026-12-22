@@ -1,0 +1,28 @@
+# Contracts
+
+`deskagent/contracts/` holds everything that passes between owners. Import from `deskagent.contracts`. The package imports nothing else from `deskagent`. Why they look like this: [VOI-3](../adr/VOI-3-shared-contracts.md).
+
+| Passes | Contract | Read it from data with |
+|---|---|---|
+| What the caller did | `SpeechEvent`, `NoInputEvent`, `KeypadEvent`, `HangupEvent` | `CALLER_EVENT` |
+| What is known about the call | `CallFacts`, `Need`, `Detail` | `CallFacts` |
+| Who the caller is | `IdentityResult` | `IdentityResult` |
+| Triage's answer | `NeedMore`, `Proceed`, `HandOff` | `DECISION` |
+| A write | `NoteAction`, `TicketAction`, `IncidentAction`, `ReportAction`, `HandoffAction`, inside `WriteProposal` | `WRITE_ACTION` |
+| Approvals and proof | `Confirmation`, `CriticVerdict`, `Receipt` | the class |
+| The step log | `ResolutionStep` | the class |
+| What the agent says | one class per act | `AGENT_TURN` |
+| One submission entry | `SubmissionEntry`, `Citation` | the class |
+
+One example of each is in `deskagent/contracts/examples/`, telling `CALL-B011`. The `section_hash` there is a placeholder until VOI-19 defines it.
+
+## Things to know when using them
+
+- **Stale approvals.** Compare `action.fingerprint` with `Confirmation.action_fingerprint`, `proposal.fingerprint` with `CriticVerdict.proposal_fingerprint`, and both `facts_revision` values with `CallFacts.revision`. The contracts carry these; the guard gateway has to check them.
+- **Caller text and digits are `SecretStr`.** Dumping a contract writes `**********` in their place, so a dump cannot be replayed.
+- **Service responses** need `model_validate(..., extra="ignore")` in the adapter.
+- **A new member of a union** needs a `Tag`, and the union uses `discriminate(...)`. Pydantic's own discriminator repeats an unknown value in the error message.
+
+## Changing a contract
+
+Agree it with everyone affected, change the model, its example and its tests in a small pull request of its own.
