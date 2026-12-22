@@ -1,0 +1,14 @@
+{
+  "seq": 4,
+  "at": "2026-09-03T13:04:00",
+  "actor": "ticket",
+  "detail": {
+    "kind": "write",
+    "write": "ticket",
+    "reference": "IT-5001"
+  },
+  "evidence_ids": [
+    "DESK-ACCESS-2026"
+  ],
+  "result": "ok"
+}

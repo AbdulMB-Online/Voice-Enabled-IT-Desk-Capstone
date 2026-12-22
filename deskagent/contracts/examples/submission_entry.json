@@ -1,0 +1,21 @@
+{
+  "call_id": "CALL-B011",
+  "outcome": "new_request",
+  "case_type": "service_request",
+  "verification": "verified_session",
+  "caller_employee_id": "EMP-6931",
+  "service_id": "RES-451",
+  "reference": "IT-5001",
+  "next_owner": "GRP-ACCESS",
+  "article_id": null,
+  "affected_count": null,
+  "deadline": null,
+  "citations": [
+    {
+      "claim": "The resource owner approves this request.",
+      "source_id": "DESK-ACCESS-2026",
+      "quote": "A request names the exact resource and access level. The approver is the resource owner."
+    }
+  ],
+  "note": "The caller asked for read-only access to the Larkspur Glen workspace for a new project. Request IT-5001 is open with GRP-ACCESS and waits for the resource owner's approval. No access has been granted."
+}

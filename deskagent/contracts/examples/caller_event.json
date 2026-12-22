@@ -1,0 +1,10 @@
+{
+  "type": "speech",
+  "barge_in": false,
+  "nbest": [
+    {
+      "text": "good morning im starting on a project and need read only access to lark spare glen",
+      "confidence": 0.82
+    }
+  ]
+}

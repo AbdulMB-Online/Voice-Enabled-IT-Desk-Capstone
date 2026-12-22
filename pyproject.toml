@@ -127,6 +127,28 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Contracts import nothing else from deskagent"
+type = "forbidden"
+source_modules = ["deskagent.contracts"]
+forbidden_modules = [
+    "deskagent.adapters",
+    "deskagent.agents",
+    "deskagent.bootstrap",
+    "deskagent.cli",
+    "deskagent.domain",
+    "deskagent.graph",
+    "deskagent.guardrails",
+    "deskagent.notifier",
+    "deskagent.observability",
+    "deskagent.orchestration",
+    "deskagent.policy",
+    "deskagent.ports",
+    "deskagent.records",
+    "deskagent.resilience",
+    "deskagent.settings",
+]
+
+[[tool.importlinter.contracts]]
 name = "Contracts and ports sit at the bottom"
 type = "layers"
 layers = ["deskagent.ports", "deskagent.contracts"]

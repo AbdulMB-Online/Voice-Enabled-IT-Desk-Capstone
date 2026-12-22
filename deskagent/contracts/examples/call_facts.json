@@ -1,0 +1,22 @@
+{
+  "call_id": "CALL-B011",
+  "revision": 2,
+  "channel": "app",
+  "started_at": "2026-09-03T13:04:00",
+  "needs": [
+    {
+      "number": 1,
+      "statement": "Starting on a project and needs read-only access to a workspace.",
+      "resource": {
+        "value": "RES-451",
+        "status": "confirmed",
+        "turn": 2
+      },
+      "access_level": {
+        "value": "read-only",
+        "status": "confirmed",
+        "turn": 2
+      }
+    }
+  ]
+}
