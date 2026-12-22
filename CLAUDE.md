@@ -150,6 +150,7 @@ Use the state file from the same run when you check a submission. Reset it befor
 make install    # uv sync --locked; uv provides Python 3.11
 make check      # what CI runs: lint, mypy --strict, import rules, tests with coverage, build-set check
 make format     # ruff format and safe fixes
+make docker-check  # make check in a container with no network (docs/components/docker.md)
 uv run python -m deskagent.cli check-config --mode offline --service-url http://127.0.0.1:8770
 ```
 

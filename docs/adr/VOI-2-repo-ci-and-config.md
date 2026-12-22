@@ -30,5 +30,5 @@
 - The offline harness joins CI with VOI-8, when there is an agent to run.
 - The app never reads `.env` itself. `uv` or Docker loads it.
 - Logs are JSON from the standard library, with known secret values removed.
-- Docker files arrive with the database (VOI-9).
+- Docker files arrive with the database (VOI-9). Changed 2026-12-22: a test image was added early (`docs/components/docker.md`). Compose and the database still come with VOI-9.
 - The planted-secret test covers a config error and a simulated adapter failure. The real failed model call is added in VOI-7.
