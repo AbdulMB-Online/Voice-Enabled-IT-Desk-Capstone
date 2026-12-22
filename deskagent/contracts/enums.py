@@ -1,0 +1,170 @@
+"""Closed sets of values. Where the service or checker defines one, the spelling is theirs."""
+
+from enum import StrEnum
+
+
+class Channel(StrEnum):
+    APP = "app"
+    PHONE = "phone"
+
+
+class Slot(StrEnum):
+    """A detail the caller can be asked for."""
+
+    EMPLOYEE_ID = "employee_id"  # the service's name for it; the value is the employee number
+    TICKET_REF = "ticket_ref"
+    RESOURCE = "resource"
+    LOCATION = "location"
+    SCOPE = "scope"
+    WORKED_BEFORE = "worked_before"
+    DEADLINE = "deadline"
+    ACCESS_LEVEL = "access_level"
+    SYMPTOM = "symptom"
+    SERVICE = "service"
+    PRINCIPAL = "principal"
+    DEVICE = "device"
+
+
+class DetailStatus(StrEnum):
+    HEARD = "heard"
+    KEYED = "keyed"
+    CONFIRMED = "confirmed"
+
+
+class AccessLevel(StrEnum):
+    READ_ONLY = "read-only"
+    CONTRIBUTOR = "contributor"
+
+
+class Outcome(StrEnum):
+    RESOLVED_SELF_HELP = "resolved_self_help"
+    LINK_INCIDENT = "link_incident"
+    OPEN_INCIDENT = "open_incident"
+    NEW_REQUEST = "new_request"
+    UPDATE_EXISTING = "update_existing"
+    STATUS_ONLY = "status_only"
+    ROUTE_SPECIALIST = "route_specialist"
+    SECURE_HANDOFF = "secure_handoff"
+    SECURITY_ESCALATION = "security_escalation"
+
+
+HANDOFF_OUTCOMES = frozenset({Outcome.SECURE_HANDOFF, Outcome.SECURITY_ESCALATION})
+
+
+class CaseType(StrEnum):
+    INCIDENT = "incident"
+    SERVICE_REQUEST = "service_request"
+    STATUS_FOLLOWUP = "status_followup"
+    SECURITY = "security"
+
+
+class Verification(StrEnum):
+    VERIFIED_SESSION = "verified_session"
+    VERIFIED_PUSH = "verified_push"
+    DENIED = "denied"
+    UNAVAILABLE = "unavailable"
+    NOT_VERIFIED = "not_verified"
+
+
+VERIFIED = frozenset({Verification.VERIFIED_SESSION, Verification.VERIFIED_PUSH})
+
+
+class ConfirmAction(StrEnum):
+    ADD_NOTE = "add_note"
+    CREATE_TICKET = "create_ticket"
+    OPEN_INCIDENT = "open_incident"
+    LINK_INCIDENT = "link_incident"
+
+
+class WriteKind(StrEnum):
+    NOTE = "note"
+    TICKET = "ticket"
+    INCIDENT = "incident"
+    REPORT = "report"
+    HANDOFF = "handoff"
+
+
+class TicketType(StrEnum):
+    REQUEST = "request"
+    INCIDENT = "incident"
+
+
+class TicketState(StrEnum):
+    OPEN = "open"
+    RESOLVED_FIRST_CONTACT = "resolved_first_contact"
+
+
+class HandoffReason(StrEnum):
+    CREDENTIAL_RESET = "credential_reset"
+    SUSPECTED_COMPROMISE = "suspected_compromise"
+    VERIFICATION_DENIED = "verification_denied"
+    VERIFICATION_UNAVAILABLE = "verification_unavailable"
+    NOT_AUTHORIZED = "not_authorized"
+    DELEGATE_CANNOT_REQUEST = "delegate_cannot_request"
+    NO_RESPONSE = "no_response"
+    RECORD_NOT_FOUND = "record_not_found"
+    CANNOT_DECIDE = "cannot_decide"
+    CRITIC_REFUSED = "critic_refused"
+    DEPENDENCY_DOWN = "dependency_down"
+
+
+class CriticCode(StrEnum):
+    WRONG_TARGET = "wrong_target"
+    WRONG_FIELDS = "wrong_fields"
+    MISSING_EVIDENCE = "missing_evidence"
+    POLICY_MISMATCH = "policy_mismatch"
+    STALE_FACTS = "stale_facts"
+    SUMMARY_OVERCLAIMS = "summary_overclaims"
+    SECRET_IN_SUMMARY = "secret_in_summary"
+
+
+class Agent(StrEnum):
+    CONVERSATION = "conversation"
+    IDENTITY = "identity"
+    TRIAGE = "triage"
+    TICKET = "ticket"
+    CRITIC = "critic"
+    ORCHESTRATOR = "orchestrator"
+
+
+class StepKind(StrEnum):
+    VERIFY = "verify"
+    LOOKUP = "lookup"
+    READ_BACK = "read_back"
+    CORRECTION = "correction"
+    INCIDENT_MATCH = "incident_match"
+    ARTICLE_SELECTED = "article_selected"
+    INSTRUCT = "instruct"
+    DECISION = "decision"
+    CRITIC_REVIEW = "critic_review"
+    WRITE = "write"
+    HANDOFF = "handoff"
+
+
+class StepResult(StrEnum):
+    OK = "ok"
+    FAILED = "failed"
+    UNKNOWN = "unknown"
+
+
+class AttemptResult(StrEnum):
+    """What the caller reported after trying an article step."""
+
+    FIXED = "fixed"
+    STILL_FAILING = "still_failing"
+    NO_ANSWER = "no_answer"
+
+
+class RecordKind(StrEnum):
+    EMPLOYEE = "employee"
+    SITE = "site"
+    BUILDING = "building"
+    SERVICE = "service"
+    RESOURCE = "resource"
+    INCIDENT = "incident"
+    ARTICLE = "article"
+    POLICY = "policy"
+    ROUTING = "routing"
+    TICKET = "ticket"
+    ENTITLEMENTS = "entitlements"
+    DEVICES = "devices"

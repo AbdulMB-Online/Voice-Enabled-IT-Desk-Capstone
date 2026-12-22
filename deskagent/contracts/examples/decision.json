@@ -1,0 +1,27 @@
+{
+  "need_number": 1,
+  "facts_revision": 2,
+  "kind": "proceed",
+  "outcome": "new_request",
+  "case_type": "service_request",
+  "write": {
+    "kind": "ticket",
+    "type": "request",
+    "requester_id": "EMP-6931",
+    "subject_id": "RES-451",
+    "assignee_group": "GRP-ACCESS",
+    "access_level": "read-only",
+    "approver_id": "EMP-9807",
+    "state": "open"
+  },
+  "next_owner": "GRP-ACCESS",
+  "service_id": "RES-451",
+  "rules": [
+    {
+      "rule_id": "access.request",
+      "policy_id": "DESK-ACCESS-2026",
+      "section": "1",
+      "section_hash": "placeholder-until-VOI-19"
+    }
+  ]
+}

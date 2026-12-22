@@ -1,0 +1,16 @@
+{
+  "call_id": "CALL-B011",
+  "need_number": 1,
+  "facts_revision": 2,
+  "action": {
+    "kind": "ticket",
+    "type": "request",
+    "requester_id": "EMP-6931",
+    "subject_id": "RES-451",
+    "assignee_group": "GRP-ACCESS",
+    "access_level": "read-only",
+    "approver_id": "EMP-9807",
+    "state": "open"
+  },
+  "text": "Read-only access to Larkspur Glen requested. Awaiting the resource owner's approval."
+}
