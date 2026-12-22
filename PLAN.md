@@ -24,7 +24,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 
 | ID | Ticket | Blocked by | Done when | Status |
 |---|---|---|---|---|
-| VOI-2 | Repo, CI and typed config | – | CI runs lint, types and tests. The app refuses to start on bad config. A planted test secret never appears in logs or errors | To do |
+| VOI-2 | Repo, CI and typed config | – | CI runs lint, types and tests. The app refuses to start on bad config. A planted test secret never appears in logs or errors | In review |
 | VOI-3 | Shared contracts, with CALL-B011 as the worked example | VOI-2 | Pydantic contracts are merged with an example for each, reviewed by all three | To do |
 | VOI-4 | Stubs for every port | VOI-3 | Each stub passes its port's contract tests, including the scripted LLM and in-memory stores | To do |
 | VOI-5 | Guard gateway: allowed calls, authority check, confirmation ledger, secret filter | VOI-3, VOI-4 | Every blocked case in the guardrail tests is blocked before a request leaves | To do |
