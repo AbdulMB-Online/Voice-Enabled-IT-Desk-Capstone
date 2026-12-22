@@ -19,11 +19,25 @@ Start with the [capstone brief](BRIEF.md), the [domain primer](domain-primer.doc
 | `data/policies/`            | Policy library, including a superseded procedure                                                              |
 | `feedback/build_labels.json` | Expected handling of the build-set calls                                                                      |
 | `evals/policy_set/`         | How the build set is made and checked. `SCENARIOS.md` lists every scenario and its policy section             |
+| `deskagent/`                | Our system. Config files are in `deskagent/config/`                                                           |
+| `tests/`                    | Our tests                                                                                                     |
 | `tools/runtime.py`          | The mock service                                                                                              |
 | `tools/evaluate.py`         | The automated checker                                                                                         |
 
 
 
+
+## Set up and check our code
+
+You need [uv](https://docs.astral.sh/uv/). It installs Python 3.11 and the locked versions of everything else.
+
+```sh
+make install   # install dependencies
+make hooks     # once: run ruff before each commit
+make check     # everything CI runs: lint, types, import rules, tests and the build-set check
+```
+
+How configuration works: [docs/components/config.md](docs/components/config.md).
 
 ## Run the service
 

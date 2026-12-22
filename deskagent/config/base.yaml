@@ -1,0 +1,3 @@
+# Shared by every mode. Never put a secret or the service URL in these files.
+logging:
+  level: INFO

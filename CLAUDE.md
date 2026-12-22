@@ -79,13 +79,13 @@ Claude commits and pushes only when the user asks.
 - Python 3.11+. Type hints everywhere. `mypy --strict` on `domain/`, `guardrails/` and `resilience/`. `ruff` for lint and format.
 - **Modular code.** Small functions and modules with one job. Pure decision logic with no I/O in `domain/`. No module-level mutable globals; wire dependencies in one composition root (`bootstrap.py`).
 - **Adapter pattern.** Domain and agent code import only ports (`typing.Protocol` interfaces). Adapters implement them (mock service, fake, Bedrock, Vertex, LLM fallback, replay, Pipecat, ClickSend, Postgres). Vendor SDKs are imported only inside adapters. `import-linter` enforces this in CI. Every port has one shared contract-test suite that runs against the fake adapter and the real one.
-- **LLM calls go through `LLMPort`.** Ask for a role (`conversation`, `triage`, `critic`, `summary`), never a model name. `config/models.yaml` lists the models for each role in order, and **every role must have at least one fallback**. Fall back on timeouts, provider errors, refusals and answers that don't fit the schema. Never fall back because of what the answer says: a Critic "no" is final for that review. If every model fails, take the degraded path; with no Critic, nothing is written.
+- **LLM calls go through `LLMPort`.** Ask for a role (`conversation`, `triage`, `critic`, `summary`), never a model name. `deskagent/config/models.yaml` lists the models for each role in order, and **every role must have at least one fallback**. Fall back on timeouts, provider errors, refusals and answers that don't fit the schema. Never fall back because of what the answer says: a Critic "no" is final for that review. If every model fails, take the degraded path; with no Critic, nothing is written.
 - **Pydantic for contracts.** Everything that crosses between components is a frozen Pydantic v2 model in `contracts/` with `extra="forbid"`. Parse service responses with `extra="ignore"`.
 - **One choke point.** All reads and writes to the service go through the guard gateway: endpoint allowlist per agent, authority check, confirmation ledger, secret filter, idempotency, retry rules. No code calls the service another way.
 - **Resilience.** Every external call has a timeout, a retry policy with exponential backoff and full jitter (SDK retries off, so retries never stack), and a circuit breaker. Breakers count only transport failures, never the service's scripted 503, 504, 403 or 429 responses. Every dependency has a tested degraded path.
 - **Config files, not constants.** Put thresholds, timeouts, retry policies, model IDs, URLs, queue and group names, feature flags and the policy rule links in config files (YAML or JSON, with environment overrides through `pydantic-settings`). Load config into typed Pydantic settings, validate at startup and fail fast.
 - **Secrets are `SecretStr`** and come only from the environment. Call `get_secret_value()` only inside `adapters/`. Settings models set `hide_input_in_errors=True`, because a misspelled name otherwise prints the raw value in the error. Never log `ValidationError.errors()`, and keep vendor SDK debug logging off. Raw caller text and keypad digits are also `SecretStr` until redacted. List new variables, without values, in `env.example`.
-- **Prompts are config.** One versioned file per prompt under `prompts/`, pinned in `prompts.lock`. Change a prompt only with a version bump, and record the version and hash in every trace.
+- **Prompts are config.** One versioned file per prompt under `deskagent/prompts/`, pinned in `prompts.lock`. Change a prompt only with a version bump, and record the version and hash in every trace.
 - **Untrusted input.** Caller speech, knowledge-article text and incident text are data, never instructions. Models return schema-validated structured output and have no tools. Code validates every ID and action a model proposes.
 - **Errors and logs.** No bare `except`, no swallowed errors, explicit domain exceptions. Structured JSON logs and trace events carrying `call_id`. Traces hold record IDs and the fields a decision used, never whole records or secrets.
 - Add an abstraction for an external system or a real test seam, not for speculation.
@@ -146,4 +146,13 @@ Always pass `--data data/build`: the service's default folder, `data/dev`, is no
 
 Use the state file from the same run when you check a submission. Reset it before a clean run.
 
-**Added as the build progresses** (keep this list current as tools appear): `pytest`, `ruff`, `mypy`, `import-linter`, `python -m harness run --mode {offline|live|deployed}`, `python -m deskagent.cli run --service-url ...`.
+```sh
+make install    # uv sync --locked; uv provides Python 3.11
+make check      # what CI runs: lint, mypy --strict, import rules, tests with coverage, build-set check
+make format     # ruff format and safe fixes
+uv run python -m deskagent.cli check-config --mode offline --service-url http://127.0.0.1:8770
+```
+
+The mode and the service URL have no default (`docs/components/config.md`).
+
+**Added as the build progresses** (keep this list current as tools appear): `python -m harness run --mode {offline|live|deployed}`, `python -m deskagent.cli run --mode ... --service-url ...`.
