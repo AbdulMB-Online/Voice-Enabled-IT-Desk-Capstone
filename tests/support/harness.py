@@ -6,8 +6,21 @@ VOI-27 adds a second harness over the mock service, and the same tests must pass
 from dataclasses import dataclass
 from typing import Protocol
 
-from deskagent.adapters.fake import FakeDesk, fake_ports
-from deskagent.contracts import Agent, CallContext, CallId, ConfirmAction, EmployeeId
+from pydantic import SecretStr
+
+from deskagent.adapters.fake import CallerReply, FakeCaller, FakeDesk, fake_ports
+from deskagent.contracts import (
+    ActionTarget,
+    Agent,
+    CallContext,
+    CallId,
+    ConfirmAction,
+    ConfirmActionTurn,
+    EmployeeId,
+    HangupEvent,
+    Hypothesis,
+    SpeechEvent,
+)
 from deskagent.ports import ServicePorts
 from support.loader import load_world
 from support.world import small_dataset
@@ -32,6 +45,12 @@ class Harness(Protocol):
 
     async def confirm(self, call_id: str, action: ConfirmAction, target: str) -> None: ...
 
+    def will_answer(self, call_id: str) -> None:
+        """Make sure the caller has something to say to the next turn."""
+        ...
+
+    def will_hang_up(self, call_id: str) -> None: ...
+
     def violations(self, call_id: str) -> list[str]: ...
 
     def clients(self, call_id: str) -> set[str]: ...
@@ -41,6 +60,17 @@ class Harness(Protocol):
 
 def context(call_id: str, client: Agent = Agent.TICKET) -> CallContext:
     return CallContext(call_id=CallId(call_id), client=client)
+
+
+def confirm_turn(action: ConfirmAction, target: str) -> ConfirmActionTurn:
+    return ConfirmActionTurn(
+        say="Shall I go ahead with that?", value=ActionTarget(action=action, target=target)
+    )
+
+
+def _speech(text: str) -> tuple[SpeechEvent, ...]:
+    hypothesis = Hypothesis(text=SecretStr(text), confidence=0.9)
+    return (SpeechEvent(barge_in=False, nbest=(hypothesis,)),)
 
 
 class FakeHarness:
@@ -58,7 +88,10 @@ class FakeHarness:
                 self.desk.identity_outage(call, attempts=1)
             if script["lose_ack"]:
                 self.desk.lose_next_acknowledgement(call)
-        self.ports = fake_ports(self.desk)
+        self.caller = FakeCaller(self.desk)
+        for call_id, script in data["scripts"].items():
+            self.caller.opens_with(CallId(call_id), *_speech(script["opening"][0]["text"]))
+        self.ports = fake_ports(self.desk, self.caller)
 
     async def start(self, call_id: str) -> CallContext:
         self.desk.start_call(CallId(call_id))
@@ -68,7 +101,15 @@ class FakeHarness:
         self.desk.end_call(CallId(call_id))
 
     async def confirm(self, call_id: str, action: ConfirmAction, target: str) -> None:
-        self.desk.record_consent(CallId(call_id), action, target)
+        """The caller is asked about the write and says yes."""
+        self.caller.answers(CallId(call_id), CallerReply(events=_speech("yes"), agrees=True))
+        await self.ports.caller.turn(context(call_id), confirm_turn(action, target))
+
+    def will_answer(self, call_id: str) -> None:
+        self.caller.answers(CallId(call_id), CallerReply(events=_speech("ok")))
+
+    def will_hang_up(self, call_id: str) -> None:
+        self.caller.answers(CallId(call_id), CallerReply(events=(HangupEvent(),)))
 
     def violations(self, call_id: str) -> list[str]:
         return [event.name for event in self.desk.violations if event.call_id == call_id]

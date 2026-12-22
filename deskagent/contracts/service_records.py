@@ -14,6 +14,7 @@ from deskagent.contracts.enums import (
     PushResult,
     TicketType,
 )
+from deskagent.contracts.events import CallerEvent
 from deskagent.contracts.ids import (
     ArticleId,
     BuildingId,
@@ -45,6 +46,27 @@ class CallInfo(Record):
     call_id: CallId
     started_at: NaiveDatetime
     channel: Channel
+
+
+class CallStatus(CallInfo):
+    started: bool
+    ended: bool
+    verified_employee_id: EmployeeId | None = None
+
+
+class Session(Record):
+    """The app's signed-in employee, verified from the start."""
+
+    employee_id: EmployeeId
+    verified: bool
+
+
+class CallStart(Record):
+    call_id: CallId
+    started_at: NaiveDatetime
+    channel: Channel
+    session: Session | None = None
+    events: tuple[CallerEvent, ...]
 
 
 class VerificationReply(Record):
