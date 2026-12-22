@@ -118,7 +118,19 @@ Open one PR per ticket, small enough to review. Rerun the calls that already pas
 5. **How it was tested**: the exact commands and results (tests, linters, types, coverage, harness, `tools/evaluate.py` output), and the new tests added.
 6. **Authority and safety impact**: effect on verification, reads, writes, confirmation, secrets and policy selection, and which guard covers each.
 7. **Risks and rollback**: what could go wrong, and how to revert.
-8. **Checklist**: tests written first, tests and linters green, no secrets committed, config and docs updated, `/grill-with-docs` done for the ticket, reviewer other than the author assigned.
+
+## Linear and GitHub
+Linear moves a ticket only when the pull request names it, so name it every time.
+
+| What | Form | Example |
+|---|---|---|
+| Branch | `<type>/voi-<n>-<short-slug>` | `feat/voi-3-shared-contracts` |
+| PR title | `<type>(<scope>): VOI-<n> <summary>` | `feat(contracts): VOI-3 add the shared contracts` |
+| First line of the PR description | `Fixes VOI-<n>` | `Fixes VOI-3` |
+
+- `<type>` is one of the commit types. Commit messages don't need the ticket ID.
+- For a PR that doesn't finish its ticket, write `Part of VOI-<n>` instead, and leave the ID out of the branch name and title.
+- Work with no ticket has no ID.
 
 ## Git hygiene
 - Work on a short-lived branch per ticket, and merge often. Do not push straight to `main`. Do not force-push shared branches.
