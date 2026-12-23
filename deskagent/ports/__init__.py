@@ -23,6 +23,11 @@ from deskagent.ports.errors import (
     ServiceUnreachable,
     StoreConflict,
     StoreUnavailable,
+    TransportFailure,
+    TurnOutcomeUnknown,
+    UnexpectedReply,
+    VerificationOutcomeUnknown,
+    WriteAnswerLost,
     WriteOutcomeUnknown,
 )
 from deskagent.ports.graph import GraphReader, GraphRecord, GraphWriter
@@ -86,6 +91,11 @@ __all__ = [
     "TicketWriter",
     "TraceReader",
     "TraceSink",
+    "TransportFailure",
+    "TurnOutcomeUnknown",
+    "UnexpectedReply",
+    "VerificationOutcomeUnknown",
+    "WriteAnswerLost",
     "WriteJournal",
     "WriteOutcomeUnknown",
 ]

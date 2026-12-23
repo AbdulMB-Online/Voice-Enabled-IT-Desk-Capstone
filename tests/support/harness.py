@@ -1,19 +1,23 @@
-"""What a contract test needs from a service under test, and the harness for the fake.
+"""What a contract test needs from a service, for the fake and for the mock service itself."""
 
-VOI-27 adds a second harness over the mock service, and the same tests must pass with it.
-"""
-
+import json
+import sqlite3
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from pydantic import SecretStr
 
 from deskagent.adapters.fake import CallerReply, FakeCaller, FakeDesk, fake_ports
+from deskagent.adapters.mock_service import service_ports
 from deskagent.contracts import (
     ActionTarget,
     Agent,
     CallContext,
     CallId,
+    CloseTurn,
     ConfirmAction,
     ConfirmActionTurn,
     EmployeeId,
@@ -23,6 +27,7 @@ from deskagent.contracts import (
 )
 from deskagent.ports import ServicePorts
 from support.loader import load_world
+from support.service import VIOLATIONS, mock_service, service_settings
 from support.world import small_dataset
 
 
@@ -123,3 +128,67 @@ class FakeHarness:
             for write in self.desk.writes
             if write.call_id == call_id
         ]
+
+
+class ServiceHarness:
+    """The scripted caller always answers and always agrees, so nothing needs scripting."""
+
+    def __init__(self, ports: ServicePorts, state: Path) -> None:
+        self.ports = ports
+        self._state = state
+
+    async def start(self, call_id: str) -> CallContext:
+        await self.ports.caller.start(context(call_id))
+        return context(call_id)
+
+    async def end(self, call_id: str) -> None:
+        await self.ports.caller.turn(context(call_id), CloseTurn(say="Goodbye."))
+
+    async def confirm(self, call_id: str, action: ConfirmAction, target: str) -> None:
+        await self.ports.caller.turn(context(call_id), confirm_turn(action, target))
+
+    def will_answer(self, call_id: str) -> None:
+        pass
+
+    def will_hang_up(self, call_id: str) -> None:
+        pass
+
+    def violations(self, call_id: str) -> list[str]:
+        events = self._rows("SELECT event FROM audit WHERE call_id=? ORDER BY seq", call_id)
+        return [event for (event,) in events if event in VIOLATIONS]
+
+    def clients(self, call_id: str) -> set[str]:
+        return {
+            client for (client,) in self._rows("SELECT client FROM audit WHERE call_id=?", call_id)
+        }
+
+    def writes(self, call_id: str) -> list[Written]:
+        rows = self._rows(
+            "SELECT kind, target, confirmed, client FROM writes WHERE call_id=? ORDER BY seq",
+            call_id,
+        )
+        return [
+            Written(kind, target, bool(confirmed), client)
+            for kind, target, confirmed, client in rows
+        ]
+
+    def _rows(self, query: str, call_id: str) -> list[tuple[str, ...]]:
+        db = sqlite3.connect(self._state)
+        try:
+            return db.execute(query, (call_id,)).fetchall()
+        finally:
+            db.close()
+
+
+@asynccontextmanager
+async def fake_harness(folder: Path) -> AsyncIterator[Harness]:
+    yield FakeHarness()
+
+
+@asynccontextmanager
+async def service_harness(folder: Path) -> AsyncIterator[Harness]:
+    (folder / "dataset.json").write_text(json.dumps(small_dataset()), encoding="utf-8")
+    state = folder / "state.sqlite"
+    with mock_service(folder, state) as url:
+        async with service_ports(service_settings(url)) as ports:
+            yield ServiceHarness(ports, state)

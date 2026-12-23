@@ -69,5 +69,31 @@ class StoreUnavailable(PortError):
     message = "the store could not be reached"
 
 
-class ServiceUnreachable(PortError):
+class TransportFailure(PortError):
+    """The service gave no usable answer. Only these count towards a circuit breaker."""
+
+    message = "the service gave no usable answer"
+
+
+class ServiceUnreachable(TransportFailure):
+    """A read failed, or the request never left."""
+
     message = "the service could not be reached"
+
+
+class WriteAnswerLost(WriteOutcomeUnknown, TransportFailure):
+    """The write was sent. Handle it as any other write with an unknown outcome."""
+
+
+class VerificationOutcomeUnknown(TransportFailure):
+    """The push may have been denied, so never send another. Read the call's status instead."""
+
+    message = "the push was sent but its answer was lost, so do not send another"
+
+
+class TurnOutcomeUnknown(TransportFailure):
+    message = "the turn was sent but the caller's answer was lost"
+
+
+class UnexpectedReply(PortError):
+    message = "the service answered a read in a way we do not understand"

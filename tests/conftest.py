@@ -7,7 +7,13 @@ from pathlib import Path
 
 import pytest
 
-BASE_YAML = "logging:\n  level: INFO\n"
+BASE_YAML = """\
+logging:
+  level: INFO
+service:
+  connect_timeout_seconds: 2
+  read_timeout_seconds: 10
+"""
 
 
 @pytest.fixture(autouse=True)

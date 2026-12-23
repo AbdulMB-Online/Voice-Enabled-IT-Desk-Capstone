@@ -9,7 +9,9 @@ URL = "http://127.0.0.1:8770"
 
 
 def test_load_settings_value_only_in_base_is_used(config_dir: Callable[..., Path]) -> None:
-    folder = config_dir(base="logging:\n  level: WARNING\n")
+    folder = config_dir()
+    base = folder / "base.yaml"
+    base.write_text(base.read_text(encoding="utf-8").replace("INFO", "WARNING"), encoding="utf-8")
 
     settings = load_settings(config_dir=folder, mode="offline", service_url=URL)
 
