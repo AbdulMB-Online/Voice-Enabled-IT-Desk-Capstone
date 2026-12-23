@@ -24,11 +24,13 @@ FAMILIES = {
     "security": ("DESK-SECURITY-2026",),
     "voice": ("DESK-VOICE-2026",),
 }
+
+
 def main() -> int:
     texts = {path.stem: path.read_text(encoding="utf-8") for path in POLICIES.glob("*.md")}
     data = seed_rule_file(texts, FAMILIES, QUEUE)
     DEFAULT_RULE_FILE.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    print(f"wrote {DEFAULT_RULE_FILE.relative_to(ROOT)}")  # noqa: T201
+    print(f"wrote {DEFAULT_RULE_FILE.relative_to(ROOT)}")
     return 0
 
 
