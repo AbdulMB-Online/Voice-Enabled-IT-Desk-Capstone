@@ -39,3 +39,27 @@ _Avoid_: redacted text, which is what is left after it is removed
 **Read-back**:
 Saying a **Heard detail** to the caller so they can agree to it or correct it.
 _Avoid_: confirmation, which is the caller's answer
+
+**In force**:
+A policy is in force for a call when its effective date is on or before the call's start. Only the call's own start date decides, never today's date or the date of a ticket.
+_Avoid_: current, active
+
+**Policy family**:
+Policies that replace one another over time, such as the two triage policies. At most one of them is in force for a call.
+_Avoid_: policy version
+
+**Rule**:
+One thing the desk does or refuses because of a policy, tied to the exact section that backs it.
+_Avoid_: check, guard
+
+**Section hash**:
+A fingerprint of a policy section's text, kept with each **Rule** so a reworded section is noticed.
+_Avoid_: checksum
+
+**Blocked rule**:
+A **Rule** the desk will not apply, because its policy is not **in force** or its section no longer matches its **Section hash**. The call is handed off.
+_Avoid_: disabled rule
+
+**Policy book**:
+The policies and **Rules** that apply to one call, fixed by the call's start date.
+_Avoid_: policy cache
