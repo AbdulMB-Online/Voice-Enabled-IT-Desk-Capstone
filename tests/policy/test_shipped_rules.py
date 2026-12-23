@@ -49,3 +49,25 @@ def test_shipped_rules_every_policy_in_the_data_folder_has_a_header_hash() -> No
 
 def test_shipped_rules_hand_off_to_the_follow_up_queue() -> None:
     assert RULES.handoff_queue == "Q-APP-FOLLOWUP"
+
+
+def test_shipped_rules_cover_every_section_of_every_policy_in_force() -> None:
+    covered = {(rule.policy_id, rule.section) for rule in RULES.rules}
+    wanted = {
+        (policy_id, number)
+        for policy_id, numbers in RULES.sections.items()
+        if policy_id != "DESK-TRIAGE-2025"
+        for number in numbers
+    }
+
+    assert covered == wanted
+
+
+def test_shipped_rules_pin_the_section_numbers_in_the_policy_text() -> None:
+    pinned = {policy_id: tuple(numbers) for policy_id, numbers in RULES.sections.items()}
+    actual = {
+        policy_id: tuple(key for key in split_sections(text) if key != "0")
+        for policy_id, text in TEXTS.items()
+    }
+
+    assert pinned == actual

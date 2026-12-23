@@ -43,6 +43,10 @@ def rule_file_data(texts: dict[str, str] = TEXTS) -> dict[str, object]:
         "headers": {
             policy_id: section_hash(split_sections(text)["0"]) for policy_id, text in texts.items()
         },
+        "sections": {
+            policy_id: [key for key in split_sections(text) if key != "0"]
+            for policy_id, text in texts.items()
+        },
         "rules": [
             rule_entry("triage.match", NEW_ID, "1", texts),
             rule_entry("triage.isolated", NEW_ID, "2", texts),

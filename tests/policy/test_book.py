@@ -145,3 +145,17 @@ def test_rule_policy_with_a_repeated_section_number_is_blocked_policy_unavailabl
     assert book_for(AFTER, texts).rule("other.only") == BlockedRule(
         BlockedBecause.POLICY_UNAVAILABLE
     )
+
+
+def test_rule_new_section_in_the_policy_blocks_its_rules() -> None:
+    texts = {**TEXTS, NEW_ID: NEW_TEXT + "\n## 3. Added later\nSomething new.\n"}
+
+    assert book_for(AFTER, texts).rule("triage.match") == BlockedRule(
+        BlockedBecause.SECTION_CHANGED
+    )
+
+
+def test_rule_new_section_leaves_other_policies_working() -> None:
+    texts = {**TEXTS, NEW_ID: NEW_TEXT + "\n## 3. Added later\nSomething new.\n"}
+
+    assert isinstance(book_for(AFTER, texts).rule("other.only"), RuleRef)

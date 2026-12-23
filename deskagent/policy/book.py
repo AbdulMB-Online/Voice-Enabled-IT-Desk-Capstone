@@ -73,7 +73,10 @@ class PolicyBook:
             return dates
         if self._in_force(dates) != found.policy_id:
             return BlockedRule(BlockedBecause.NOT_IN_FORCE)
-        section = self.snapshot.sections[found.policy_id].get(found.section)
+        in_text = self.snapshot.sections[found.policy_id]
+        if {key for key in in_text if key != HEADER} != set(self.rules.sections[found.policy_id]):
+            return BlockedRule(BlockedBecause.SECTION_CHANGED)
+        section = in_text.get(found.section)
         if section is None or section_hash(section) != found.section_hash:
             return BlockedRule(BlockedBecause.SECTION_CHANGED)
         return RuleRef(

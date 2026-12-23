@@ -48,3 +48,19 @@ def test_rule_file_rule_naming_a_policy_in_no_family_is_refused() -> None:
 
     with pytest.raises(ValueError, match="no family"):
         RuleFile.model_validate(data)
+
+
+def test_rule_file_sections_for_a_policy_that_is_not_listed_is_refused() -> None:
+    data = copy.deepcopy(rule_file_data())
+    data["sections"] = {OLD_ID: ["1"]}
+
+    with pytest.raises(ValueError, match="section numbers"):
+        RuleFile.model_validate(data)
+
+
+def test_rule_file_rule_for_a_section_that_is_not_pinned_is_refused() -> None:
+    data = copy.deepcopy(rule_file_data())
+    data["sections"][NEW_ID] = ["1"]  # type: ignore[index]
+
+    with pytest.raises(ValueError, match="not pinned"):
+        RuleFile.model_validate(data)
