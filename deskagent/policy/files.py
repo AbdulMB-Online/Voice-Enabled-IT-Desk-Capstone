@@ -17,7 +17,7 @@ class RuleFileError(Exception):
 def load_rule_file(path: Path = DEFAULT_RULE_FILE) -> RuleFile:
     try:
         raw = path.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         raise RuleFileError("the policy rule file cannot be read") from error
     try:
         return RuleFile.model_validate(json.loads(raw))

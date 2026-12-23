@@ -35,3 +35,11 @@ def test_load_rule_file_invalid_content_does_not_echo_the_content(tmp_path: Path
         load_rule_file(path)
 
     assert "SECRET" not in str(error.value)
+
+
+def test_load_rule_file_non_utf8_file_is_refused_with_a_fixed_message(tmp_path: Path) -> None:
+    path = tmp_path / "rules.json"
+    path.write_bytes(b"\xff\xfe\x00 not utf-8")
+
+    with pytest.raises(RuleFileError, match="cannot be read"):
+        load_rule_file(path)
