@@ -1,0 +1,87 @@
+"""DESK-ACCESS-2026 sections 3 and 4: what the entitlements say, never what the caller recalls."""
+
+from datetime import date
+
+import pytest
+
+from deskagent.contracts import AccessLevel, EmployeeId, Entitlement, ResourceId
+from deskagent.domain.triage.access_history import History, classify_history
+
+ANA = EmployeeId("EMP-1")
+RES = ResourceId("RES-1")
+MARKER = "no owner decision recorded"
+
+
+def held(granted: str, removed: str | None = None, reason: str | None = None) -> Entitlement:
+    return Entitlement(
+        employee_id=ANA,
+        resource_id=RES,
+        level=AccessLevel.READ_ONLY,
+        granted=date.fromisoformat(granted),
+        removed=date.fromisoformat(removed) if removed else None,
+        removed_reason=reason,
+    )
+
+
+LOST = "Removed in error by a bulk cleanup; no owner decision recorded"
+OWNER = "Removed by the workspace owner at project close"
+
+
+def test_classify_history_without_entitlements_is_never_held() -> None:
+    assert classify_history((), RES, MARKER).history is History.NEVER_HELD
+
+
+def test_classify_history_ignores_other_resources() -> None:
+    other = held("2026-01-01").model_copy(update={"resource_id": ResourceId("RES-2")})
+
+    assert classify_history((other,), RES, MARKER).history is History.NEVER_HELD
+
+
+def test_classify_history_still_in_place_is_held() -> None:
+    assert classify_history((held("2026-01-01"),), RES, MARKER).history is History.HELD
+
+
+def test_classify_history_removed_without_owner_decision_is_lost() -> None:
+    entitlements = (held("2026-01-01", "2026-05-01", LOST),)
+
+    assert classify_history(entitlements, RES, MARKER).history is History.LOST
+
+
+def test_classify_history_removed_by_owner_is_owner_removed() -> None:
+    entitlements = (held("2026-01-01", "2026-05-01", OWNER),)
+
+    assert classify_history(entitlements, RES, MARKER).history is History.OWNER_REMOVED
+
+
+def test_classify_history_latest_grant_decides_when_lost_after_owner_removed() -> None:
+    entitlements = (held("2025-01-01", "2025-06-01", OWNER), held("2026-01-01", "2026-05-01", LOST))
+
+    assert classify_history(entitlements, RES, MARKER).history is History.LOST
+
+
+def test_classify_history_latest_grant_decides_when_owner_removed_after_loss() -> None:
+    entitlements = (held("2026-01-27", "2026-06-26", OWNER), held("2025-09-16", "2026-02-03", LOST))
+
+    assert classify_history(entitlements, RES, MARKER).history is History.OWNER_REMOVED
+
+
+def test_classify_history_removal_with_no_reason_is_not_assumed_lost() -> None:
+    entitlements = (held("2026-01-01", "2026-05-01", None),)
+
+    assert classify_history(entitlements, RES, MARKER).history is History.UNCLEAR
+
+
+def test_classify_history_reports_the_level_of_the_latest_grant() -> None:
+    assert classify_history((held("2026-01-01"),), RES, MARKER).level is AccessLevel.READ_ONLY
+
+
+@pytest.mark.parametrize("marker", ["", "  "])
+def test_classify_history_blank_marker_is_refused(marker: str) -> None:
+    with pytest.raises(ValueError, match="marker"):
+        classify_history((), RES, marker)
+
+
+def test_classify_history_removal_with_a_blank_reason_is_not_assumed_owner_removed() -> None:
+    entitlements = (held("2026-01-01", "2026-05-01", "   "),)
+
+    assert classify_history(entitlements, RES, MARKER).history is History.UNCLEAR
