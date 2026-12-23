@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from policy.conftest import AFTER, BEFORE
+from support.policies import AFTER, BEFORE
 
 from deskagent.contracts import RuleRef
 from deskagent.policy.book import BlockedBecause, BlockedRule, PolicyBook, PolicySnapshot

@@ -1,7 +1,7 @@
 import copy
 
 import pytest
-from policy.conftest import NEW_ID, OLD_ID, OTHER_ID, rule_file_data
+from support.policies import NEW_ID, OLD_ID, OTHER_ID, rule_file_data
 
 from deskagent.policy.rules import RuleFile
 

@@ -1,6 +1,6 @@
-from datetime import datetime
+"""Small synthetic policies and the rule file made from them, for the policy tests."""
 
-import pytest
+from datetime import datetime
 
 from deskagent.policy.sections import section_hash, split_sections
 
@@ -53,8 +53,3 @@ def rule_file_data(texts: dict[str, str] = TEXTS) -> dict[str, object]:
             rule_entry("other.only", OTHER_ID, "1", texts),
         ],
     }
-
-
-@pytest.fixture
-def rule_data() -> dict[str, object]:
-    return rule_file_data()
