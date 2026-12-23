@@ -1,0 +1,7 @@
+{
+  "open_states": ["pending_owner", "in_fulfillment", "open"],
+  "no_decision_marker": "no owner decision recorded",
+  "status_words": ["status", "check", "update", "follow", "followup", "progress", "chase"],
+  "access_words": ["access", "permission", "permissions", "join", "into"],
+  "access_group": "GRP-ACCESS"
+}
