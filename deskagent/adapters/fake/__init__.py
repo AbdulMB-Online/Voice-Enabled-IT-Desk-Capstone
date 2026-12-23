@@ -1,4 +1,7 @@
-"""An in-memory service that refuses what the mock service refuses, for tests and offline runs."""
+"""An in-memory service that refuses what the mock service refuses, for tests only.
+
+Offline runs use the mock service itself, tools/runtime.py.
+"""
 
 from deskagent.adapters.fake.caller import CallerReply, FakeCaller, FakeCallQueue, UnexpectedTurn
 from deskagent.adapters.fake.desk import FakeDesk, Violation, Write
