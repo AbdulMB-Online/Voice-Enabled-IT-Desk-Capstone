@@ -6,10 +6,10 @@ Decides which policy text is in force for a call, and stops a rule when the text
 rules = load_rule_file()                                  # at startup; refuses a bad file
 snapshot = await load_snapshot(ports.policy, rules)       # at boot, as Agent.TRIAGE
 book = PolicyBook.for_call(snapshot, rules, call.started_at)   # once per call
-found = book.rule("triage.3")      # a RuleRef to put in a decision, or Blocked(reason)
+found = book.rule("triage.3")      # a RuleRef to put in a decision, or BlockedRule(reason)
 ```
 
-A `Blocked` rule means a handoff to `book.handoff_queue` (`Q-APP-FOLLOWUP`) with `HandoffReason.CANNOT_DECIDE`. Never fall back to a default or to another rule.
+A `BlockedRule` means a handoff to `book.handoff_queue` (`Q-APP-FOLLOWUP`) with `HandoffReason.CANNOT_DECIDE`. Never fall back to a default or to another rule.
 
 | Module | Job |
 |---|---|

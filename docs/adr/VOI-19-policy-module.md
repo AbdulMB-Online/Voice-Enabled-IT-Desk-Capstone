@@ -11,9 +11,9 @@
 - **A rule applies only when its own policy is in force.** `DESK-TRIAGE-2025` has no rules, so it is never applied. Before 2026-07-01 the in-force triage policy is the 2025 one, which no rule names, so every triage rule is blocked. The other policies are not yet in force either, so every rule is blocked. A start date that is missing blocks everything too. A date far in the future keeps the latest policy in force, because policies have no end date: only a newer policy in the family can replace one.
 - **A changed section blocks only the rules that cite it.** Each rule holds its policy, section, a verbatim quote and the section's hash. The header block is section `0` and is hashed too. A changed header blocks every rule in that policy's family, because it may have moved the effective date and so which policy is in force. A header that cannot be parsed, or a policy that cannot be read, blocks the family for the same reason.
 - **The hash** is SHA-256 over a section's text, from its `## N.` heading to just before the next one. Only line endings and trailing whitespace are normalized, so a Windows checkout does not change it.
-- **When it is checked.** The policy text is read through `PolicyReader` at boot, as `Agent.TRIAGE`, and again at the start of each call from that same snapshot. If the boot read fails, every rule is `Blocked(policy_unavailable)`. A failure to load never means "assume unchanged".
+- **When it is checked.** The policy text is read through `PolicyReader` at boot, as `Agent.TRIAGE`, and again at the start of each call from that same snapshot. If the boot read fails, every rule is `BlockedRule(policy_unavailable)`. A failure to load never means "assume unchanged".
 - **Rules live in `deskagent/config/policy_rules.json`,** loaded into frozen Pydantic models and validated at startup. A script seeds it from `data/policies/`. This ticket adds a rule for each section that a build-set scenario cites. The tickets that use a rule (VOI-20, 23, 24) add their own as they need them.
-- **What the book returns:** a `RuleRef` carrying the real `section_hash`, or `Blocked` with a reason: `not_in_force`, `section_changed`, `header_unreadable`, `policy_unavailable` or `unknown_rule`.
+- **What the book returns:** a `RuleRef` carrying the real `section_hash`, or `BlockedRule` with a reason: `not_in_force`, `section_changed`, `header_unreadable`, `policy_unavailable` or `unknown_rule`.
 - **A blocked rule means a handoff** to `Q-APP-FOLLOWUP` with `HandoffReason.CANNOT_DECIDE`. No policy names a queue for this case. The choice is ours, not the client's, and the queue name is in the rule file.
 - **Where the code lives:** pure functions in `deskagent/policy/`, with no I/O, under `mypy --strict` and with 100% line and branch coverage. Only a thin loader touches `PolicyReader`. `contracts/` does not change: `RuleRef.section_hash` stays a `Token`.
 
@@ -24,4 +24,4 @@
 - Calls before 2026-07-01 always hand off. The build set has none, and the plan left that case out of the dataset (G19). A client answer for it is a business decision.
 - A deliberate edit to a policy blocks its rules until someone re-seeds the rule file and reviews the new quote. This is the intended behaviour.
 - A long-running process sees a changed policy only on restart. An operator who changes a policy must restart the app.
-- Triage, Ticket and the Critic must handle `Blocked` as a handoff and never fall back to a default.
+- Triage, Ticket and the Critic must handle `BlockedRule` as a handoff and never fall back to a default.
