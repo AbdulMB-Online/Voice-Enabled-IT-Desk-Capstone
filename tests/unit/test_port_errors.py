@@ -11,6 +11,10 @@ ERRORS = [
     ports.NotAuthorized,
     ports.NotFound,
     ports.ServiceUnreachable,
+    ports.UnexpectedReply,
+    ports.VerificationOutcomeUnknown,
+    ports.TurnOutcomeUnknown,
+    ports.WriteAnswerLost,
     ports.WriteOutcomeUnknown,
     ports.ModelUnavailable,
     ports.ModelRefused,
@@ -33,3 +37,18 @@ def test_port_error_has_a_message_without_being_given_one(error: type[Exception]
 
 def test_unverified_caller_is_a_kind_of_not_authorized() -> None:
     assert issubclass(ports.CallerNotVerified, ports.NotAuthorized)
+
+
+def test_write_with_a_lost_answer_is_a_write_with_an_unknown_outcome() -> None:
+    assert issubclass(ports.WriteAnswerLost, ports.WriteOutcomeUnknown)
+
+
+def test_only_lost_connections_count_as_transport_failures() -> None:
+    counted = {error for error in ERRORS if issubclass(error, ports.TransportFailure)}
+
+    assert counted == {
+        ports.ServiceUnreachable,
+        ports.VerificationOutcomeUnknown,
+        ports.TurnOutcomeUnknown,
+        ports.WriteAnswerLost,
+    }

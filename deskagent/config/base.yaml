@@ -1,3 +1,6 @@
 # Shared by every mode. Never put a secret or the service URL in these files.
 logging:
   level: INFO
+service:
+  connect_timeout_seconds: 2
+  read_timeout_seconds: 10

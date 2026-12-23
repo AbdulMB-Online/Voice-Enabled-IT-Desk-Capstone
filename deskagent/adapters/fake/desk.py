@@ -63,6 +63,7 @@ class CallBehaviour:
     push_denied: bool = False
     outage_attempts: int = 0
     lose_acknowledgement: bool = False
+    lose_push_answer: bool = False
 
 
 @dataclass(frozen=True)
@@ -118,6 +119,10 @@ class FakeDesk:
 
     def lose_next_acknowledgement(self, call_id: CallId) -> None:
         self.behaviour(call_id).lose_acknowledgement = True
+
+    def lose_next_push_answer(self, call_id: CallId) -> None:
+        """The push goes out and counts, but nobody hears the result."""
+        self.behaviour(call_id).lose_push_answer = True
 
     def start_call(self, call_id: CallId) -> None:
         state = CallState(started=True)

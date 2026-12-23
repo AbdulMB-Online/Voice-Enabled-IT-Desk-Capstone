@@ -167,3 +167,12 @@ def test_load_settings_secret_nested_in_a_file_is_refused(
     message = error_from(folder, settings_type=SettingsWithSecret)
 
     assert key in message and PLANTED not in message
+
+
+@pytest.mark.parametrize("name", ["CONNECT_TIMEOUT_SECONDS", "READ_TIMEOUT_SECONDS"])
+def test_load_settings_timeout_of_zero_is_refused(
+    config_dir: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv(f"DESK_SERVICE__{name}", "0")
+
+    assert f"service.{name.lower()}" in error_from(config_dir())

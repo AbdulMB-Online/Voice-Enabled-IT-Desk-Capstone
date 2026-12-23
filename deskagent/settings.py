@@ -11,7 +11,15 @@ from pathlib import Path
 from typing import Any, Literal, TypeVar, get_args
 
 import yaml
-from pydantic import BaseModel, ConfigDict, HttpUrl, SecretStr, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    HttpUrl,
+    PositiveFloat,
+    SecretStr,
+    ValidationError,
+    field_validator,
+)
 from pydantic_settings import (
     BaseSettings,
     EnvSettingsSource,
@@ -43,6 +51,8 @@ class Section(BaseModel):
 
 class ServiceSettings(Section):
     url: HttpUrl
+    connect_timeout_seconds: PositiveFloat
+    read_timeout_seconds: PositiveFloat
 
     @field_validator("url")
     @classmethod
@@ -103,7 +113,7 @@ def load_settings(
         flags["service"] = {"url": service_url}
     try:
         values = _merge(_merge(files, EnvSettingsSource(settings_type)()), flags)
-        if "service" not in values:
+        if "url" not in values.get("service", {}):
             raise ConfigError("no service URL: pass --service-url or set DESK_SERVICE__URL")
         return settings_type(**values)
     except (ValidationError, SettingsError) as error:

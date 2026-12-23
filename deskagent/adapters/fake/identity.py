@@ -9,7 +9,7 @@ from deskagent.contracts import (
     PushResult,
     VerificationReply,
 )
-from deskagent.ports import AttemptLimitReached, IdentityUnavailable
+from deskagent.ports import AttemptLimitReached, IdentityUnavailable, VerificationOutcomeUnknown
 
 ATTEMPTS_ALLOWED = 2
 
@@ -40,6 +40,9 @@ class FakeIdentity:
             state.verified = target
         else:
             state.denied = True
+        if behaviour.lose_push_answer:
+            behaviour.lose_push_answer = False
+            raise VerificationOutcomeUnknown
         result = PushResult.APPROVED if approved else PushResult.DENIED
         return VerificationReply(result=result, method=method, employee_id=target)
 
