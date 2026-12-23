@@ -106,6 +106,8 @@ class BlockReason(StrEnum):
     VERIFICATION_DENIED = "verification_denied"
     VERIFICATION_UNKNOWN = "verification_unknown"
     WRONG_CALL = "wrong_call"
+    ALREADY_STARTED = "already_started"
+    ALREADY_SENT = "already_sent"
     WRONG_QUESTION = "wrong_question"
     NOT_CONFIRMED = "not_confirmed"
     NOT_REVIEWED = "not_reviewed"
