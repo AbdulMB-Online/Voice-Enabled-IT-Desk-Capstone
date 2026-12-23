@@ -12,6 +12,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.177.3",
     "import-linter>=2.18",
     "mypy>=2.5.0",
     "pre-commit>=4.7.0",
