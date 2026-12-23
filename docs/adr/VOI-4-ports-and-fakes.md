@@ -31,6 +31,15 @@
 - **Queue:** the call list and a call's status are their own port, `CallQueue`, apart from the caller channel.
 - **Clock:** `Clock.now()` is not `async`, because it does no I/O. There are two clocks: one fixed to a time, such as a call's start, and one that follows the machine.
 
+**Added with the third pull request**
+
+- **Graph:** reference records and what a service depends on. The build plan also gives the graph rule queries such as `match_incident`, `approver_for`, `may_read`, `prior_access` and `article_for`. They are left to `domain/`, because they need live or private data, which the graph must not hold.
+- **An incomplete graph says so.** `dependencies` names the components it has not loaded, so a missing record is not mistaken for "not affected". This works whether records are loaded at startup or as calls name them (decision 8, still open).
+- **Write journal:** its own port. A fourth state, `not_recorded`, is added to the plan's pending, committed and unknown. It means a lookup proved the write did not land, and only then can the same write begin again.
+- **Records:** steps, call records and incident signals hold IDs and codes, with no field for a name or a caller's words.
+- **Traces:** typed events with no field for a whole record. Reading is apart from recording.
+- **Left out:** the notifier's outbox (VOI-17), PostgreSQL and the trace export (VOI-9), and what to do when a store is down (VOI-11).
+
 **Delivery:** three pull requests, each test first.
 
 1. Service records, service ports, their fakes and contract tests. Dheepthi and Sanket review the new contracts.

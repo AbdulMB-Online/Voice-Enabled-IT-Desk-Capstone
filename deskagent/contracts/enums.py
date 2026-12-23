@@ -84,6 +84,15 @@ class WriteKind(StrEnum):
     HANDOFF = "handoff"
 
 
+class JournalState(StrEnum):
+    """How far a write got. Only not_recorded means it is safe to send again."""
+
+    PENDING = "pending"
+    COMMITTED = "committed"
+    UNKNOWN = "unknown"
+    NOT_RECORDED = "not_recorded"
+
+
 class TicketType(StrEnum):
     REQUEST = "request"
     INCIDENT = "incident"

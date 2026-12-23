@@ -21,23 +21,30 @@ from deskagent.ports.errors import (
     PortError,
     ReplyDidNotFit,
     ServiceUnreachable,
+    StoreConflict,
+    StoreUnavailable,
     WriteOutcomeUnknown,
 )
+from deskagent.ports.graph import GraphReader, GraphRecord, GraphWriter
 from deskagent.ports.handoffs import HandoffWriter
 from deskagent.ports.identity import IdentityVerifier
 from deskagent.ports.incidents import (
     IncidentReader,
     IncidentWriter,
 )
+from deskagent.ports.journal import WriteJournal
 from deskagent.ports.knowledge import KnowledgeReader
 from deskagent.ports.llm import LLMPort
 from deskagent.ports.personal import PersonalRecordsReader
 from deskagent.ports.policy import PolicyReader
+from deskagent.ports.records import RecordsReader, RecordsWriter
 from deskagent.ports.service import ServicePorts
+from deskagent.ports.stores import StorePorts
 from deskagent.ports.tickets import (
     TicketReader,
     TicketWriter,
 )
+from deskagent.ports.traces import TraceReader, TraceSink
 
 __all__ = [
     "ActionNotPermitted",
@@ -49,6 +56,9 @@ __all__ = [
     "CatalogReader",
     "Clock",
     "DirectoryReader",
+    "GraphReader",
+    "GraphRecord",
+    "GraphWriter",
     "HandoffWriter",
     "IdentityUnavailable",
     "IdentityVerifier",
@@ -64,10 +74,18 @@ __all__ = [
     "PersonalRecordsReader",
     "PolicyReader",
     "PortError",
+    "RecordsReader",
+    "RecordsWriter",
     "ReplyDidNotFit",
     "ServicePorts",
     "ServiceUnreachable",
+    "StoreConflict",
+    "StorePorts",
+    "StoreUnavailable",
     "TicketReader",
     "TicketWriter",
+    "TraceReader",
+    "TraceSink",
+    "WriteJournal",
     "WriteOutcomeUnknown",
 ]

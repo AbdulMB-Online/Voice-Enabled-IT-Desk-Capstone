@@ -61,5 +61,13 @@ class ReplyDidNotFit(PortError):
     message = "no model answered in the shape asked for"
 
 
+class StoreConflict(PortError):
+    message = "the store already holds something different here"
+
+
+class StoreUnavailable(PortError):
+    message = "the store could not be reached"
+
+
 class ServiceUnreachable(PortError):
     message = "the service could not be reached"

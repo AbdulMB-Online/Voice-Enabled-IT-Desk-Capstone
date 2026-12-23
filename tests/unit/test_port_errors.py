@@ -15,6 +15,8 @@ ERRORS = [
     ports.ModelUnavailable,
     ports.ModelRefused,
     ports.ReplyDidNotFit,
+    ports.StoreConflict,
+    ports.StoreUnavailable,
     ports.ActionNotPermitted,
 ]
 
