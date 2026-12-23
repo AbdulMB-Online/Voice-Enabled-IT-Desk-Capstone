@@ -1,6 +1,7 @@
 """The write journal: what was about to be sent, and what became of it.
 
 A write is sent only after begin returns. If the journal is unavailable, nothing is sent.
+The one exception is a handoff with a predefined text, which can always be made (VOI-5).
 """
 
 from typing import Protocol

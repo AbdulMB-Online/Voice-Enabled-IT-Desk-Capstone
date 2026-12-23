@@ -10,6 +10,7 @@ from deskagent.ports.directory import DirectoryReader
 from deskagent.ports.errors import (
     ActionNotPermitted,
     AttemptLimitReached,
+    Blocked,
     CallerNotVerified,
     CallNotActive,
     IdentityUnavailable,
@@ -54,6 +55,7 @@ from deskagent.ports.traces import TraceReader, TraceSink
 __all__ = [
     "ActionNotPermitted",
     "AttemptLimitReached",
+    "Blocked",
     "CallNotActive",
     "CallQueue",
     "CallerChannel",

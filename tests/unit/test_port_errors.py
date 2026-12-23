@@ -1,6 +1,7 @@
 import pytest
 
 from deskagent import ports
+from deskagent.contracts import BlockReason
 
 ERRORS = [
     ports.AttemptLimitReached,
@@ -52,3 +53,9 @@ def test_only_lost_connections_count_as_transport_failures() -> None:
         ports.TurnOutcomeUnknown,
         ports.WriteAnswerLost,
     }
+
+
+def test_blocked_is_a_port_error_that_names_its_reason() -> None:
+    error = ports.Blocked(BlockReason.NOT_CONFIRMED)
+
+    assert (isinstance(error, ports.PortError), str(error)) == (True, "blocked: not_confirmed")

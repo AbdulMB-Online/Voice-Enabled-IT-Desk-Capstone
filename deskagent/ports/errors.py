@@ -5,12 +5,22 @@ Each message is fixed, so nothing about a caller or a record can reach a log thr
 
 from typing import ClassVar
 
+from deskagent.contracts import BlockReason
+
 
 class PortError(Exception):
     message: ClassVar[str] = "the request to an outside system failed"
 
     def __init__(self) -> None:
         super().__init__(self.message)
+
+
+class Blocked(PortError):
+    """A guard stopped this before it left. The reason is safe to show; the cause is not here."""
+
+    def __init__(self, reason: BlockReason) -> None:
+        self.reason = reason
+        Exception.__init__(self, f"blocked: {reason.value}")
 
 
 class NotFound(PortError):

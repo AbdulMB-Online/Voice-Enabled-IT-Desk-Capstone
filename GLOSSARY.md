@@ -31,3 +31,11 @@ _Avoid_: alert, incident report
 **Write journal**:
 The desk's own record of each write it was about to make and what became of it.
 _Avoid_: audit log, which is the service's
+
+**Suspected secret**:
+Something a caller said that may be a password or a code. It is never spoken, written or passed to a model.
+_Avoid_: redacted text, which is what is left after it is removed
+
+**Read-back**:
+Saying a **Heard detail** to the caller so they can agree to it or correct it.
+_Avoid_: confirmation, which is the caller's answer
