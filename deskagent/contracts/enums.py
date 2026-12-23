@@ -93,6 +93,28 @@ class JournalState(StrEnum):
     NOT_RECORDED = "not_recorded"
 
 
+class BlockReason(StrEnum):
+    """Why a guard stopped something. Safe to log, trace and show."""
+
+    AGENT_NOT_ALLOWED = "agent_not_allowed"
+    NOT_VERIFIED = "not_verified"
+    NOT_AUTHORIZED = "not_authorized"
+    AUTHORITY_UNKNOWN = "authority_unknown"
+    ALREADY_VERIFIED = "already_verified"
+    VERIFICATION_IN_PROGRESS = "verification_in_progress"
+    VERIFICATION_LIMIT = "verification_limit"
+    VERIFICATION_DENIED = "verification_denied"
+    VERIFICATION_UNKNOWN = "verification_unknown"
+    WRONG_CALL = "wrong_call"
+    WRONG_QUESTION = "wrong_question"
+    NOT_CONFIRMED = "not_confirmed"
+    NOT_REVIEWED = "not_reviewed"
+    CRITIC_REFUSED = "critic_refused"
+    STALE_FACTS = "stale_facts"
+    UNKNOWN_NUMBER = "unknown_number"
+    SUSPECTED_SECRET = "suspected_secret"
+
+
 class TicketType(StrEnum):
     REQUEST = "request"
     INCIDENT = "incident"
