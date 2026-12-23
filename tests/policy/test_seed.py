@@ -1,4 +1,4 @@
-from policy.conftest import NEW_ID, NEW_TEXT, OLD_ID, OTHER_ID, TEXTS
+from support.policies import NEW_ID, NEW_TEXT, OLD_ID, OTHER_ID, TEXTS
 
 from deskagent.policy.rules import Rule, RuleFile
 from deskagent.policy.sections import split_sections

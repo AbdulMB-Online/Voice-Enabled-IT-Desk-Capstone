@@ -1,4 +1,4 @@
-from policy.conftest import NEW_ID, OLD_ID, OTHER_ID, TEXTS, rule_file_data
+from support.policies import NEW_ID, OLD_ID, OTHER_ID, TEXTS, rule_file_data
 
 from deskagent.contracts import Agent, Policy, PolicyId, PolicySummary, RequestContext
 from deskagent.policy.loader import load_snapshot

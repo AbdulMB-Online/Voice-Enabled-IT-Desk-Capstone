@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from policy.conftest import rule_file_data
+from support.policies import rule_file_data
 
 from deskagent.policy.files import RuleFileError, load_rule_file
 
