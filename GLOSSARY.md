@@ -23,3 +23,11 @@ _Avoid_: unverified value
 **Confirmed detail**:
 A detail the caller has agreed to after it was read back.
 _Avoid_: verified value, since verification is about who the caller is
+
+**Incident signal**:
+One call's report of a problem, kept so that calls about the same problem can be compared. It only advises.
+_Avoid_: alert, incident report
+
+**Write journal**:
+The desk's own record of each write it was about to make and what became of it.
+_Avoid_: audit log, which is the service's
