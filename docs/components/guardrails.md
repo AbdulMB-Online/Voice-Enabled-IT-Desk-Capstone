@@ -1,6 +1,26 @@
 # Guardrails
 
-The rules that stop the desk from acting outside its authority. Why they are like this: [VOI-5](../adr/VOI-5-guard-gateway.md). They call no service. The gateway that applies them to every port is the second VOI-5 pull request, so **nothing enforces them yet**.
+The one way to the service. Agents get their ports from the gateway, and it applies every rule before a request leaves. Why it works this way: [VOI-5](../adr/VOI-5-guard-gateway.md).
+
+```python
+gateway = GuardGateway(service, journal=stores.journal, traces=stores.traces,
+                       clock=SystemClock(), screen_events=screen_events)
+call = gateway.open(call_id)             # once per call
+ports = call.ports_for(Agent.TRIAGE)     # give each agent only its own
+```
+
+`service` is the fake or the real one. For a ready-made call in a test, use `GuardedWorld` in `tests/support/gateway.py`.
+
+| In `AgentPorts` | What it is |
+|---|---|
+| `directory`, `catalog`, `knowledge`, `policy`, `tickets`, `personal`, `incidents`, `identity` | The same ports as before, now checked |
+| `line` | `start` the call, `say` a turn |
+| `lookup` | `may_read_back` a heard detail |
+| `status` | The call's status, after a lost push answer |
+| `approvals` | `facts_are`, `caller_answered`, `critic_answered` |
+| `writes` | `write`, `found`, `not_found`, `hand_off` |
+
+An agent that uses a port outside its job gets `Blocked`, and nothing is sent. Every block is traced.
 
 | Rule | Where | State |
 |---|---|---|
@@ -11,28 +31,40 @@ The rules that stop the desk from acting outside its authority. Why they are lik
 | Numbers and secrets in what we say and write | `guardrails/outgoing.py`, `OutgoingText` | per call |
 | Credentials in what the caller said | `guardrails/caller_screen.py`, `CallerScreen` | per call |
 
-Make one of each per call and never share them. They are safe within one event loop, not across threads.
+The gateway makes one of each per call. They are safe within one event loop, not across threads.
 
 When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReason`. The reason is safe to log. The authority functions return an `Authority` instead, and only `ALLOWED` means yes.
 
 ## For Identity (VOI-15)
 
-- `reserve` before a push and `settle` with what came back. A second push is allowed only after `UNAVAILABLE`, for the same employee.
-- After a lost answer, `status_names` accepts the caller only if the service names the employee we asked about.
-- Do not write your own delegate check. Use `domain/authority.py`.
+- Call `identity.verify`. The gateway counts the pushes. A second is allowed only after `IdentityUnavailable`, for the same employee.
+- After `VerificationOutcomeUnknown`, call `status.status()`. If it names the employee you asked about, they are verified.
+- Do not write your own delegate check. Read the ticket and handle `Blocked`.
 
 ## For Conversation (VOI-13, VOI-14)
 
-- A question counts only for the action it names. Silence, a hang-up or an interruption cannot be a yes, so ask again.
-- The turn number in `Confirmation` is the turn that asked the question.
-- A heard number may be spoken back only after it matches a record. If it does not, ask again or offer the keypad, in the same words whatever the cause.
-- Caller text arrives with credentials replaced by `[withheld]`.
+- Caller text arrives as `HeardSpeech` and `HeardKeypad`, with credentials replaced by `[withheld]`.
+- Before saying a heard number back, call `may_read_back`. If it says no, ask again or offer the keypad, in the same words whatever the cause. A ticket needs a verified caller first.
+- `say(turn, plain="...")` speaks the plain words if the first are blocked. Name the template the words came from, so its own numbers pass.
+- To ask about a write, pass it as `about`. Silence, a hang-up or an interruption cannot be a yes, so ask again.
+- `HeardReply.turn` is the turn number that goes into `Confirmation`.
+
+## For the Orchestrator (VOI-8)
+
+- Give every new `CallFacts` to `facts_are` before anything uses it. A change needs a higher revision, and cancels both approvals.
+- `hand_off` always has something to send. It uses the fixed text for the reason if the summary is blocked or the journal is down.
+- The mock service queues only 5 new connections and refuses the rest, so limit how many calls run together.
 
 ## For Ticket (VOI-21)
 
-- `reserve` takes both approvals, so one yes gives one write.
-- `release` gives them back. Call it only when a lookup proves the write was not recorded.
-- A block for `unknown_number` or `suspected_secret` allows one rebuild from a fixed template. After a second block, hand off.
+- `write` needs both approvals and uses them up.
+- After `WriteOutcomeUnknown`, look the record up, then call `found` with its reference or `not_found`. Only `not_found` lets the write be sent again.
+- `Blocked(ALREADY_SENT)` means this record already had a write of this kind on this call.
+- A block for `unknown_number` or `suspected_secret` allows one rebuild, which the Critic must review again. After a second block, hand off.
+
+## For resilience (VOI-6)
+
+Retries go underneath the gateway, and only around reads. A retried push or write would not be counted.
 
 ## Limits
 

@@ -21,6 +21,13 @@
 - **When something is blocked,** the agent gets `Blocked` with a reason code and never the value. It may rebuild the text once from a fixed template, and the new text is checked in full. If that is blocked too, the call is handed off.
 - **Exception: a handoff can be made while the write journal is down,** using a predefined text. No other write can. A handoff with an unknown outcome is never sent again automatically.
 
+- **One write of a kind per record per call.** A report with a corrected count is still the same report, so it is not sent again. Asking for access and reporting a fault with the same workspace count as two.
+- **A count or a deadline must be the one confirmed for that need.** The same number in a record does not count as a source.
+- **An employee number is spoken only as a confirmed fact or a read-back,** even if the directory returned it.
+- **Only the Orchestrator records the facts and the caller's answer, and only the Critic records a verdict,** so Ticket cannot approve its own write.
+- **A call starts once and its guards are made once.** Starting again would make the service forget a denied push.
+- **The fixed handoff texts are in code,** not in settings, because they skip the checks on outgoing text.
+
 **Delivery:** two pull requests. First the rules on their own, then the gateway that applies them to every port.
 
 **Rejected:** grants issued by Identity, which would turn a bug there into a violation; replacing a blocked number with `[redacted]`, because the caller agreed to a different text; limits on how long a number may be.

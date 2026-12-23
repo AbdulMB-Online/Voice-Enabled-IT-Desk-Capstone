@@ -5,6 +5,7 @@
 | Passes | Contract | Read it from data with |
 |---|---|---|
 | What the caller did | `SpeechEvent`, `NoInputEvent`, `KeypadEvent`, `HangupEvent` | `CALLER_EVENT` |
+| What agents see of it, credentials removed | `HeardSpeech`, `HeardKeypad`, inside `HeardReply` or `CallOpening` | the class |
 | What is known about the call | `CallFacts`, `Need`, `Detail` | `CallFacts` |
 | Who the caller is | `IdentityResult` | `IdentityResult` |
 | Triage's answer | `NeedMore`, `Proceed`, `HandOff` | `DECISION` |
