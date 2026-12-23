@@ -63,3 +63,23 @@ _Avoid_: disabled rule
 **Policy book**:
 The policies and **Rules** that apply to one call, fixed by the call's start date.
 _Avoid_: policy cache
+
+**Registered delegate**:
+A person listed among the delegates on an employee's directory profile. They may check that employee's tickets and add notes to them, and may not submit requests for them.
+_Avoid_: stand-in, proxy
+
+**Delegate approver**:
+The person an employee names, while they are out of office, to approve requests for the resources they own. It is not the same as a **Registered delegate**.
+_Avoid_: delegate, backup approver
+
+**Approver**:
+The person who decides an access request: the resource's owner, or the owner's **Delegate approver** on a day the owner is out of office.
+_Avoid_: reviewer
+
+**Open request**:
+A request ticket the caller already has for a resource whose state shows it is still waiting to be decided or fulfilled. A new request for the same resource is never made while one is open.
+_Avoid_: pending ticket
+
+**Access history**:
+What the caller's entitlements say about a resource: never held, held and removed by the owner, held and lost with no owner decision, or held now. It is read from the entitlements, never from what the caller remembers.
+_Avoid_: prior access, caller's recollection
