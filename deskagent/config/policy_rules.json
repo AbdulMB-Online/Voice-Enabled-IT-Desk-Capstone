@@ -30,6 +30,53 @@
     "DESK-SECURITY-2026": "223a6b0afcfe4b102cdb6b2ad617a4c1807d65d86f78a4314064571cfed3329d",
     "DESK-VOICE-2026": "06a6fc72e3dd621c55672a9450565057d1d370aebecedf0d50f61aa9d2ae6229"
   },
+  "sections": {
+    "DESK-TRIAGE-2025": [
+      "1",
+      "2"
+    ],
+    "DESK-TRIAGE-2026": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+    ],
+    "DESK-AUTH-2026": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7"
+    ],
+    "DESK-ACCESS-2026": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5"
+    ],
+    "DESK-RECORDS-2026": [
+      "1",
+      "2",
+      "3"
+    ],
+    "DESK-SECURITY-2026": [
+      "1",
+      "2"
+    ],
+    "DESK-VOICE-2026": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+    ]
+  },
   "rules": [
     {
       "rule_id": "access.1",
