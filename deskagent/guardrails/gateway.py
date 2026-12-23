@@ -1,0 +1,79 @@
+"""The one way to the service. Agents get their ports here and nowhere else."""
+
+from collections.abc import Mapping
+from types import MappingProxyType
+
+from deskagent.contracts import Agent, CallId
+from deskagent.guardrails.call_guard import CallGuard, EventScreener
+from deskagent.guardrails.line import AgentLine, CallLine
+from deskagent.guardrails.reads import (
+    GuardedIncidents,
+    GuardedPersonal,
+    GuardedReference,
+    GuardedTickets,
+)
+from deskagent.guardrails.writes import AgentWrites, CallWrites
+from deskagent.ports import AgentPorts, Clock, ServicePorts, TraceSink, WriteJournal
+
+
+class GuardedCall:
+    """One call's guards. Give each agent only the ports made for it."""
+
+    def __init__(self, guard: CallGuard, journal: WriteJournal) -> None:
+        self._guard = guard
+        self._line = CallLine(guard)
+        self._writes = CallWrites(guard, journal)
+
+    def ports_for(self, agent: Agent) -> AgentPorts:
+        reference = GuardedReference(self._guard, agent)
+        line = AgentLine(self._guard, agent, self._line)
+        return AgentPorts(
+            directory=reference,
+            catalog=reference,
+            knowledge=reference,
+            policy=reference,
+            identity=line,
+            tickets=GuardedTickets(self._guard, agent),
+            personal=GuardedPersonal(self._guard, agent),
+            incidents=GuardedIncidents(self._guard, agent),
+            line=line,
+            status=line,
+            lookup=line,
+            approvals=line,
+            writes=AgentWrites(self._writes, agent),
+        )
+
+
+class GuardGateway:
+    def __init__(
+        self,
+        service: ServicePorts,
+        *,
+        journal: WriteJournal,
+        traces: TraceSink,
+        clock: Clock,
+        screen_events: EventScreener,
+        templates: Mapping[str, str] = MappingProxyType({}),
+    ) -> None:
+        self._service = service
+        self._journal = journal
+        self._traces = traces
+        self._clock = clock
+        self._screen_events = screen_events
+        self._templates = templates
+        self._opened: set[CallId] = set()
+
+    def open(self, call_id: CallId) -> GuardedCall:
+        """Once per call, because a second set of guards would forget what the first one saw."""
+        if call_id in self._opened:
+            raise ValueError("this call is already open")
+        self._opened.add(call_id)
+        guard = CallGuard(
+            call_id,
+            self._service,
+            self._traces,
+            self._clock,
+            self._screen_events,
+            self._templates,
+        )
+        return GuardedCall(guard, self._journal)

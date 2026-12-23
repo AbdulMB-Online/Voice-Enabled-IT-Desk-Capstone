@@ -28,6 +28,14 @@ def test_ticket_and_the_orchestrator_may_hand_off() -> None:
     assert allowed(Operation.HAND_OFF) == {Agent.TICKET, Agent.ORCHESTRATOR}
 
 
+def test_only_the_critic_may_approve_a_write() -> None:
+    assert allowed(Operation.RECORD_VERDICT) == {Agent.CRITIC}
+
+
+def test_only_the_orchestrator_records_facts_and_answers() -> None:
+    assert allowed(Operation.RECORD_ANSWERS) == {Agent.ORCHESTRATOR}
+
+
 @pytest.mark.parametrize("operation", [Operation.READ_TICKETS, Operation.READ_PERSONAL])
 def test_critic_and_conversation_read_nothing_private(operation: Operation) -> None:
     assert allowed(operation).isdisjoint({Agent.CRITIC, Agent.CONVERSATION})

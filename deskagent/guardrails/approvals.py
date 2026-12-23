@@ -109,6 +109,11 @@ class ApprovalLedger:
         self._approved.remove(whole)
         self._reserved.add(whole)
 
+    def still_reserved(self, proposal: WriteProposal) -> None:
+        """Call again just before sending, in case the facts changed since."""
+        if proposal.fingerprint not in self._reserved:
+            raise Blocked(BlockReason.STALE_FACTS)
+
     def release(self, proposal: WriteProposal) -> None:
         """Gives both approvals back. Only for a write proved not recorded."""
         if proposal.fingerprint in self._reserved:

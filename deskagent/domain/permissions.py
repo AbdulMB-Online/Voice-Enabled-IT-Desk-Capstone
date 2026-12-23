@@ -17,6 +17,8 @@ class Operation(StrEnum):
     VERIFY = "verify"
     START_CALL = "start_call"
     SPEAK = "speak"
+    RECORD_ANSWERS = "record_answers"  # the facts, and the caller's yes or no
+    RECORD_VERDICT = "record_verdict"
     ADD_NOTE = "add_note"
     CREATE_TICKET = "create_ticket"
     OPEN_INCIDENT = "open_incident"
@@ -57,12 +59,13 @@ _ALLOWED: Mapping[Agent, frozenset[Operation]] = MappingProxyType(
                 Operation.HAND_OFF,
             }
         ),
-        Agent.CRITIC: frozenset({Operation.READ_REFERENCE}),
+        Agent.CRITIC: frozenset({Operation.READ_REFERENCE, Operation.RECORD_VERDICT}),
         Agent.ORCHESTRATOR: frozenset(
             {
                 Operation.READ_CALL_STATUS,
                 Operation.START_CALL,
                 Operation.SPEAK,
+                Operation.RECORD_ANSWERS,
                 Operation.HAND_OFF,
             }
         ),

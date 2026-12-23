@@ -15,6 +15,9 @@ from runtime import VIOLATIONS, create_server
 __all__ = ["VIOLATIONS", "mock_service", "running", "service_settings"]
 
 
+WAITING_CONNECTIONS = 128
+
+
 def service_settings(url: str, read_timeout: float = 10) -> ServiceSettings:
     return ServiceSettings.model_validate(
         {"url": url, "connect_timeout_seconds": 2, "read_timeout_seconds": read_timeout}
@@ -36,5 +39,8 @@ def running(server: ThreadingHTTPServer) -> Iterator[str]:
 
 @contextmanager
 def mock_service(data_dir: Path, state: Path) -> Iterator[str]:
-    with running(create_server(data_dir, state, port=0)) as url:
+    server = create_server(data_dir, state, port=0)
+    # It queues 5 connections by default and refuses the rest. Tests run many calls together.
+    server.socket.listen(WAITING_CONNECTIONS)
+    with running(server) as url:
         yield url

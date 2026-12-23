@@ -32,7 +32,7 @@ The stores are grouped in `StorePorts`:
 - Every method is `async` and takes a context first: `CallContext(call_id=..., client=Agent.TRIAGE)`, or `RequestContext(client=...)` for reference records outside a call.
 - Ask only for the readers you need. Only Ticket takes a writer.
 - Failures are exceptions under `PortError`. `WriteOutcomeUnknown` means look the record up before any retry.
-- **Nothing here checks authority for you.** That is the guard gateway (VOI-5). The fake refuses what the service refuses, so a missing check shows up as an exception.
+- **These ports check nothing.** Agents get checked ones from the guard gateway: [guardrails](guardrails.md). Do not give an agent `ServicePorts`.
 
 ## Using the stores
 

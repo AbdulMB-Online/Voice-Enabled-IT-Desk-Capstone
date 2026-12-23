@@ -67,6 +67,14 @@ from deskagent.contracts.facts import (
     Location,
     Need,
 )
+from deskagent.contracts.heard import (
+    CallOpening,
+    HeardEvent,
+    HeardKeypad,
+    HeardReply,
+    HeardSpeech,
+    HeardText,
+)
 from deskagent.contracts.identity import (
     IdentityResult,
 )
@@ -215,6 +223,7 @@ __all__ = [
     "CallFacts",
     "CallId",
     "CallInfo",
+    "CallOpening",
     "CallRecord",
     "CallStart",
     "CallStatus",
@@ -260,6 +269,11 @@ __all__ = [
     "HandoffReason",
     "HandoffStep",
     "HangupEvent",
+    "HeardEvent",
+    "HeardKeypad",
+    "HeardReply",
+    "HeardSpeech",
+    "HeardText",
     "HoldTurn",
     "Hypothesis",
     "IdentityMethod",

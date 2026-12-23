@@ -49,10 +49,7 @@ class OutgoingText:
         The template is the fixed wording the text was built from, before anything was filled
         in. Only the gateway's own approved templates belong there.
         """
-        # The service joins the fields in its own order, so every pair is tried both ways.
-        joined = [" ".join(parts), *(" ".join(pair) for pair in permutations(parts, 2))]
-        if any(self._holds_a_suspect(text) for text in joined):
-            raise Blocked(BlockReason.SUSPECTED_SECRET)
+        self.refuse_secrets(parts)
         known = self._records | self._facts | _numbers_in([template])
         if read_back is not None:
             known |= self._read_backs.get(read_back, frozenset())
@@ -60,6 +57,13 @@ class OutgoingText:
             for group in number_groups(part):
                 if not group.ordinary_word and not made_of(group.parts, known):
                     raise Blocked(BlockReason.UNKNOWN_NUMBER)
+
+    def refuse_secrets(self, parts: Sequence[str]) -> None:
+        """The half of check that needs no known numbers."""
+        # The service joins the fields in its own order, so every pair is tried both ways.
+        joined = [" ".join(parts), *(" ".join(pair) for pair in permutations(parts, 2))]
+        if any(self._holds_a_suspect(text) for text in joined):
+            raise Blocked(BlockReason.SUSPECTED_SECRET)
 
     def _holds_a_suspect(self, text: str) -> bool:
         runs = [group.joined for group in number_groups(text)]

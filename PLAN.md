@@ -28,7 +28,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-3 | Shared contracts, with CALL-B011 as the worked example | VOI-2 | Pydantic contracts are merged with an example for each, reviewed by all three | Done |
 | VOI-4 | Stubs for every port | VOI-3 | Each stub passes its port's contract tests, including the scripted LLM and in-memory stores | Done |
 | VOI-27 | HTTP adapters for the mock service | VOI-4 | Each HTTP adapter passes its port's contract tests against the mock service | Done |
-| VOI-5 | Guard gateway: allowed calls, authority check, confirmation ledger, secret filter | VOI-3, VOI-4 | Every blocked case in the guardrail tests is blocked before a request leaves | In progress |
+| VOI-5 | Guard gateway: allowed calls, authority check, confirmation ledger, secret filter | VOI-3, VOI-4 | Every blocked case in the guardrail tests is blocked before a request leaves | Done |
 | VOI-6 | Timeouts, retries with jitter, circuit breakers | VOI-2 | Tests show retries never stack and scripted 403, 429, 503 and 504 responses never trip a breaker | To do |
 | VOI-7 | LLM adapter with fallback models, and the prompt loader | VOI-4, VOI-6 | Every role has at least one fallback. Killing the first model moves to the next, and the trace shows which one answered | To do |
 | VOI-8 | Orchestrator, running on stubs, plus the queue runner | VOI-4, VOI-5 | The 13 steps and both loops run on stubs. The checker runs from one command | To do |

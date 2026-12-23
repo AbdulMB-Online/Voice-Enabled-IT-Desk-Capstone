@@ -139,3 +139,16 @@ def test_made_up_password_never_survives(password: str) -> None:
     said = [f"my password is {password}", f"{password} is my password", f"password {password}"]
 
     assert all(password not in CallerScreen().screen([text]).texts[0] for text in said)
+
+
+@pytest.mark.parametrize(
+    "said", ["my code is two eight six nine", "my code is 2 8 6 9", "my code is twenty eight"]
+)
+def test_the_parts_of_a_spoken_number_are_not_suspects_on_their_own(said: str) -> None:
+    words = CallerScreen().screen([said]).words
+
+    assert not {"two", "eight", "six", "nine", "twenty", "2", "8", "6", "9"} & set(words)
+
+
+def test_a_password_that_mixes_letters_and_digits_is_a_suspect() -> None:
+    assert "harbor7" in CallerScreen().screen(["my password is harbor7 thanks"]).words

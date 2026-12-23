@@ -32,6 +32,14 @@ from deskagent.ports.errors import (
     WriteOutcomeUnknown,
 )
 from deskagent.ports.graph import GraphReader, GraphRecord, GraphWriter
+from deskagent.ports.guarded import (
+    AgentPorts,
+    GuardedApprovals,
+    GuardedLine,
+    GuardedLookup,
+    GuardedStatus,
+    GuardedWrites,
+)
 from deskagent.ports.handoffs import HandoffWriter
 from deskagent.ports.identity import IdentityVerifier
 from deskagent.ports.incidents import (
@@ -54,6 +62,7 @@ from deskagent.ports.traces import TraceReader, TraceSink
 
 __all__ = [
     "ActionNotPermitted",
+    "AgentPorts",
     "AttemptLimitReached",
     "Blocked",
     "CallNotActive",
@@ -66,6 +75,11 @@ __all__ = [
     "GraphReader",
     "GraphRecord",
     "GraphWriter",
+    "GuardedApprovals",
+    "GuardedLine",
+    "GuardedLookup",
+    "GuardedStatus",
+    "GuardedWrites",
     "HandoffWriter",
     "IdentityUnavailable",
     "IdentityVerifier",

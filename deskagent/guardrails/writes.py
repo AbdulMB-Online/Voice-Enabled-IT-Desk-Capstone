@@ -1,0 +1,312 @@
+"""Every write goes through here: checked, approved, journalled, then sent once."""
+
+import logging
+from collections.abc import Awaitable, Callable, Mapping
+from types import MappingProxyType
+from typing import TypeVar
+
+from deskagent.contracts import (
+    Agent,
+    BlockReason,
+    CallContext,
+    ConfirmableWrite,
+    Detail,
+    HandoffAction,
+    HandoffReason,
+    IncidentAction,
+    JournalState,
+    NoteAction,
+    QueueId,
+    Receipt,
+    RedactedText,
+    ReportAction,
+    TicketAction,
+    WriteAction,
+    WriteKind,
+    WriteProposal,
+)
+from deskagent.domain.permissions import Operation
+from deskagent.guardrails.call_guard import CallGuard, values_in
+from deskagent.guardrails.handoff_texts import HANDOFF_TEXTS
+from deskagent.ports import (
+    ActionNotPermitted,
+    Blocked,
+    CallNotActive,
+    InvalidRequest,
+    NotAuthorized,
+    NotFound,
+    PortError,
+    ServiceUnreachable,
+    StoreConflict,
+    StoreUnavailable,
+    WriteJournal,
+)
+
+ValueT = TypeVar("ValueT")
+
+_OPERATIONS: Mapping[str, Operation] = MappingProxyType(
+    {
+        "note": Operation.ADD_NOTE,
+        "ticket": Operation.CREATE_TICKET,
+        "incident": Operation.OPEN_INCIDENT,
+        "report": Operation.ADD_REPORT,
+    }
+)
+# The service said no, or never got it. After any other error the write may have happened.
+_NOT_MADE = (
+    ActionNotPermitted,
+    CallNotActive,
+    InvalidRequest,
+    NotAuthorized,
+    NotFound,
+    ServiceUnreachable,
+)
+_TEXTS_ALLOWED = 2  # the first, and one rebuild
+
+_logger = logging.getLogger(__name__)
+
+
+def write_key(action: WriteAction) -> str:
+    """One write of a kind per record per call. The fields are left out on purpose: a report
+    with a corrected count is still the same report."""
+    kind = f"{action.kind}:{action.type}" if isinstance(action, TicketAction) else action.kind
+    return f"{kind}:{action.target.casefold()}"
+
+
+class CallWrites:
+    """One per call, shared by the agents that write or hand off."""
+
+    def __init__(self, guard: CallGuard, journal: WriteJournal) -> None:
+        self._guard = guard
+        self._journal = journal
+        self._states: dict[str, JournalState] = {}
+        self._texts_blocked: dict[str, list[BlockReason]] = {}
+
+    async def write(self, agent: Agent, proposal: WriteProposal, template: str | None) -> Receipt:
+        action = _confirmable(proposal)
+        guard, key = self._guard, write_key(action)
+        async with guard.allow(agent, _OPERATIONS[action.kind]):
+            context = guard.context(agent)
+            await guard.require_write(context, action)
+            # Nothing waits from here until the write is reserved, so it can be reserved once.
+            self._refuse_a_second(key)
+            self._check_text(key, proposal, action, template)
+            guard.approvals.reserve(proposal)
+            self._states[key] = JournalState.PENDING
+            await self._journal_write(key, proposal, action, template)
+            try:
+                return await self._send(key, action, self._sender(context, action, proposal.text))
+            except ServiceUnreachable:
+                guard.approvals.release(proposal)
+                raise
+
+    async def found(self, agent: Agent, proposal: WriteProposal, reference: str) -> Receipt:
+        action = _confirmable(proposal)
+        async with self._guard.allow(agent, _OPERATIONS[action.kind]):
+            await self._settle_unknown(write_key(action), JournalState.COMMITTED, reference)
+            self._guard.outgoing.learn_records(reference)
+            return Receipt(
+                call_id=self._guard.call_id,
+                kind=WriteKind(action.kind),
+                reference=reference,
+                action_fingerprint=action.fingerprint,
+            )
+
+    async def not_found(self, agent: Agent, proposal: WriteProposal) -> None:
+        action = _confirmable(proposal)
+        async with self._guard.allow(agent, _OPERATIONS[action.kind]):
+            await self._settle_unknown(write_key(action), JournalState.NOT_RECORDED)
+            self._guard.approvals.release(proposal)
+
+    async def hand_off(
+        self,
+        agent: Agent,
+        queue: QueueId,
+        reason: HandoffReason,
+        summary: RedactedText | None,
+        template: str | None,
+    ) -> Receipt:
+        action = HandoffAction(queue=queue)
+        guard, key = self._guard, write_key(action)
+        async with guard.allow(agent, Operation.HAND_OFF):
+            context = guard.context(agent)
+            wording = guard.template(template)
+            guard.outgoing.refuse_secrets([queue])
+            self._refuse_a_second(key)
+            self._states[key] = JournalState.PENDING
+            text = HANDOFF_TEXTS[reason]
+            if await self._journal_handoff(key, queue) and summary is not None:
+                try:
+                    guard.outgoing.check([queue, summary], template=wording)
+                    text = summary
+                except Blocked as blocked:
+                    await guard.trace_block(agent, Operation.HAND_OFF, blocked)
+            service = guard.service.handoffs
+            return await self._send(key, action, lambda: service.hand_off(context, action, text))
+
+    # Before sending
+
+    def _refuse_a_second(self, key: str) -> None:
+        if self._states.get(key, JournalState.NOT_RECORDED) is not JournalState.NOT_RECORDED:
+            raise Blocked(BlockReason.ALREADY_SENT)
+
+    def _check_text(
+        self, key: str, proposal: WriteProposal, action: ConfirmableWrite, template: str | None
+    ) -> None:
+        earlier = self._texts_blocked.setdefault(key, [])
+        if len(earlier) >= _TEXTS_ALLOWED:
+            raise Blocked(earlier[-1])
+        parts = (*values_in(action.model_dump(mode="json", exclude={"kind"})), proposal.text)
+        try:
+            self._guard.outgoing.check(parts, template=self._guard.template(template))
+        except Blocked as blocked:
+            earlier.append(blocked.reason)
+            raise
+        self._check_told_by_the_caller(proposal.need_number, action)
+
+    def _check_told_by_the_caller(self, need_number: int, action: ConfirmableWrite) -> None:
+        """A count or a deadline has one source, so a record that holds the same number is none."""
+        facts = self._guard.facts
+        needs = facts.needs if facts is not None else ()
+        need = next((need for need in needs if need.number == need_number), None)
+        if isinstance(action, IncidentAction | ReportAction):
+            told = need is not None and _confirmed(need.scope, action.affected_count)
+        elif isinstance(action, TicketAction) and action.deadline is not None:
+            told = need is not None and _confirmed(need.deadline, action.deadline)
+        else:
+            return
+        if not told:
+            raise Blocked(BlockReason.UNKNOWN_NUMBER)
+
+    async def _journal_write(
+        self, key: str, proposal: WriteProposal, action: ConfirmableWrite, template: str | None
+    ) -> None:
+        call_id = self._guard.call_id
+        try:
+            await self._journal.begin(call_id, key, WriteKind(action.kind), action.target)
+        except StoreConflict:
+            self._states[key] = JournalState.UNKNOWN
+            raise Blocked(BlockReason.ALREADY_SENT) from None
+        except BaseException:
+            del self._states[key]
+            self._guard.approvals.release(proposal)
+            raise
+        try:
+            # The facts, or what we suspect, may have changed while the journal was written.
+            self._guard.approvals.still_reserved(proposal)
+            self._check_text(key, proposal, action, template)
+        except Blocked:
+            self._states[key] = JournalState.NOT_RECORDED
+            await self._note_in_journal(key, JournalState.NOT_RECORDED)
+            raise
+
+    async def _journal_handoff(self, key: str, queue: QueueId) -> bool:
+        """Whether the journal took it. A handoff goes ahead without, with its fixed text."""
+        try:
+            await self._journal.begin(self._guard.call_id, key, WriteKind.HANDOFF, queue)
+        except StoreUnavailable:
+            return False
+        except StoreConflict:
+            self._states[key] = JournalState.UNKNOWN
+            raise Blocked(BlockReason.ALREADY_SENT) from None
+        except BaseException:
+            del self._states[key]
+            raise
+        return True
+
+    # Sending, and after
+
+    def _sender(
+        self, context: CallContext, action: ConfirmableWrite, text: RedactedText
+    ) -> Callable[[], Awaitable[Receipt]]:
+        tickets, incidents = self._guard.service.ticket_writes, self._guard.service.incident_writes
+        if isinstance(action, NoteAction):
+            return lambda: tickets.add_note(context, action, text)
+        if isinstance(action, TicketAction):
+            return lambda: tickets.create_ticket(context, action, text)
+        if isinstance(action, IncidentAction):
+            return lambda: incidents.open_incident(context, action, text)
+        return lambda: incidents.add_report(context, action, text)
+
+    async def _send(
+        self, key: str, action: WriteAction, send: Callable[[], Awaitable[Receipt]]
+    ) -> Receipt:
+        try:
+            receipt = await send()
+        except _NOT_MADE:
+            self._states[key] = JournalState.NOT_RECORDED
+            await self._note_in_journal(key, JournalState.NOT_RECORDED)
+            raise
+        except PortError:
+            self._states[key] = JournalState.UNKNOWN
+            await self._note_in_journal(key, JournalState.UNKNOWN)
+            raise
+        except BaseException:
+            # Cancelled, or a bug. The journal still says pending, which also stops a resend.
+            self._states[key] = JournalState.UNKNOWN
+            raise
+        self._states[key] = JournalState.COMMITTED
+        self._guard.outgoing.learn_records(receipt.reference)
+        await self._note_in_journal(key, JournalState.COMMITTED, receipt.reference)
+        return receipt
+
+    async def _note_in_journal(
+        self, key: str, state: JournalState, reference: str | None = None
+    ) -> None:
+        """Never hides what the service answered. An entry left pending stops a resend."""
+        try:
+            await self._journal.settle(self._guard.call_id, key, state, reference)
+        except PortError:
+            _logger.warning(
+                "could not journal a write as %s",
+                state.value,
+                extra={"call_id": self._guard.call_id},
+            )
+
+    async def _settle_unknown(
+        self, key: str, state: JournalState, reference: str | None = None
+    ) -> None:
+        if self._states.get(key) is not JournalState.UNKNOWN:
+            raise StoreConflict
+        self._states[key] = JournalState.PENDING  # so two reports of one lookup cannot both count
+        try:
+            await self._journal.settle(self._guard.call_id, key, state, reference)
+        except BaseException:
+            self._states[key] = JournalState.UNKNOWN
+            raise
+        self._states[key] = state
+
+
+class AgentWrites:
+    def __init__(self, writes: CallWrites, agent: Agent) -> None:
+        self._writes = writes
+        self._agent = agent
+
+    async def write(self, proposal: WriteProposal, *, template: str | None = None) -> Receipt:
+        return await self._writes.write(self._agent, proposal, template)
+
+    async def found(self, proposal: WriteProposal, reference: str) -> Receipt:
+        return await self._writes.found(self._agent, proposal, reference)
+
+    async def not_found(self, proposal: WriteProposal) -> None:
+        await self._writes.not_found(self._agent, proposal)
+
+    async def hand_off(
+        self,
+        queue: QueueId,
+        reason: HandoffReason,
+        *,
+        summary: RedactedText | None = None,
+        template: str | None = None,
+    ) -> Receipt:
+        return await self._writes.hand_off(self._agent, queue, reason, summary, template)
+
+
+def _confirmable(proposal: WriteProposal) -> ConfirmableWrite:
+    if isinstance(proposal.action, HandoffAction):
+        raise ValueError("a handoff is made with hand_off")
+    return proposal.action
+
+
+def _confirmed(detail: Detail[ValueT] | None, value: ValueT) -> bool:
+    return detail is not None and detail.confirmed and detail.value == value

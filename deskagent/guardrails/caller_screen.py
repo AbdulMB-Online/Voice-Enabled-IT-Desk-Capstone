@@ -10,6 +10,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from deskagent.contracts import HeardEvent
 from deskagent.guardrails.numbers import (
     DIGIT_WORDS,
     LARGER_WORDS,
@@ -82,6 +83,15 @@ class Screened:
 
     texts: tuple[str, ...]
     found: bool = False
+    numbers: tuple[str, ...] = field(default=(), repr=False)
+    words: tuple[str, ...] = field(default=(), repr=False)
+
+
+@dataclass(frozen=True)
+class ScreenedEvents:
+    """The same, for everything the caller did in one turn."""
+
+    events: tuple[HeardEvent, ...]
     numbers: tuple[str, ...] = field(default=(), repr=False)
     words: tuple[str, ...] = field(default=(), repr=False)
 
@@ -202,4 +212,10 @@ def _suspects(value: list[str]) -> list[str]:
     words = [word.replace("'", "") for word in value if word not in (":", "=")]
     if not words:
         return []
-    return ["".join(words), *(word for word in words if word not in ORDINARY_WORDS)]
+    # Not the digits of a code one by one: "two" would then hide the caller's own number.
+    unusual = (word for word in words if word not in ORDINARY_WORDS and not _only_a_number(word))
+    return ["".join(words), *unusual]
+
+
+def _only_a_number(word: str) -> bool:
+    return word in DIGIT_WORDS or word in LARGER_WORDS or word.isdecimal()
