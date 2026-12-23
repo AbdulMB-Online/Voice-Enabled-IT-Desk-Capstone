@@ -16,8 +16,9 @@ class FakePersonalRecords:
 
     async def devices(self, context: CallContext, employee_id: EmployeeId) -> tuple[Device, ...]:
         self._check(context, employee_id)
-        owned = self._desk.world.device_ids.get(employee_id, ())
-        return tuple(d for d in self._desk.world.devices if d.device_id in owned)
+        devices = {device.device_id: device for device in self._desk.world.devices}
+        # In the order the employee's record lists them, as the service does.
+        return tuple(devices[owned] for owned in self._desk.world.device_ids.get(employee_id, ()))
 
     def _check(self, context: CallContext, employee_id: EmployeeId) -> None:
         call = self._desk.known_call(context)
