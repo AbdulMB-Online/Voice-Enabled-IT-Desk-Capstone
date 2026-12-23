@@ -4,7 +4,7 @@ Decides which policy text is in force for a call, and stops a rule when the text
 
 ```python
 rules = load_rule_file()                                  # at startup; refuses a bad file
-snapshot = await load_snapshot(ports.policy, rules)       # at boot, as Agent.TRIAGE
+snapshot = await load_snapshot(policy_reader, rules)      # once at boot, as Agent.TRIAGE
 book = PolicyBook.for_call(snapshot, rules, call.started_at)   # once per call
 found = book.rule("triage.3")      # a RuleRef to put in a decision, or BlockedRule(reason)
 ```
@@ -26,7 +26,7 @@ A `BlockedRule` means a handoff to `book.handoff_queue` (`Q-APP-FOLLOWUP`) with 
 | Reason | When |
 |---|---|
 | `not_in_force` | No start date, the policy takes effect after the call, or a newer policy in its family has replaced it |
-| `section_changed` | The section, or the header of any policy in the family, no longer matches its hash |
+| `section_changed` | The section, or the header of any policy in the family, no longer matches its hash, or the policy gained or lost a section |
 | `header_unreadable` | A policy in the family has no single readable effective date |
 | `policy_unavailable` | A policy in the family could not be read, or has a repeated section number |
 | `unknown_rule` | No rule has that ID |
@@ -39,8 +39,8 @@ The whole family is checked, because an unreadable or changed sibling could hide
 2. Read the changed quotes in `git diff deskagent/config/policy_rules.json`.
 3. Fix any rule whose logic depended on the old words, then commit the file with the code.
 
-The app reads policy text once at boot, so restart it after the service's text changes.
+The app reads policy text once at boot, so restart it after the service's text changes. That read is not yet attributed to a call, because the gateway only hands out per-call ports. A call-less reference reader is planned.
 
 ## Adding a rule
 
-Cite the section in `evals/policy_set/SCENARIOS.md` and rerun the script. The rule ID is the policy's short name and the section, such as `triage.3`.
+You don't. The script makes one rule for every section of the newest policy in each family, and you use its ID, which is the policy's short name and the section, such as `triage.3`. A rule added by hand would be lost on the next run.
