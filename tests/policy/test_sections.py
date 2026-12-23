@@ -1,4 +1,5 @@
 import pytest
+
 from deskagent.policy.sections import section_hash, split_sections
 
 TEXT = (

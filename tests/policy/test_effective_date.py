@@ -1,6 +1,7 @@
 from datetime import date
 
 import pytest
+
 from deskagent.policy.effective import effective_date
 
 

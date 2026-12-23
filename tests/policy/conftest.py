@@ -1,6 +1,7 @@
 from datetime import datetime
 
 import pytest
+
 from deskagent.policy.sections import section_hash, split_sections
 
 OLD_ID = "DESK-T-2025"
