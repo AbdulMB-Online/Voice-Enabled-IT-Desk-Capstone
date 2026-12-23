@@ -1,6 +1,6 @@
 # Policy module
 
-**Date:** 2026-12-23 · **Status:** Accepted by Sanket in the grilling session. Review by Abdul (the gateway and the Critic read policy text) and Dheepthi is still to come. It builds on `decision.md` entries 1 and 6, which are still Proposed. Nothing here depends on them being accepted.
+**Date:** 2026-12-23 · **Status:** Accepted by Sanket in the grilling session. Review by Abdul (the gateway and the Critic read policy text) and Dheepthi is still to come. It builds on two earlier team decisions that are still Proposed, from the team's decision log (not in this repository): policies are enforced by code through a rule file, not stored in the graph (decision 1), and the policy version is chosen by the call's date, never the ticket's (decision 6). Both are repeated in the build plan. Nothing here depends on them being accepted.
 
 **Context:** Rules that decide an outcome must follow the policy in force on the day of the call, and must stop when the text behind them changes. One rule applied from a policy that is not in force, or from a section that has since been reworded, is a wrong answer given with confidence. Every policy except `DESK-TRIAGE-2025` takes effect on 2026-07-01, so a call before that date has no full set of policies.
 
