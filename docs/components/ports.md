@@ -13,6 +13,10 @@
 | `PersonalRecordsReader` | Entitlements and devices | `personal` |
 | `IncidentReader`, `IncidentWriter` | Incidents and reports | `incidents`, `incident_writes` |
 | `HandoffWriter` | Handoffs | `handoffs` |
+| `CallerChannel` | Start a call, take a turn | `caller` |
+| `CallQueue` | The calls waiting, and a call's status | `queue` |
+| `LLMPort` | A model reply in a shape you give | passed on its own |
+| `Clock` | The time | passed on its own |
 
 ## Using them
 
@@ -34,6 +38,25 @@ ports = fake_ports(desk)
 ```
 
 `deny_push`, `identity_outage` and `lose_next_acknowledgement` make things go wrong. `desk.violations`, `desk.writes` and `desk.requests` show what happened. The loader takes records only, so a test says who is on the line.
+
+## Scripting the model and the caller
+
+```python
+llm = ScriptedLLM()
+llm.expect(ModelRole.TRIAGE, "symptom", SymptomReply(code="save"))
+
+caller = FakeCaller(desk)
+caller.answers(CallId("CALL-B011"), CallerReply(events=(NoInputEvent(),), expect=my_turn))
+ports = fake_ports(desk, caller)
+```
+
+The model answers only what was expected, in order, and checks the role, prompt name, reply shape and, if given, the data. The caller takes one listed reply per turn, including the closing one. `agrees=True` on a reply means the caller says yes to the proposed write. Anything unexpected raises an `AssertionError`, not a `PortError`, so an agent cannot recover from it. `llm.unused` and `caller.unused(call_id)` show what was never used.
+
+Pass caller text to a model only after the secret filter. A `SecretStr` field in the data reaches the model as asterisks.
+
+## For the HTTP adapter (VOI-27)
+
+The service answers `call_not_active` to a write, and `call_not_started` or `call_ended` to a turn. All three are `CallNotActive`.
 
 ## Limits
 

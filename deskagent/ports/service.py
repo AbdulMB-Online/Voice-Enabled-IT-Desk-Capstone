@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from deskagent.ports.caller import CallerChannel, CallQueue
 from deskagent.ports.catalog import CatalogReader
 from deskagent.ports.directory import DirectoryReader
 from deskagent.ports.handoffs import HandoffWriter
@@ -26,3 +27,5 @@ class ServicePorts:
     incidents: IncidentReader
     incident_writes: IncidentWriter
     handoffs: HandoffWriter
+    caller: CallerChannel
+    queue: CallQueue

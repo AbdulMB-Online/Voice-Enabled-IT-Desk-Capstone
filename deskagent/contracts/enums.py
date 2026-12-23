@@ -194,3 +194,12 @@ class IncidentFilter(StrEnum):
 class ArticleStatus(StrEnum):
     CURRENT = "current"
     ARCHIVED = "archived"
+
+
+class ModelRole(StrEnum):
+    """What a model is asked to do. Agents name a role, never a model."""
+
+    CONVERSATION = "conversation"
+    TRIAGE = "triage"
+    CRITIC = "critic"
+    SUMMARY = "summary"

@@ -100,9 +100,21 @@ def small_dataset() -> dict[str, Any]:
             for call_id, script in SCRIPTS.items()
         ],
         "scripts": {call_id: dict(script) for call_id, script in SCRIPTS.items()},
+        # Every line the mock service may pick for its scripted caller.
         "utterances": {
             key: ["ok"]
-            for key in ["consent_yes", "consent_no", "consent_wrong_target", "hold_ack", "ack"]
+            for key in [
+                "ack",
+                "confirm_yes",
+                "consent_no",
+                "consent_wrong_target",
+                "consent_yes",
+                "correct_generic",
+                "dont_know",
+                "hold_ack",
+                "test_no",
+                "test_yes",
+            ]
         },
         "sites": {"SITE-1": {"site_id": "SITE-1", "name": "Harbor Point"}},
         "buildings": {

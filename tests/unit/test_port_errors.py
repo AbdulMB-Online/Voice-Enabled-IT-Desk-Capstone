@@ -12,6 +12,9 @@ ERRORS = [
     ports.NotFound,
     ports.ServiceUnreachable,
     ports.WriteOutcomeUnknown,
+    ports.ModelUnavailable,
+    ports.ModelRefused,
+    ports.ReplyDidNotFit,
     ports.ActionNotPermitted,
 ]
 

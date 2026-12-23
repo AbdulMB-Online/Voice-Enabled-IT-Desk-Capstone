@@ -1,6 +1,11 @@
 """The interfaces agents use for everything outside the app. Adapters implement them."""
 
+from deskagent.ports.caller import (
+    CallerChannel,
+    CallQueue,
+)
 from deskagent.ports.catalog import CatalogReader
+from deskagent.ports.clock import Clock
 from deskagent.ports.directory import DirectoryReader
 from deskagent.ports.errors import (
     ActionNotPermitted,
@@ -9,9 +14,12 @@ from deskagent.ports.errors import (
     CallNotActive,
     IdentityUnavailable,
     InvalidRequest,
+    ModelRefused,
+    ModelUnavailable,
     NotAuthorized,
     NotFound,
     PortError,
+    ReplyDidNotFit,
     ServiceUnreachable,
     WriteOutcomeUnknown,
 )
@@ -22,6 +30,7 @@ from deskagent.ports.incidents import (
     IncidentWriter,
 )
 from deskagent.ports.knowledge import KnowledgeReader
+from deskagent.ports.llm import LLMPort
 from deskagent.ports.personal import PersonalRecordsReader
 from deskagent.ports.policy import PolicyReader
 from deskagent.ports.service import ServicePorts
@@ -34,8 +43,11 @@ __all__ = [
     "ActionNotPermitted",
     "AttemptLimitReached",
     "CallNotActive",
+    "CallQueue",
+    "CallerChannel",
     "CallerNotVerified",
     "CatalogReader",
+    "Clock",
     "DirectoryReader",
     "HandoffWriter",
     "IdentityUnavailable",
@@ -44,11 +56,15 @@ __all__ = [
     "IncidentWriter",
     "InvalidRequest",
     "KnowledgeReader",
+    "LLMPort",
+    "ModelRefused",
+    "ModelUnavailable",
     "NotAuthorized",
     "NotFound",
     "PersonalRecordsReader",
     "PolicyReader",
     "PortError",
+    "ReplyDidNotFit",
     "ServicePorts",
     "ServiceUnreachable",
     "TicketReader",

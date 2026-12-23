@@ -31,3 +31,29 @@ def test_mock_service_serves_the_contract_test_world(base_url: str) -> None:
         record = json.load(reply)
 
     assert record == small_dataset()["resources"]["RES-1"]
+
+
+def post(url: str, body: dict[str, object]) -> int:
+    request = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST")
+    with urllib.request.urlopen(request, timeout=10) as reply:
+        return reply.status
+
+
+@pytest.mark.parametrize(
+    "turn",
+    [
+        {"act": "ask", "slot": "resource"},
+        {"act": "confirm", "slot": "resource", "value": "RES-1"},
+        {"act": "confirm", "slot": "action", "value": {"action": "add_note", "target": "IT-1001"}},
+        {"act": "offer_channel", "channel": "keypad", "slot": "employee_id"},
+        {"act": "instruct", "article_id": "KB-1", "step": 1},
+        {"act": "inform"},
+        {"act": "hold"},
+        {"act": "close"},
+    ],
+    ids=["ask", "confirm", "confirm action", "offer", "instruct", "inform", "hold", "close"],
+)
+def test_mock_service_can_answer_every_kind_of_turn(base_url: str, turn: dict[str, object]) -> None:
+    post(f"{base_url}/v1/calls/CALL-APP/start", {"start": True})
+
+    assert post(f"{base_url}/v1/calls/CALL-APP/turns", {**turn, "say": "Testing."}) == 200

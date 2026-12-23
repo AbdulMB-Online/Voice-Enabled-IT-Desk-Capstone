@@ -49,5 +49,17 @@ class WriteOutcomeUnknown(PortError):
     message = "the write may or may not have been recorded, so look before trying again"
 
 
+class ModelUnavailable(PortError):
+    message = "no model could be reached in time"
+
+
+class ModelRefused(PortError):
+    message = "every model declined to answer"
+
+
+class ReplyDidNotFit(PortError):
+    message = "no model answered in the shape asked for"
+
+
 class ServiceUnreachable(PortError):
     message = "the service could not be reached"
