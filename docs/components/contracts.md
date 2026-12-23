@@ -17,7 +17,7 @@
 | A trace | `TraceEvent` | `TraceEvent` |
 | One submission entry | `SubmissionEntry`, `Citation` | the class |
 
-One example of each, apart from the stores and traces, is in `deskagent/contracts/examples/`, telling `CALL-B011`. The `section_hash` there is a placeholder until VOI-19 defines it.
+One example of each, apart from the stores and traces, is in `deskagent/contracts/examples/`, telling `CALL-B011`. The `section_hash` there is a placeholder. The real one is defined in [policy](policy.md).
 
 ## Things to know when using them
 
