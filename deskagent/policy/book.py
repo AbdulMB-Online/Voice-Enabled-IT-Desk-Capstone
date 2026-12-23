@@ -21,7 +21,7 @@ class BlockedBecause(StrEnum):
 
 
 @dataclass(frozen=True)
-class Blocked:
+class BlockedRule:
     """A rule the desk must not apply. The call is handed off."""
 
     reason: BlockedBecause
@@ -64,18 +64,18 @@ class PolicyBook:
     def handoff_queue(self) -> str:
         return self.rules.handoff_queue
 
-    def rule(self, rule_id: str) -> RuleRef | Blocked:
+    def rule(self, rule_id: str) -> RuleRef | BlockedRule:
         found = next((rule for rule in self.rules.rules if rule.rule_id == rule_id), None)
         if found is None:
-            return Blocked(BlockedBecause.UNKNOWN_RULE)
+            return BlockedRule(BlockedBecause.UNKNOWN_RULE)
         dates = self._family_dates(self.rules.family_of(found.policy_id))
-        if isinstance(dates, Blocked):
+        if isinstance(dates, BlockedRule):
             return dates
         if self._in_force(dates) != found.policy_id:
-            return Blocked(BlockedBecause.NOT_IN_FORCE)
+            return BlockedRule(BlockedBecause.NOT_IN_FORCE)
         section = self.snapshot.sections[found.policy_id].get(found.section)
         if section is None or section_hash(section) != found.section_hash:
-            return Blocked(BlockedBecause.SECTION_CHANGED)
+            return BlockedRule(BlockedBecause.SECTION_CHANGED)
         return RuleRef(
             rule_id=found.rule_id,
             policy_id=PolicyId(found.policy_id),
@@ -83,18 +83,18 @@ class PolicyBook:
             section_hash=found.section_hash,
         )
 
-    def _family_dates(self, family: tuple[str, ...]) -> Mapping[str, date] | Blocked:
+    def _family_dates(self, family: tuple[str, ...]) -> Mapping[str, date] | BlockedRule:
         """Every member must be readable and unchanged, or a newer one could be hidden."""
         dates: dict[str, date] = {}
         for policy_id in family:
             header = self.snapshot.sections.get(policy_id, {}).get(HEADER)
             if header is None:
-                return Blocked(BlockedBecause.POLICY_UNAVAILABLE)
+                return BlockedRule(BlockedBecause.POLICY_UNAVAILABLE)
             if section_hash(header) != self.rules.headers[policy_id]:
-                return Blocked(BlockedBecause.SECTION_CHANGED)
+                return BlockedRule(BlockedBecause.SECTION_CHANGED)
             effective = effective_date(header)
             if effective is None:
-                return Blocked(BlockedBecause.HEADER_UNREADABLE)
+                return BlockedRule(BlockedBecause.HEADER_UNREADABLE)
             dates[policy_id] = effective
         return dates
 

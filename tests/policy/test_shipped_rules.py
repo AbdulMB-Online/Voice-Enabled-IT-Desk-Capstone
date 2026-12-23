@@ -7,7 +7,7 @@ import pytest
 from policy.conftest import AFTER, BEFORE
 
 from deskagent.contracts import RuleRef
-from deskagent.policy.book import Blocked, BlockedBecause, PolicyBook, PolicySnapshot
+from deskagent.policy.book import BlockedBecause, BlockedRule, PolicyBook, PolicySnapshot
 from deskagent.policy.files import load_rule_file
 from deskagent.policy.rules import Rule
 from deskagent.policy.sections import split_sections
@@ -29,7 +29,7 @@ def test_shipped_rule_on_a_build_set_date_matches_the_policy_text(rule_id: str) 
 
 @pytest.mark.parametrize("rule_id", RULE_IDS)
 def test_shipped_rule_before_the_cutover_is_blocked(rule_id: str) -> None:
-    assert book(BEFORE).rule(rule_id) == Blocked(BlockedBecause.NOT_IN_FORCE)
+    assert book(BEFORE).rule(rule_id) == BlockedRule(BlockedBecause.NOT_IN_FORCE)
 
 
 @pytest.mark.parametrize("rule", RULES.rules, ids=RULE_IDS)
