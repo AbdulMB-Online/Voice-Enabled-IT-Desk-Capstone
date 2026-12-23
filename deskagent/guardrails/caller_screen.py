@@ -10,6 +10,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from deskagent.contracts import HeardEvent
 from deskagent.guardrails.numbers import (
     DIGIT_WORDS,
     LARGER_WORDS,
@@ -82,6 +83,15 @@ class Screened:
 
     texts: tuple[str, ...]
     found: bool = False
+    numbers: tuple[str, ...] = field(default=(), repr=False)
+    words: tuple[str, ...] = field(default=(), repr=False)
+
+
+@dataclass(frozen=True)
+class ScreenedEvents:
+    """The same, for everything the caller did in one turn."""
+
+    events: tuple[HeardEvent, ...]
     numbers: tuple[str, ...] = field(default=(), repr=False)
     words: tuple[str, ...] = field(default=(), repr=False)
 

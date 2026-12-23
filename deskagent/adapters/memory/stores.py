@@ -29,3 +29,6 @@ class MemoryStores:
 
     def go_down(self) -> None:
         self._outage.down = True
+
+    def come_back(self) -> None:
+        self._outage.down = False
