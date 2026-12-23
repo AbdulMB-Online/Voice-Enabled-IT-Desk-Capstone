@@ -202,4 +202,10 @@ def _suspects(value: list[str]) -> list[str]:
     words = [word.replace("'", "") for word in value if word not in (":", "=")]
     if not words:
         return []
-    return ["".join(words), *(word for word in words if word not in ORDINARY_WORDS)]
+    # Not the digits of a code one by one: "two" would then hide the caller's own number.
+    unusual = (word for word in words if word not in ORDINARY_WORDS and not _only_a_number(word))
+    return ["".join(words), *unusual]
+
+
+def _only_a_number(word: str) -> bool:
+    return word in DIGIT_WORDS or word in LARGER_WORDS or word.isdecimal()
