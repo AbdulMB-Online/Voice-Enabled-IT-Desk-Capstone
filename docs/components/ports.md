@@ -78,9 +78,29 @@ The model answers only what was expected, in order, and checks the role, prompt 
 
 Pass caller text to a model only after the secret filter. A `SecretStr` field in the data reaches the model as asterisks.
 
-## For the HTTP adapter (VOI-27)
+## Using the real service
 
-The service answers `call_not_active` to a write, and `call_not_started` or `call_ended` to a turn. All three are `CallNotActive`.
+```python
+async with service_ports(settings.service) as ports:
+    ...
+```
+
+`service_ports` gives the same `ServicePorts` as the fake, backed by `tools/runtime.py`. The timeouts are in `base.yaml`. Each request is sent once; retries are VOI-6.
+
+When the answer to something we sent is lost, it may still have happened:
+
+| Error | What to do |
+|---|---|
+| `WriteAnswerLost`, a kind of `WriteOutcomeUnknown` | Look the record up before any retry |
+| `VerificationOutcomeUnknown` | **Never push again.** Read `queue.status`: carry on if it names the caller as verified, hand off if not |
+| `TurnOutcomeUnknown` | The caller may have heard it. The agent decides |
+| `ServiceUnreachable` | A read failed, or nothing was sent |
+
+These are all `TransportFailure`, the only errors a circuit breaker counts. `UnexpectedReply` is a read we could not understand. `desk.lose_next_push_answer(call_id)` makes the fake lose the answer to a push.
+
+Cancelling a task does not recall a request already sent, so treat a cancelled write as one with an unknown outcome.
+
+Restarting a call makes the service forget a denied push, so never restart one. Why it works this way: [VOI-27](../adr/VOI-27-http-adapters.md).
 
 ## Limits
 
@@ -90,6 +110,6 @@ The service answers `call_not_active` to a write, and `call_not_started` or `cal
 
 ## Contract tests
 
-`tests/ports/` runs each test once per harness in `tests/ports/conftest.py`. VOI-27 adds a harness over the mock service, and its adapters must pass the same tests. The world they use, `tests/support/world.py`, is in the mock service's own format.
+`tests/ports/` runs each service test twice, against the fake and against `tools/runtime.py`. `tests/component/test_build_set_records.py` also reads the build set through both and compares the answers. The world they use, `tests/support/world.py`, is in the mock service's own format.
 
 The stores have their own `stores` fixture there. VOI-9 adds a harness for PostgreSQL to it.
