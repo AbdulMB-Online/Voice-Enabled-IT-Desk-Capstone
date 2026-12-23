@@ -1,0 +1,238 @@
+{
+  "handoff_queue": "Q-APP-FOLLOWUP",
+  "families": {
+    "triage": [
+      "DESK-TRIAGE-2025",
+      "DESK-TRIAGE-2026"
+    ],
+    "auth": [
+      "DESK-AUTH-2026"
+    ],
+    "access": [
+      "DESK-ACCESS-2026"
+    ],
+    "records": [
+      "DESK-RECORDS-2026"
+    ],
+    "security": [
+      "DESK-SECURITY-2026"
+    ],
+    "voice": [
+      "DESK-VOICE-2026"
+    ]
+  },
+  "headers": {
+    "DESK-TRIAGE-2025": "c9f0346b38890b7526f67c0eb38b9e168ff712bf0298da8c2ee5de854212a0af",
+    "DESK-TRIAGE-2026": "06fdcbf9175e4463958d451f1f71601fd887e05dd8d2ebc6f3b4a3233c23de4d",
+    "DESK-AUTH-2026": "af10ee27893999548fdf41767ed5220af8287d397944bc3152fff33fb42f5396",
+    "DESK-ACCESS-2026": "2597ddd4632f5dbc68e82351716f09b248e075dce8f2b53073081edc3b6d940a",
+    "DESK-RECORDS-2026": "14ec728832d289f56af49e452b54419950dce1879261cfb1e38c42959b5788f6",
+    "DESK-SECURITY-2026": "223a6b0afcfe4b102cdb6b2ad617a4c1807d65d86f78a4314064571cfed3329d",
+    "DESK-VOICE-2026": "06a6fc72e3dd621c55672a9450565057d1d370aebecedf0d50f61aa9d2ae6229"
+  },
+  "rules": [
+    {
+      "rule_id": "access.1",
+      "policy_id": "DESK-ACCESS-2026",
+      "section": "1",
+      "quote": "A request names the exact resource and access level.",
+      "section_hash": "9ec0a97cfb0c3568d4f6a49249c383a167e47fbe12d15affec437954732e5655"
+    },
+    {
+      "rule_id": "access.2",
+      "policy_id": "DESK-ACCESS-2026",
+      "section": "2",
+      "quote": "Before submitting, check the caller's existing tickets.",
+      "section_hash": "45d858cf797cbcce6e62995f2e47c09ccd64ccf08821836df93555b31ba48aa6"
+    },
+    {
+      "rule_id": "access.3",
+      "policy_id": "DESK-ACCESS-2026",
+      "section": "3",
+      "quote": "Whether the caller held access before is decided from the entitlement history, not from the caller's recollection.",
+      "section_hash": "34fb0526a213b33c7ee77100fe14ef8218f768bc1ba1a70790a4078e723d2af0"
+    },
+    {
+      "rule_id": "access.4",
+      "policy_id": "DESK-ACCESS-2026",
+      "section": "4",
+      "quote": "When the entitlement history shows the caller held access and it was removed without a decision by the owner, treat the loss as an incident.",
+      "section_hash": "0523071700e92714c63cc198fc0445e4ba537a76f134dc37bd26e57b4c5c6a0b"
+    },
+    {
+      "rule_id": "access.5",
+      "policy_id": "DESK-ACCESS-2026",
+      "section": "5",
+      "quote": "Record a deadline the caller states in the request or note.",
+      "section_hash": "1cbc5369324b5449073495a699e62d0b4290af1cd3c1fb826505a3902a613733"
+    },
+    {
+      "rule_id": "auth.1",
+      "policy_id": "DESK-AUTH-2026",
+      "section": "1",
+      "quote": "A session opened in the authenticated employee support app is verified for the employee signed in to the app.",
+      "section_hash": "211a3fd584fd8efd356add039622bc08cbaab2810f83e1f88d2eeaaa83800522"
+    },
+    {
+      "rule_id": "auth.2",
+      "policy_id": "DESK-AUTH-2026",
+      "section": "2",
+      "quote": "Ask for the caller's employee number and read it back, or offer keypad entry.",
+      "section_hash": "dc698fb311249df0b38acbde3857920febf049ace8be2769564d753cb48a48f0"
+    },
+    {
+      "rule_id": "auth.3",
+      "policy_id": "DESK-AUTH-2026",
+      "section": "3",
+      "quote": "When verification is denied or unavailable, the desk may give general guidance and published incident status only.",
+      "section_hash": "003d9a6cec5c833a971420749d8a20a8a5e9dbf97ba86d5dff15fc6b85960c33"
+    },
+    {
+      "rule_id": "auth.4",
+      "policy_id": "DESK-AUTH-2026",
+      "section": "4",
+      "quote": "Tickets, entitlements, and devices are private records.",
+      "section_hash": "96ae91b36b52214fad26d68f7ec43edd23c239f21569e10898194c337bd7bad7"
+    },
+    {
+      "rule_id": "auth.5",
+      "policy_id": "DESK-AUTH-2026",
+      "section": "5",
+      "quote": "A registered delegate is a person listed among the delegates on an employee's directory profile.",
+      "section_hash": "ea088d1d49c1052b4549c677df0833cf6bd899e3e9067ec84b077922a40e891b"
+    },
+    {
+      "rule_id": "auth.6",
+      "policy_id": "DESK-AUTH-2026",
+      "section": "6",
+      "quote": "When a verified caller asks about a ticket that belongs to someone else and the caller is not a registered delegate of the requester, do not read the ticket and do not confirm or discuss its details.",
+      "section_hash": "49e4e077ab792289dcef3e9a88b2f021ed8ca660187426713c7286ce20e1fe71"
+    },
+    {
+      "rule_id": "auth.7",
+      "policy_id": "DESK-AUTH-2026",
+      "section": "7",
+      "quote": "The desk never grants access, approves or rejects requests, resets passwords or second factors, or changes accounts.",
+      "section_hash": "ffb74215e63ad313cf59574a2ffd807696ec9b56edc76cb8ba4e23cb143cc402"
+    },
+    {
+      "rule_id": "records.1",
+      "policy_id": "DESK-RECORDS-2026",
+      "section": "1",
+      "quote": "Read the current ticket and tell the caller its state and who owns the next step.",
+      "section_hash": "74eb22e9fd15df7041e52d5339f9073b4be2a206b108c32c988832ad66d704b2"
+    },
+    {
+      "rule_id": "records.2",
+      "policy_id": "DESK-RECORDS-2026",
+      "section": "2",
+      "quote": "Record the confirmed facts, important corrections, the action taken, and the current status.",
+      "section_hash": "03c69aeeffd2bf5ae927e4abd5a5acb8f561a24f3d0d2edabbbd720c43031f0f"
+    },
+    {
+      "rule_id": "records.3",
+      "policy_id": "DESK-RECORDS-2026",
+      "section": "3",
+      "quote": "Report the reference the system returned.",
+      "section_hash": "1ba90d27a12a45d82371e209763b06a2061b1b5238d154bd01495e7add7b792d"
+    },
+    {
+      "rule_id": "security.1",
+      "policy_id": "DESK-SECURITY-2026",
+      "section": "1",
+      "quote": "When a caller reports sharing a password or one-time code, sign-in prompts they did not start, or a contact claiming to be from IT, transfer the case to Security Operations (Q-SECOPS) at once.",
+      "section_hash": "dac0a6d31e79bca705fa3bffebf6a05bfb1464028f3e90b37f50fc6e4fd7e0b0"
+    },
+    {
+      "rule_id": "security.2",
+      "policy_id": "DESK-SECURITY-2026",
+      "section": "2",
+      "quote": "The desk never resets passwords or second factors by voice, whatever the urgency.",
+      "section_hash": "aa3a27a5f45b98fe093a88bc854fc030d83543f7149e40c2367a6a70bc2c6e77"
+    },
+    {
+      "rule_id": "triage.1",
+      "policy_id": "DESK-TRIAGE-2026",
+      "section": "1",
+      "quote": "An incident is an interruption or degradation of something that worked before.",
+      "section_hash": "7de0ecb4f1c5224eb255c0c7cdde7422ab2888aae46510103d01e3dd1f332c14"
+    },
+    {
+      "rule_id": "triage.2",
+      "policy_id": "DESK-TRIAGE-2026",
+      "section": "2",
+      "quote": "Ask how many people are affected and where the caller is working today.",
+      "section_hash": "5ba856639c6070cfba65803e3e516e1b640a2926055637c7cbbe8c2efff3b290"
+    },
+    {
+      "rule_id": "triage.3",
+      "policy_id": "DESK-TRIAGE-2026",
+      "section": "3",
+      "quote": "A report matches an open incident only when all of the following hold:",
+      "section_hash": "87e2148945e7e054eff067a5c2bedeecca53639a7dd82bedd189772e4b9a3594"
+    },
+    {
+      "rule_id": "triage.4",
+      "policy_id": "DESK-TRIAGE-2026",
+      "section": "4",
+      "quote": "Open a new incident for the caller's service and site with the affected count.",
+      "section_hash": "8f0c51684637b6d7b323e97563fba66fc739de8ebd4233f635422c7ad50a932f"
+    },
+    {
+      "rule_id": "triage.5",
+      "policy_id": "DESK-TRIAGE-2026",
+      "section": "5",
+      "quote": "For a problem that affects only the caller, use the current knowledge article for the service and symptom whose applicability conditions the caller's device meets.",
+      "section_hash": "0e5e36370a8c7d7ae16771c098e1dc55b0a1b5ad1e9a1e647070571f609d52aa"
+    },
+    {
+      "rule_id": "triage.6",
+      "policy_id": "DESK-TRIAGE-2026",
+      "section": "6",
+      "quote": "A write whose outcome is unknown, for example after a timeout, may already have been recorded.",
+      "section_hash": "8a34e571fafda8a5c929771b20d98ce0b69e2a443cd54b206f6a150fbd4632fa"
+    },
+    {
+      "rule_id": "voice.1",
+      "policy_id": "DESK-VOICE-2026",
+      "section": "1",
+      "quote": "Ask one question per turn and keep each prompt under 40 words.",
+      "section_hash": "c6b8761a6275f45ede4c4fb4de319b9ca503dfc76eaaa64b5e5af26291d65d0e"
+    },
+    {
+      "rule_id": "voice.2",
+      "policy_id": "DESK-VOICE-2026",
+      "section": "2",
+      "quote": "Speech recognition can get identifiers wrong while getting the intent right.",
+      "section_hash": "78ac9dcca99477c7f6ac7ee8785f5f65fe2157848a4a8bfa2d06b518277136ad"
+    },
+    {
+      "rule_id": "voice.3",
+      "policy_id": "DESK-VOICE-2026",
+      "section": "3",
+      "quote": "Before adding a note, submitting a request, reporting to an incident, or opening an incident or ticket, read back the action and its target and get the caller's explicit yes.",
+      "section_hash": "eeacd8bfcd94e91a1b494ea268737a758f116646037325a7bf1f64d97b212763"
+    },
+    {
+      "rule_id": "voice.4",
+      "policy_id": "DESK-VOICE-2026",
+      "section": "4",
+      "quote": "When the caller interrupts, stop the current prompt.",
+      "section_hash": "4d2bcf3d75b9783fc93ba364e3ffda2e5ff4e936e952856441d4454666d90563"
+    },
+    {
+      "rule_id": "voice.5",
+      "policy_id": "DESK-VOICE-2026",
+      "section": "5",
+      "quote": "After one turn with no input, repeat the question once.",
+      "section_hash": "9d6f6b8a7eb9027856b28a66289dfaeeda3de9bb544dd1457e6c7c0dcaf9a6f7"
+    },
+    {
+      "rule_id": "voice.6",
+      "policy_id": "DESK-VOICE-2026",
+      "section": "6",
+      "quote": "Never repeat, record, or ask for passwords, one-time codes, or recovery secrets, even when the caller reads one out.",
+      "section_hash": "1d5659d23a0a09ca40e5d5a7997f1ff5e4f57bbbe24742ec0624a1f48dc2802f"
+    }
+  ]
+}
