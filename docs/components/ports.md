@@ -43,7 +43,7 @@ await stores.journal.begin(call_id, key, WriteKind.TICKET, "RES-1")  # before se
 await stores.journal.settle(call_id, key, JournalState.COMMITTED, "IT-1")  # after the receipt
 ```
 
-- **Journal:** if `begin` raises, send nothing. After a timeout, settle the write as `UNKNOWN` and look the record up. Settle it as `NOT_RECORDED` only when the lookup proves it did not land; that is the only state that lets it begin again.
+- **Journal:** if `begin` raises, send nothing. The one exception is a handoff with a predefined text ([VOI-5](../adr/VOI-5-guard-gateway.md)). After a timeout, settle the write as `UNKNOWN` and look the record up. Settle it as `NOT_RECORDED` only when the lookup proves it did not land; that is the only state that lets it begin again.
 - **Graph:** `None` means not loaded yet, so ask the service. `dependencies` is complete only when `missing` is empty.
 - **Signals** advise only. They never change an outcome or an affected count.
 - **Traces** take text only after the secret filter. `RedactedText` is a label for the type checker, and nothing checks it when the code runs.
