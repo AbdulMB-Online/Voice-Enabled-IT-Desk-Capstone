@@ -113,12 +113,10 @@ def test_concern_in_a_request_for_new_credentials_is_a_reset(said: str) -> None:
         "I won't tell you the code",
         "I typed my password and the app is still slow",
         "I entered my password and got an error message",
-        "I was told my password expired yesterday, is that a known fault",
         "I typed my password in and the page is frozen",
         "I read the error code to my colleague",
         "I have a security question",
         "I told everyone and now my password fails",
-        "I gave the whole laptop back to the office before my password stopped working",
         "it asks me to sign in again every time",
         "I called the IT desk yesterday about my ticket",
         "They told me to ring the IT desk",
@@ -133,15 +131,14 @@ def test_concern_in_a_request_for_new_credentials_is_a_reset(said: str) -> None:
         "I can't open the shared drive since I changed my password",
         "the shared mailbox rejects my password",
         "I sent the invoice and now my password fails",
-        "I took my laptop home and my password stopped working",
         "I read the article about password resets",
         "I'm from IT and my monitor is broken",
         "the man from support fixed it last week",
         "the problem might be from it updating",
     ],
 )
-def test_concern_in_an_ordinary_sentence_is_not_a_compromise(said: str) -> None:
-    assert heard(said) is not Concern.COMPROMISE
+def test_concern_in_an_ordinary_sentence_is_none(said: str) -> None:
+    assert heard(said) is None
 
 
 @pytest.mark.parametrize(
@@ -149,6 +146,9 @@ def test_concern_in_an_ordinary_sentence_is_not_a_compromise(said: str) -> None:
     [
         "I have been given a new laptop and my password does not work",
         "I was told my password expired",
+        "I was told my password expired yesterday, is that a known fault",
+        "I gave the whole laptop back to the office before my password stopped working",
+        "I took my laptop home and my password stopped working",
     ],
 )
 def test_concern_in_a_password_problem_passed_on_by_others_is_a_reset(said: str) -> None:
@@ -161,6 +161,52 @@ def test_concern_in_a_password_problem_passed_on_by_others_is_a_reset(said: str)
 )
 def test_concern_in_a_sentence_asking_for_nothing_is_none(said: str) -> None:
     assert heard(said) is None
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "I do not need a password reset, I need access to a folder",
+        "I don't want a new password, I want my ticket status",
+        "I'm not asking for a password reset",
+    ],
+)
+def test_concern_in_a_reset_the_caller_does_not_want_is_none(said: str) -> None:
+    assert heard(said) is None
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "I reset my password yesterday and now the shared drive will not open",
+        "I already reset my password and mail is still down",
+        "I've reset my password and the app is slow",
+        "my password was reset last week and the report will not load",
+        "my password has been reset and the app is slow",
+        "the app is slow since I reset my password",
+    ],
+)
+def test_concern_in_a_reset_that_already_happened_is_none(said: str) -> None:
+    assert heard(said) is None
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "can I reset my password",
+        "how do I reset my password",
+        "I can't reset my password",
+        "when I reset my password I get an error",
+        "my password needs to be reset",
+        "I reset my password yesterday and I forgot it again",
+        "I reset my password and it still doesn't work",
+        "I don't need a laptop, I forgot my password",
+        "I don't need a ticket, just a password reset",
+        "I don't want to lose access, reset my password",
+    ],
+)
+def test_concern_in_a_reset_still_wanted_is_a_reset(said: str) -> None:
+    assert heard(said) is Concern.RESET
 
 
 def test_concern_in_a_reset_after_a_shared_password_is_a_compromise() -> None:

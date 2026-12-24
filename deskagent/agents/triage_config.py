@@ -45,6 +45,11 @@ class _Security(Contract):
     contacted: frozenset[str]
     reset_targets: frozenset[str] = Field(min_length=1)
     reset_requests: frozenset[str] = Field(min_length=1)
+    resets_unwanted: frozenset[str]
+    reset_fillers: frozenset[str]
+    resets_done: frozenset[str]
+    reset_questions: frozenset[str]
+    resets_failed: frozenset[str]
     reset_follow_ups: frozenset[str]
 
     @field_validator("*")

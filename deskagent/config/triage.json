@@ -48,6 +48,11 @@
     "contacted": ["rang", "called", "phoned", "messaged", "emailed", "texted", "contacted"],
     "reset_targets": ["password", "passcode", "pin", "second factor", "two factor", "mfa", "authenticator", "approvals"],
     "reset_requests": ["reset", "resetting", "forgot", "forgotten", "expired", "new password", "new passcode", "new pin", "change my password", "password does not work", "password doesnt work", "password isnt working", "password is not working", "password stopped working", "new phone", "changed phones", "lost my phone", "locked out"],
+    "resets_unwanted": ["not need", "dont need", "not want", "dont want", "not asking for"],
+    "reset_fillers": ["a", "another", "any", "my", "new", "the", "to", "password", "passcode", "pin", "authenticator"],
+    "resets_done": ["i reset", "i already reset", "i just reset", "i have reset", "ive reset", "i have already reset", "ive already reset", "we reset", "been reset"],
+    "reset_questions": ["can", "could", "do", "did", "should", "may", "when", "if"],
+    "resets_failed": ["it does not work", "it doesnt work", "it still does not work", "it still doesnt work", "it is not working", "it isnt working", "it is still not working", "it still isnt working"],
     "reset_follow_ups": ["any news", "status of", "status on", "update on", "chasing", "follow up", "following up", "progress on", "heard back"]
   }
 }

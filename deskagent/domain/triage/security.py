@@ -52,6 +52,11 @@ class SecuritySigns:
     contacted: frozenset[str]
     reset_targets: frozenset[str]
     reset_requests: frozenset[str]
+    resets_unwanted: frozenset[str]  # "do not need": before a reset
+    reset_fillers: frozenset[str]  # all that may stand between the two: "a new password"
+    resets_done: frozenset[str]  # "I already reset": it happened
+    reset_questions: frozenset[str]  # "can I reset": it did not
+    resets_failed: frozenset[str]  # "it still does not work": one is still wanted
     reset_follow_ups: frozenset[str]  # asking after a reset is not asking for one
 
 
@@ -64,11 +69,15 @@ class Words(Contract):
         """Every place covered by one of the phrases."""
         found: set[int] = set()
         for phrase in phrases:
-            parts = tuple(phrase.split())
-            for place in range(len(self.words) - len(parts) + 1):
-                if self.words[place : place + len(parts)] == parts:
-                    found.update(range(place, place + len(parts)))
+            for place in self.begins(phrase):
+                found.update(range(place, place + len(phrase.split())))
         return frozenset(found)
+
+    def begins(self, phrase: str) -> tuple[int, ...]:
+        """The place of the first word, each time the phrase is said."""
+        parts = tuple(phrase.split())
+        places = range(len(self.words) - len(parts) + 1)
+        return tuple(at for at in places if self.words[at : at + len(parts)] == parts)
 
     def has(self, phrases: frozenset[str]) -> bool:
         return bool(self.starts(phrases))
@@ -86,11 +95,38 @@ def concern_in(said: str, signs: SecuritySigns) -> Concern | None:
         return Concern.COMPROMISE
     if (
         sentence.has(signs.reset_targets)
-        and sentence.has(signs.reset_requests)
+        and _wants_a_reset(sentence, signs)
         and not sentence.has(signs.reset_follow_ups)
     ):
         return Concern.RESET
     return None
+
+
+def _wants_a_reset(sentence: Words, signs: SecuritySigns) -> bool:
+    asked = sentence.starts(signs.reset_requests)
+    if not sentence.has(signs.resets_failed):
+        asked -= _done(sentence, signs)
+    return any(not _unwanted(sentence, place, signs) for place in asked)
+
+
+def _done(sentence: Words, signs: SecuritySigns) -> frozenset[int]:
+    """Where a reset that already happened is named. "Can I reset" has not happened."""
+    words = sentence.words
+    found: set[int] = set()
+    for phrase in signs.resets_done:
+        for place in sentence.begins(phrase):
+            if not signs.reset_questions.intersection(words[max(0, place - 1) : place]):
+                found.update(range(place, place + len(phrase.split())))
+    return frozenset(found)
+
+
+def _unwanted(sentence: Words, place: int, signs: SecuritySigns) -> bool:
+    """ "I do not need a password reset", but not "I do not need a laptop, I forgot ..." """
+    end = place
+    while end and sentence.words[end - 1] in signs.reset_fillers:
+        end -= 1
+    before = " ".join(sentence.words[:end])
+    return any(f" {before}".endswith(f" {phrase}") for phrase in signs.resets_unwanted)
 
 
 def _shared_secret(sentence: Words, signs: SecuritySigns) -> bool:
