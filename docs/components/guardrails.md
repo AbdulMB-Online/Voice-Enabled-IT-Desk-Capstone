@@ -58,7 +58,8 @@ When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReas
 ## For Ticket (VOI-21)
 
 - `write` needs both approvals and uses them up.
-- After `WriteOutcomeUnknown`, look the record up, then call `found` with its reference or `not_found`. Only `not_found` lets the write be sent again.
+- After `WriteOutcomeUnknown`, look the record up, then call `found` with its reference or `not_found`. Only `not_found` lets the write be sent again. `found` holds even when the journal is down.
+- A no that arrives before the write leaves stops it.
 - `Blocked(ALREADY_SENT)` means this record already had a write of this kind on this call.
 - A block for `unknown_number` or `suspected_secret` allows one rebuild, which the Critic must review again. After a second block, hand off.
 

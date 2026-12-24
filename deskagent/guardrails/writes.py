@@ -103,8 +103,7 @@ class CallWrites:
     async def found(self, agent: Agent, proposal: WriteProposal, reference: str) -> Receipt:
         action = _confirmable(proposal)
         async with self._guard.allow(agent, _OPERATIONS[action.kind]):
-            await self._settle_unknown(write_key(action), JournalState.COMMITTED, reference)
-            self._guard.outgoing.learn_records(reference)
+            await self._commit_found(write_key(action), reference)
             return Receipt(
                 call_id=self._guard.call_id,
                 kind=WriteKind(action.kind),
@@ -197,6 +196,7 @@ class CallWrites:
             self._check_text(key, proposal, action, template)
         except Blocked:
             self._states[key] = JournalState.NOT_RECORDED
+            self._guard.approvals.release(proposal)
             await self._note_in_journal(key, JournalState.NOT_RECORDED)
             raise
 
@@ -250,6 +250,14 @@ class CallWrites:
         await self._note_in_journal(key, JournalState.COMMITTED, receipt.reference)
         return receipt
 
+    async def _commit_found(self, key: str, reference: str) -> None:
+        """The record is there, so a journal that is down does not hide it."""
+        if self._states.get(key) is not JournalState.UNKNOWN:
+            raise StoreConflict
+        self._states[key] = JournalState.COMMITTED
+        self._guard.outgoing.learn_records(reference)
+        await self._note_in_journal(key, JournalState.COMMITTED, reference)
+
     async def _note_in_journal(
         self, key: str, state: JournalState, reference: str | None = None
     ) -> None:
@@ -263,14 +271,12 @@ class CallWrites:
                 extra={"call_id": self._guard.call_id},
             )
 
-    async def _settle_unknown(
-        self, key: str, state: JournalState, reference: str | None = None
-    ) -> None:
+    async def _settle_unknown(self, key: str, state: JournalState) -> None:
         if self._states.get(key) is not JournalState.UNKNOWN:
             raise StoreConflict
         self._states[key] = JournalState.PENDING  # so two reports of one lookup cannot both count
         try:
-            await self._journal.settle(self._guard.call_id, key, state, reference)
+            await self._journal.settle(self._guard.call_id, key, state)
         except BaseException:
             self._states[key] = JournalState.UNKNOWN
             raise

@@ -37,7 +37,8 @@ class ApprovalLedger:
         self._agreed: set[str] = set()  # action fingerprints
         self._approved: set[str] = set()  # proposal fingerprints
         self._refused: set[str] = set()
-        self._reserved: set[str] = set()
+        self._reserved: dict[str, str] = {}  # proposal fingerprint to action fingerprint
+        self._withdrawn: dict[str, BlockReason] = {}  # reservations a no has cancelled
 
     def facts_are_at(self, revision: int) -> None:
         """Any change cancels every approval. A refusal stands."""
@@ -48,6 +49,7 @@ class ApprovalLedger:
         self._agreed.clear()
         self._approved.clear()
         self._reserved.clear()
+        self._withdrawn.clear()
 
     def question_asked(
         self, turn: int, action: ConfirmableWrite, question: ConfirmActionTurn
@@ -70,6 +72,8 @@ class ApprovalLedger:
         if not confirmation.agreed:
             self._agreed.discard(action)
             self._question = None
+            for whole in [w for w, a in self._reserved.items() if a == action]:
+                self._withdraw(whole, BlockReason.NOT_CONFIRMED)
             return
         question = self._question
         if (
@@ -91,6 +95,8 @@ class ApprovalLedger:
             self._approved.add(proposal.fingerprint)
         else:
             self._refused.add(proposal.fingerprint)
+            if proposal.fingerprint in self._reserved:
+                self._withdraw(proposal.fingerprint, BlockReason.CRITIC_REFUSED)
 
     def reserve(self, proposal: WriteProposal) -> None:
         """Takes both approvals, so they allow one write. A handoff needs neither."""
@@ -107,19 +113,26 @@ class ApprovalLedger:
             raise Blocked(BlockReason.NOT_REVIEWED)
         self._agreed.remove(action)
         self._approved.remove(whole)
-        self._reserved.add(whole)
+        self._reserved[whole] = action
+        self._withdrawn.pop(whole, None)
 
     def still_reserved(self, proposal: WriteProposal) -> None:
-        """Call again just before sending, in case the facts changed since."""
-        if proposal.fingerprint not in self._reserved:
-            raise Blocked(BlockReason.STALE_FACTS)
+        """Call again just before sending, in case the facts or an answer changed since."""
+        whole = proposal.fingerprint
+        if whole not in self._reserved:
+            raise Blocked(self._withdrawn.get(whole, BlockReason.STALE_FACTS))
 
     def release(self, proposal: WriteProposal) -> None:
         """Gives both approvals back. Only for a write proved not recorded."""
         if proposal.fingerprint in self._reserved:
-            self._reserved.remove(proposal.fingerprint)
+            del self._reserved[proposal.fingerprint]
             self._agreed.add(proposal.action.fingerprint)
             self._approved.add(proposal.fingerprint)
+
+    def _withdraw(self, whole: str, reason: BlockReason) -> None:
+        """So that release cannot give back what was since refused."""
+        del self._reserved[whole]
+        self._withdrawn[whole] = reason
 
     def _check_call(self, proposal: WriteProposal) -> None:
         if proposal.call_id != self._call_id:
