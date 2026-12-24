@@ -3,7 +3,7 @@ from support.call_agents import FOLLOW_UP, handed_off, receipt
 
 from deskagent.contracts import HandoffReason, StepResult
 from deskagent.orchestration.handoffs import Handoffs
-from deskagent.ports import InvalidRequest, ServiceUnreachable
+from deskagent.ports import InvalidRequest, ServiceUnreachable, WriteAnswerLost
 
 DOWN = HandoffReason.DEPENDENCY_DOWN
 
@@ -51,6 +51,23 @@ async def test_handoff_is_sent_again_only_when_it_never_left(
     made = await Handoffs(writes, Log()).direct(FOLLOW_UP, DOWN)
 
     assert (writes.sent, made.confirmed) == (sent, confirmed)
+
+
+async def test_handoff_that_never_left_can_be_made_later() -> None:
+    writes = Writes(ServiceUnreachable(), ServiceUnreachable())
+    handoffs = Handoffs(writes, Log())
+    await handoffs.direct(FOLLOW_UP, DOWN)
+
+    assert (await handoffs.direct(FOLLOW_UP, DOWN)).confirmed
+
+
+async def test_handoff_that_is_uncertain_is_not_made_later() -> None:
+    writes = Writes(WriteAnswerLost())
+    handoffs = Handoffs(writes, Log())
+    await handoffs.direct(FOLLOW_UP, DOWN)
+    await handoffs.direct(FOLLOW_UP, DOWN)
+
+    assert writes.sent == 1
 
 
 async def test_handoff_nobody_confirmed_is_logged_as_unknown() -> None:

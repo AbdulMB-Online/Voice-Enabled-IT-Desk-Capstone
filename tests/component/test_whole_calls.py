@@ -11,10 +11,13 @@ from typing import Any
 
 import pytest
 from support.call_agents import ScriptedConversation, ScriptedCritic, ScriptedTeam
+from support.incident_facts import IN_SCOPE as SHARED_PROBLEMS
+from support.incident_facts import AnswerKey
+from support.incident_facts import facts as incident_facts
 from support.service import mock_service
 from support.small_queue import write_queue
 from support.stores import INFO
-from support.triage_facts import LABELS, scripted_call
+from support.triage_facts import DATASET, LABELS, Scripted, scripted_call
 
 from deskagent.adapters.files import create_run
 from deskagent.adapters.mock_service import service_ports
@@ -32,17 +35,28 @@ from deskagent.contracts import (
     Verification,
 )
 from deskagent.orchestration.team import CallAgents, CallSetup
-from deskagent.ports import AgentPorts, IdentityUnavailable
+from deskagent.ports import AgentPorts, IdentityUnavailable, LLMPort
 from deskagent.settings import load_settings
 
 from evaluate import evaluate  # isort: skip  (tools/, put on the path by support.service)
 
 # Lost access is an incident, which VOI-23 decides.
 LOST_ACCESS = ("A15", "A16", "A17", "A18", "A19", "A21", "A27", "A28", "A33")
+# The caller interrupts or corrects a detail partway, which takes the real Conversation (VOI-14
+# and VOI-16). Here they say no to the write, and the call is handed off with nothing written.
+CORRECTED = ("C03", "C04", "C13", "I25")
+# Shared problems with one need. The model gives the answers the build set was made from.
+INCIDENTS = [
+    call_id
+    for call_id in SHARED_PROBLEMS
+    if len(DATASET["scripts"][call_id]["truth"]["needs"]) == 1
+    and LABELS[call_id]["typology"][:3] not in CORRECTED
+]
 BUILT = sorted(
     call_id
     for call_id, label in LABELS.items()
-    if label["typology"][0] in "SA" and label["typology"][:3] not in LOST_ACCESS
+    if (label["typology"][0] in "SA" and label["typology"][:3] not in LOST_ACCESS)
+    or call_id in INCIDENTS
 )
 CITATIONS = {"citations_valid", "required_evidence"}  # VOI-24 adds them
 
@@ -71,14 +85,29 @@ class PushingIdentity:
         return IdentityResult(verification=Verification.UNAVAILABLE, attempts=2)
 
 
+def scripted(call_id: str) -> tuple[Scripted, LLMPort]:
+    """What the caller said, and the model answers for it."""
+    if call_id not in INCIDENTS:
+        return scripted_call(call_id), NoModel()
+    script = DATASET["scripts"][call_id]
+    number = DATASET["employees"][script["caller"]]["employee_number"]
+    said = {"value": number, "status": "confirmed", "turn": 1}
+    facts = CallFacts.model_validate(
+        incident_facts(call_id).model_dump() | {"employee_number": said}
+    )
+    symptom = script["truth"]["needs"][0]["symptom"]
+    call = Scripted(
+        facts=facts, caller=script["caller"], channel=facts.channel, declines_note=False
+    )
+    return call, AnswerKey(symptom)
+
+
 def build_set_agents(setup: CallSetup) -> CallAgents:
-    ports_for, scripted = setup.ports_for, scripted_call(setup.call_id)
+    ports_for, (script, llm) = setup.ports_for, scripted(setup.call_id)
     return CallAgents(
-        conversation=ScriptedConversation(ports_for(Agent.CONVERSATION), scripted.facts),
-        identity=PushingIdentity(ports_for(Agent.IDENTITY), scripted.caller),
-        triage=PluggedInTriage(
-            ports_for(Agent.TRIAGE), NoModel(), load_triage_config(), setup.book
-        ),
+        conversation=ScriptedConversation(ports_for(Agent.CONVERSATION), script.facts),
+        identity=PushingIdentity(ports_for(Agent.IDENTITY), script.caller),
+        triage=PluggedInTriage(ports_for(Agent.TRIAGE), llm, load_triage_config(), setup.book),
         ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, setup.book),
         critic=ScriptedCritic(ports_for(Agent.CRITIC)),
     )

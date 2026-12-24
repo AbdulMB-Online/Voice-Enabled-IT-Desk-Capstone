@@ -24,7 +24,7 @@ from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.observability.json_logging import configure_logging
 from deskagent.orchestration.orchestrator import Orchestrator
-from deskagent.orchestration.queue_runner import QueueRunner, RunReport
+from deskagent.orchestration.queue_runner import QueueRunner, RunReport, refuse_worked_service
 from deskagent.orchestration.recovery import InterruptedCalls
 from deskagent.orchestration.team import AgentTeam, CallAgents, CallSetup
 from deskagent.policy.book import PolicyBook
@@ -63,8 +63,10 @@ async def work_queue(settings: Settings, folder: Path, *, recover: bool) -> tupl
         stand_ins=tuple(sorted(team.stand_ins)),
     )
     with run_lock(folder, create=not recover):
-        kept = (reopen_run if recover else create_run)(folder, info)
         async with service_ports(settings.service) as service:
+            if not recover:
+                await refuse_worked_service(service.queue, settings.calls.at_once)
+            kept = (reopen_run if recover else create_run)(folder, info)
             runner = await make_runner(settings, service, team, kept)
             report = await runner.run(recover=recover)
         return report, kept.write_submission(report.entries)
@@ -104,6 +106,7 @@ async def make_runner(
         records=stores.record_writes,
         clock=clock,
         follow_up=QueueId(rules.handoff_queue),
+        security=QueueId(rules.security_queue),
     )
     return QueueRunner(
         queue=service.queue,

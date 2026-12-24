@@ -1,4 +1,7 @@
-"""At most one handoff for each queue on a call, and never a second try at an uncertain one."""
+"""At most one handoff for each queue on a call, and never a second try at an uncertain one.
+
+One that is known never to have left can be tried again when a later need asks for that queue.
+"""
 
 from deskagent.contracts import (
     Agent,
@@ -7,7 +10,6 @@ from deskagent.contracts import (
     HandoffReason,
     HandoffStep,
     QueueId,
-    Receipt,
     StepKind,
     StepResult,
 )
@@ -23,9 +25,9 @@ class Handoffs:
         self._log = log
         self._made: dict[QueueId, HandedOff] = {}
 
-    @property
-    def confirmed(self) -> bool:
-        return any(made.confirmed for made in self._made.values())
+    def confirmed(self, queue: QueueId) -> bool:
+        made = self._made.get(queue)
+        return made is not None and made.confirmed
 
     async def through(self, ticket: TicketAgent, decision: HandOff) -> HandedOff:
         """The usual way: Ticket sends what Triage decided."""
@@ -34,28 +36,35 @@ class Handoffs:
     async def direct(self, queue: QueueId, reason: HandoffReason) -> HandedOff:
         """For when an agent has failed. The orchestrator sends it, with the fixed text."""
         return self._made.get(queue) or await self.made(
-            HandedOff(queue=queue, reason=reason, receipt=await self._send(queue, reason)),
-            by=Agent.ORCHESTRATOR,
+            await self._send(queue, reason), by=Agent.ORCHESTRATOR
         )
 
     async def made(self, handoff: HandedOff, *, by: Agent = Agent.TICKET) -> HandedOff:
         """What the queue holds now. A later uncertain one never undoes a confirmed one."""
         earlier = self._made.get(handoff.queue)
         kept = earlier if earlier is not None and earlier.confirmed else handoff
-        self._made[handoff.queue] = kept
+        if not kept.never_left:
+            self._made[handoff.queue] = kept
         await self._log.add(
             by,
             HandoffStep(kind=StepKind.HANDOFF, queue=handoff.queue),
-            result=StepResult.OK if handoff.confirmed else StepResult.UNKNOWN,
+            result=_result(handoff),
         )
         return kept
 
-    async def _send(self, queue: QueueId, reason: HandoffReason) -> Receipt | None:
+    async def _send(self, queue: QueueId, reason: HandoffReason) -> HandedOff:
         for _ in range(_SENDS):
             try:
-                return await self._writes.hand_off(queue, reason)
+                receipt = await self._writes.hand_off(queue, reason)
             except ServiceUnreachable:
                 continue
             except PortError:
-                break
-        return None
+                return HandedOff(queue=queue, reason=reason, receipt=None)
+            return HandedOff(queue=queue, reason=reason, receipt=receipt)
+        return HandedOff(queue=queue, reason=reason, receipt=None, never_left=True)
+
+
+def _result(handoff: HandedOff) -> StepResult:
+    if handoff.confirmed:
+        return StepResult.OK
+    return StepResult.FAILED if handoff.never_left else StepResult.UNKNOWN

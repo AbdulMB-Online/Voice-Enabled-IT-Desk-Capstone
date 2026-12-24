@@ -30,6 +30,7 @@ from deskagent.contracts.decision import (
     Proceed,
     RuleRef,
     StepWanted,
+    TicketStatus,
 )
 from deskagent.contracts.enums import (
     HANDOFF_OUTCOMES,
@@ -84,6 +85,7 @@ from deskagent.contracts.goals import (
     GetDetail,
     Goal,
     GoalResult,
+    NeedEnding,
     TryStep,
     Unresolved,
 )
@@ -328,6 +330,7 @@ __all__ = [
     "ModelRole",
     "ModelTrace",
     "Need",
+    "NeedEnding",
     "NeedMore",
     "NoInputEvent",
     "NoteAction",
@@ -383,6 +386,7 @@ __all__ = [
     "TicketRef",
     "TicketRouting",
     "TicketState",
+    "TicketStatus",
     "TicketType",
     "Token",
     "TraceDetail",

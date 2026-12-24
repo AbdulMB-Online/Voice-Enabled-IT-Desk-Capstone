@@ -11,6 +11,7 @@ from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
     Agent,
+    CaseType,
     CriticCode,
     DetailWanted,
     EmployeeId,
@@ -20,6 +21,7 @@ from deskagent.contracts import (
     NeedMore,
     Proceed,
     Slot,
+    TicketStatus,
     TriageRequest,
     Verification,
 )
@@ -39,7 +41,30 @@ async def test_triage_asks_for_the_number_before_identity_has_been_tried() -> No
     decision = await (await triage()).decide(TriageRequest(facts=FACTS, need_number=1))
 
     assert decision == NeedMore(
-        need_number=1, facts_revision=1, wanted=DetailWanted(slot=Slot.EMPLOYEE_ID)
+        need_number=1,
+        facts_revision=1,
+        case_type=CaseType.STATUS_FOLLOWUP,
+        wanted=DetailWanted(slot=Slot.EMPLOYEE_ID),
+    )
+
+
+async def test_triage_says_what_kind_of_case_it_is_asking_about() -> None:
+    fault = the_facts({"symptom": detail("it will not save")})
+
+    decision = await (await triage()).decide(
+        TriageRequest(facts=fault, need_number=1, identity=VERIFIED)
+    )
+
+    assert isinstance(decision, NeedMore) and decision.case_type is CaseType.INCIDENT
+
+
+async def test_triage_gives_the_status_of_the_ticket_it_read() -> None:
+    decision = await (await triage()).decide(
+        TriageRequest(facts=FACTS, need_number=1, identity=VERIFIED)
+    )
+
+    assert isinstance(decision, Proceed) and decision.ticket_status == TicketStatus(
+        ticket_ref="IT-1001", state="pending_owner", owner="GRP-ACCESS"
     )
 
 

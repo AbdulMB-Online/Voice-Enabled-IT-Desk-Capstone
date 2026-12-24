@@ -19,7 +19,7 @@ ticket = Ticket(TicketPorts(ports.tickets, ports.incidents, ports.writes))  # on
 |---|---|---|
 | `Written` | Recorded. `reference` is what the call reports | Log the step |
 | `Rebuild` | The text was blocked and nothing was sent | Have the Critic review `proposal`, then send it. The caller's yes still holds |
-| `HandedOff` | Not written, or not provably written | Report `secure_handoff` with no reference. `receipt` is `None` if the handoff could not be confirmed |
+| `HandedOff` | Not written, or not provably written | Report `secure_handoff` with no reference. `receipt` is `None` if the handoff could not be confirmed. `never_left` is true when the service was never reached, so it is safe to try later |
 
 `send` raises `Blocked` when an approval is missing or out of date, and nothing was sent.
 

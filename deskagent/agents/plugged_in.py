@@ -5,12 +5,13 @@ asks it first (VOI-8), so its refusal of an unknown caller becomes a question fo
 """
 
 from deskagent.agents.ticket import Ticket, TicketPorts
-from deskagent.agents.triage import Triage, TriagePorts
+from deskagent.agents.triage import Triage, TriagePorts, case_type_of
 from deskagent.contracts import (
     Agent,
     CallContext,
     CallFacts,
     CallId,
+    CaseType,
     CriticCode,
     Decision,
     DetailWanted,
@@ -45,6 +46,7 @@ class PluggedInTriage:
             ),
             config,
         )
+        self._config = config
         self._book = book
 
     async def urgent(self, facts: CallFacts) -> HandOff | None:
@@ -60,6 +62,8 @@ class PluggedInTriage:
             request.caller,
             declined=request.declined,
         )
+        if isinstance(decision, NeedMore):
+            return decision.model_copy(update={"case_type": self._case_type(request)})
         refused = isinstance(decision, HandOff) and decision.reason is HandoffReason.NOT_AUTHORIZED
         if request.caller is not None or not refused:
             return decision
@@ -67,6 +71,7 @@ class PluggedInTriage:
             return NeedMore(
                 need_number=request.need_number,
                 facts_revision=request.facts.revision,
+                case_type=self._case_type(request),
                 wanted=DetailWanted(slot=Slot.EMPLOYEE_ID),
             )
         denied = request.identity.verification is Verification.DENIED
@@ -74,6 +79,10 @@ class PluggedInTriage:
             HandoffReason.VERIFICATION_DENIED if denied else HandoffReason.VERIFICATION_UNAVAILABLE
         )
         return decision.model_copy(update={"reason": reason})
+
+    def _case_type(self, request: TriageRequest) -> CaseType:
+        need = next(n for n in request.facts.needs if n.number == request.need_number)
+        return case_type_of(need, self._config)
 
 
 class PluggedInTicket:

@@ -19,6 +19,7 @@ from deskagent.contracts import (
     HandoffReason,
     IdentityResult,
     LookupStep,
+    NeedEnding,
     Outcome,
     QueueId,
     RecordKind,
@@ -27,7 +28,13 @@ from deskagent.contracts import (
     TicketRef,
     Verification,
 )
-from deskagent.domain.call.report import NeedResult, call_record, reported, submission_entry
+from deskagent.domain.call.report import (
+    NeedResult,
+    call_record,
+    identity_from,
+    reported,
+    submission_entry,
+)
 from deskagent.graph.overlay import CallOverlay, Overlays
 from deskagent.guardrails.gateway import GuardedCall, GuardGateway
 from deskagent.orchestration.call_work import CallCannotGoOn, CallWork, OpenCall, reason_for
@@ -102,14 +109,15 @@ class Orchestrator:
             log=log,
             handoffs=Handoffs(ports.writes, log),
             follow_up=QueueId(book.handoff_queue),
+            security=QueueId(book.security_queue),
             tries_per_detail=self._settings.tries_per_detail,
         )
         agents = await self._answer(call, guarded, book)
-        result = reported(call.results)
+        result = reported([result for _, result in call.results])
         entry = submission_entry(info.call_id, call.identity, result)
         await self._save_history(info, call)
         await self._checkpoints.settle(info.call_id, entry)
-        await self._finish(call, agents, result)
+        await self._finish(call, agents)
         if call.line.ended:
             await self._checkpoints.close(info.call_id)
         return entry
@@ -122,8 +130,12 @@ class Orchestrator:
             opening = await call.line.start()
         except TurnOutcomeUnknown:
             # Left for recovery when it is not known to have started, so it is not lost.
-            if not (await call.ports.status.status()).started:
+            status = await call.ports.status.status()
+            if not status.started:
                 raise
+            identity = identity_from(status)
+            if identity is not None:
+                await call.identified(identity)
             await call.give_up(HandoffReason.DEPENDENCY_DOWN)
             return None
         agents: CallAgents | None = None
@@ -149,7 +161,9 @@ class Orchestrator:
         except Exception as error:  # noqa: BLE001 - a bug in one call must not stop the queue
             _log_failure("the call", call.call_id, error)
             reason = HandoffReason.CANNOT_DECIDE
-        if reason is None and not call.results:  # nothing the caller said became a need
+        if call.concern:
+            reason = HandoffReason.SUSPECTED_COMPROMISE
+        elif reason is None and not call.results:  # nothing the caller said became a need
             gone = call.line.ended
             reason = HandoffReason.NO_RESPONSE if gone else HandoffReason.CANNOT_DECIDE
         if reason is not None:
@@ -176,31 +190,36 @@ class Orchestrator:
         )
 
     async def _save_history(self, info: CallInfo, call: OpenCall) -> None:
+        results = [result for _, result in call.results]
+        record = call_record(info.call_id, info.started_at, results)
         try:
-            await self._records.save_call(call_record(info.call_id, info.started_at, call.results))
+            await self._records.save_call(record)
         except PortError:
             _logger.warning("could not save the call record", extra={"call_id": info.call_id})
 
     # The goodbye
 
-    async def _finish(self, call: OpenCall, agents: CallAgents | None, result: NeedResult) -> None:
+    async def _finish(self, call: OpenCall, agents: CallAgents | None) -> None:
         """The result is already kept, so nothing that fails here can change it."""
         call.budget.leave_room_to_finish()
         if agents is not None and call.facts is not None and not call.line.ended:
-            ending = _ending(result, handed_off=call.handoffs.confirmed)
+            ending = CallEnding(needs=tuple(_ending(call, *result) for result in call.results))
             await _attempt(agents.conversation.finish(ending, call.facts), call.call_id)
         if not call.line.ended:
+            call.budget.leave_room_to_close()
             await _attempt(call.line.say(CloseTurn(say=GOODBYE)), call.call_id)
 
 
-def _ending(result: NeedResult, *, handed_off: bool) -> CallEnding:
+def _ending(call: OpenCall, need_number: int | None, result: NeedResult) -> NeedEnding:
     owner = result.next_owner
     to_a_queue = result.outcome in HANDOFF_OUTCOMES or result.outcome is Outcome.ROUTE_SPECIALIST
-    return CallEnding(
+    return NeedEnding(
+        need_number=need_number,
         outcome=result.outcome,
         reference=TicketRef(result.reference) if result.reference else None,
         next_owner=(QueueId(owner) if to_a_queue else GroupId(owner)) if owner else None,
-        handed_off=handed_off,
+        ticket_status=result.ticket_status,
+        handed_off=bool(result.handed_to) and call.handoffs.confirmed(QueueId(result.handed_to)),
     )
 
 

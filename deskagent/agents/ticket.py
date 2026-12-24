@@ -175,19 +175,20 @@ class Ticket:
 
     async def _hand_off(self, queue: QueueId, reason: HandoffReason) -> HandedOff:
         """One handoff per queue per call, so a later one is answered with the first."""
-        receipt = self._handed_off.get(queue)
+        receipt, never_left = self._handed_off.get(queue), False
         for _ in range(_SENDS):
             if receipt is not None:
                 break
             try:
-                receipt = await self._ports.writes.hand_off(queue, reason)
+                receipt, never_left = await self._ports.writes.hand_off(queue, reason), False
             except ServiceUnreachable:
-                continue
+                never_left = True
             except PortError:
+                never_left = False
                 break
         if receipt is not None:
             self._handed_off[queue] = receipt
-        return HandedOff(queue=queue, reason=reason, receipt=receipt)
+        return HandedOff(queue=queue, reason=reason, receipt=receipt, never_left=never_left)
 
     async def _matching(
         self, context: CallContext, proposal: WriteProposal

@@ -137,3 +137,16 @@ def test_run_command_with_a_call_left_open_does_not_report_success(
     monkeypatch.setattr(cli, "work_queue", one_left)
 
     assert run() == 1
+
+
+def test_run_command_refused_leaves_nothing_to_recover_by_mistake(
+    run: Callable[..., int], tmp_path: Path
+) -> None:
+    out = tmp_path / "mine.json"
+    run("--out", str(out))
+    good = out.read_text("utf-8")
+    run(folder="second")
+
+    code = run("--recover", "--out", str(out), folder="second")
+
+    assert (code, out.read_text("utf-8") == good) == (2, True)

@@ -18,7 +18,7 @@ uv run python -m deskagent.cli run ... --run-dir SAME_DIR --recover     # after 
 | 2 | Nothing was worked | It could not start |
 | 130 | Ctrl-C | |
 
-The harness writes to `.state/harness/<time>/`. Read `summary.json` first: it keeps `run_completed` apart from `gates_passed` and names the stand-ins. Recovery needs the same service state as the run it finishes. A run folder that another run is using is refused.
+The harness writes to `.state/harness/<time>/`. Read `summary.json` first: it keeps `run_completed` apart from `gates_passed` and names the stand-ins. Recovery needs the run folder and the service state of the run it finishes, and refuses a folder that knows nothing of the calls already started. A run folder that another run is using is refused too.
 
 ## Plugging in your agent
 
@@ -28,11 +28,11 @@ The interfaces are in `deskagent/ports/agents.py`. Your agent is made once for e
 |---|---|---|
 | Conversation | `open`, `pursue`, `finish` | VOI-13, VOI-14, VOI-16 |
 | Identity | `identify` | VOI-15 |
-| Triage | `urgent`, `decide` | plugged in; `urgent` finds nothing until VOI-23 |
+| Triage | `urgent`, `decide` | plugged in; `urgent` finds nothing until VOI-23, and there is no model until VOI-7 |
 | Ticket | `propose`, `send`, `hand_off` | plugged in |
 | Critic | `review` | VOI-10 |
 
-Raise a `PortError` when you cannot go on. That need is handed off, and the next one is still worked.
+Raise a `PortError` when you cannot go on. That need is handed off, and the next one is still worked. After a security concern, the call goes to `Q-SECOPS` instead.
 
 ### Conversation
 
@@ -42,13 +42,15 @@ Raise a `PortError` when you cannot go on. That need is handed off, and the next
 |---|---|---|
 | `REACHED` | The goal was met. `confirmation` for a write, `attempt` for a step | Carry on |
 | `DECLINED` | The caller said no to the write. Give the `confirmation` | Triage is told once |
-| `CHANGED` | The caller changed or added something | Triage is asked again |
+| `CHANGED` | The caller changed or added something, to any need | Triage is asked again. A settled need is reopened, or passed to a person if its record is written |
 | `UNRESOLVED` | The caller named something you can't place. Give their words | Triage may look it up |
 | `GAVE_UP` | `goal.tries` were used | The need is handed off |
-| `SECURITY_CONCERN` | It may be a compromised account | The call ends in a handoff |
+| `SECURITY_CONCERN` | It may be a compromised account | The call ends in a handoff to `Q-SECOPS` |
 | `SILENT`, `HUNG_UP` | The caller is gone | The call ends |
 
-`finish` tells the caller how it ended and says goodbye. Promise a follow-up only when `ending.handed_off` is true.
+`AgreeToWrite.ticket_status` is what to tell the caller about their ticket before asking about the write.
+
+`finish(ending, facts)` tells the caller how each need in `ending.needs` ended and says goodbye. Give the `ticket_status` when there is one, in plain words. Promise a follow-up on a need only when its `handed_off` is true. One turn is kept back to close the call, so a long goodbye is cut short.
 
 ### Identity
 
@@ -79,6 +81,7 @@ assert test.writes == [("handoff", "Q-APP-FOLLOWUP")]
 | Records of one call | `graph/overlay.py` |
 | The queue, and crash recovery | `orchestration/queue_runner.py`, `recovery.py` |
 | What a call reports | `domain/call/report.py` |
+| Which needs a correction reopens | `domain/call/changes.py` |
 | The run folder | `adapters/files/` |
 
 ## Limits

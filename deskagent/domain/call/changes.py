@@ -23,6 +23,22 @@ def detail_steps(
     return tuple(_steps(held, dict(_details(after))))
 
 
+def corrected_needs(before: CallFacts, after: CallFacts) -> frozenset[int]:
+    """The needs with a detail that is new or different. Need 0 is the call as a whole.
+
+    Saying the same thing again, or agreeing to it, corrects nothing.
+    """
+    held, now = dict(_details(before)), dict(_details(after))
+    return frozenset(
+        place[0] for place in held.keys() | now.keys() if _value(held, place) != _value(now, place)
+    )
+
+
+def _value(details: _Details, place: tuple[int, Slot]) -> object:
+    detail = details.get(place)
+    return detail.value if detail is not None else None
+
+
 def _steps(held: _Details, now: _Details) -> Iterator[ReadBackStep | CorrectionStep]:
     for place, detail in now.items():
         slot, earlier = place[1], held.get(place)

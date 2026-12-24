@@ -56,16 +56,16 @@ class QueueRunner:
 
     async def run(self, *, recover: bool) -> RunReport:
         calls = await self._queue.calls(RequestContext(client=Agent.ORCHESTRATOR))
-        try:
-            statuses = await self._few_at_a_time(calls, self._status)
-        except ExceptionGroup as errors:
-            raise errors.exceptions[0] from None
-        if not recover and any(status.started for status in statuses):
-            raise QueueAlreadyWorked(
-                "the service already holds calls that were started: reset its state for a new "
-                "run, or use --recover to finish the run that started them"
-            )
+        statuses = await _statuses(self._queue, calls, self._at_once)
         held = {kept.call_id: kept for kept in await self._checkpoints.all()}
+        if not recover:
+            _refuse_started(statuses)
+        elif any(status.started and status.call_id not in held for status in statuses):
+            # Every call is noted in the folder before it starts, so another run started these.
+            raise QueueAlreadyWorked(
+                "the service holds calls that this run folder knows nothing of: use --recover "
+                "with the --run-dir of the run that started them"
+            )
         cut_short = [
             status.call_id
             for status in statuses
@@ -75,7 +75,7 @@ class QueueRunner:
         async def finish(status: CallStatus) -> None:
             await self._finish(status, held.get(status.call_id))
 
-        await self._few_at_a_time(statuses, finish)
+        await _few_at_a_time(self._at_once, statuses, finish)
         return await self._report(calls, cut_short)
 
     async def _finish(self, status: CallStatus, held: CallCheckpoint | None) -> None:
@@ -103,22 +103,43 @@ class QueueRunner:
             unfinished=tuple(i for i in ids if i not in held or not held[i].closed),
         )
 
-    async def _status(self, call: CallInfo) -> CallStatus:
-        context = CallContext(call_id=call.call_id, client=Agent.ORCHESTRATOR)
-        return await self._queue.status(context)
 
-    async def _few_at_a_time(
-        self, items: Iterable[ItemT], work: Callable[[ItemT], Awaitable[ResultT]]
-    ) -> list[ResultT]:
-        slots = asyncio.Semaphore(self._at_once)
+async def refuse_worked_service(queue: CallQueue, at_once: int) -> None:
+    """Asked before a new run folder is made, so a refused run leaves nothing to recover."""
+    calls = await queue.calls(RequestContext(client=Agent.ORCHESTRATOR))
+    _refuse_started(await _statuses(queue, calls, at_once))
 
-        async def one(item: ItemT) -> ResultT:
-            async with slots:
-                return await work(item)
 
-        async with asyncio.TaskGroup() as group:
-            tasks = [group.create_task(one(item)) for item in items]
-        return [task.result() for task in tasks]
+def _refuse_started(statuses: Iterable[CallStatus]) -> None:
+    if any(status.started for status in statuses):
+        raise QueueAlreadyWorked(
+            "the service already holds calls that were started: reset its state for a new run, "
+            "or use --recover with the --run-dir of the run that started them"
+        )
+
+
+async def _statuses(queue: CallQueue, calls: Iterable[CallInfo], at_once: int) -> list[CallStatus]:
+    async def status(call: CallInfo) -> CallStatus:
+        return await queue.status(CallContext(call_id=call.call_id, client=Agent.ORCHESTRATOR))
+
+    try:
+        return await _few_at_a_time(at_once, calls, status)
+    except ExceptionGroup as errors:
+        raise errors.exceptions[0] from None
+
+
+async def _few_at_a_time(
+    at_once: int, items: Iterable[ItemT], work: Callable[[ItemT], Awaitable[ResultT]]
+) -> list[ResultT]:
+    slots = asyncio.Semaphore(at_once)
+
+    async def one(item: ItemT) -> ResultT:
+        async with slots:
+            return await work(item)
+
+    async with asyncio.TaskGroup() as group:
+        tasks = [group.create_task(one(item)) for item in items]
+    return [task.result() for task in tasks]
 
 
 def _entry(held: CallCheckpoint | None) -> SubmissionEntry | None:

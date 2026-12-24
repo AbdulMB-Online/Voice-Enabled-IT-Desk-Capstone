@@ -71,7 +71,16 @@ class HandedOff(Contract):
     kind: Literal["handed_off"] = "handed_off"
     queue: QueueId
     reason: HandoffReason
-    receipt: Receipt | None  # None when it could not be confirmed. It is never sent again
+    receipt: Receipt | None  # None when it could not be confirmed
+    # The service was never reached, so it is safe to try later. Any other handoff that was not
+    # confirmed is never sent again.
+    never_left: bool = False
+
+    @model_validator(mode="after")
+    def _a_confirmed_one_left(self) -> Self:
+        if self.never_left and self.receipt is not None:
+            raise ValueError("a handoff with a receipt did leave")
+        return self
 
     @property
     def confirmed(self) -> bool:

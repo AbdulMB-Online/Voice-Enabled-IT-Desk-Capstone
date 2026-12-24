@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import FixedClock
-from deskagent.adapters.fake import CallerReply, FakeCaller, fake_ports
+from deskagent.adapters.fake import CallerReply, FakeCaller, FakeDesk, fake_ports
 from deskagent.adapters.memory import MemoryCheckpoints
 from deskagent.agents.plugged_in import PluggedInTicket
 from deskagent.contracts import (
@@ -71,6 +71,11 @@ class WillingCaller(FakeCaller):
         return await super().turn(context, turn)
 
 
+def with_security_queue(desk: FakeDesk) -> None:
+    security = Queue(queue_id=QueueId("Q-SECOPS"), name="Security Operations")
+    desk.world = desk.world.model_copy(update={"queues": (*desk.world.queues, security)})
+
+
 @dataclass
 class Script:
     facts: CallFacts = field(default_factory=the_facts)
@@ -96,9 +101,7 @@ class CallTest:
         self.checkpoints = MemoryCheckpoints()
         self.settings = settings or limits()
         self.team = ScriptedTeam(self._agents)
-        security = Queue(queue_id=QueueId("Q-SECOPS"), name="Security Operations")
-        known = self.world.desk.world
-        self.world.desk.world = known.model_copy(update={"queues": (*known.queues, security)})
+        with_security_queue(self.world.desk)
         self.caller = WillingCaller(self.world.desk)
         self.service = fake_ports(self.world.desk, self.caller)
 

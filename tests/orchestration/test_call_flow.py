@@ -15,6 +15,7 @@ from support.call_agents import (
     written,
 )
 from support.calls import CallTest
+from support.faults import Faulty
 from support.limits import limits
 from support.world import ANA, CLEO
 
@@ -45,6 +46,7 @@ from deskagent.contracts import (
     StepTried,
     StepWanted,
     TicketAction,
+    TicketStatus,
     TicketType,
     TryStep,
     Unresolved,
@@ -52,15 +54,18 @@ from deskagent.contracts import (
     WriteProposal,
 )
 from deskagent.contracts.facts import CallFacts
+from deskagent.orchestration.limits import CallLimitReached
 from deskagent.ports import (
     CallNotActive,
     ModelUnavailable,
     ReplyDidNotFit,
     ServiceUnreachable,
+    StoreUnavailable,
     VerificationOutcomeUnknown,
 )
 
 FOLLOW_UP = ("handoff", "Q-APP-FOLLOWUP")
+SECURITY = ("handoff", "Q-SECOPS")
 NUMBER = {"employee_number": detail("E10001")}
 REQUEST = TicketAction(
     type=TicketType.REQUEST,
@@ -71,6 +76,7 @@ REQUEST = TicketAction(
     approver_id=CLEO,
 )
 DENIED = IdentityResult(verification=Verification.DENIED, attempts=1)
+STATUS = TicketStatus(ticket_ref="IT-1001", state="pending_owner", owner="GRP-ACCESS")
 STEP = NeedMore(need_number=1, facts_revision=1, wanted=StepWanted(article_id="KB-1", step=1))
 WRONG = (CriticCode.WRONG_FIELDS,)
 
@@ -111,6 +117,14 @@ async def test_call_an_agreed_and_approved_write_is_made_once() -> None:
         "IT-1001",
         "GRP-ACCESS",
     )
+
+
+async def test_call_the_status_is_known_before_the_note_is_offered() -> None:
+    test = CallTest(decisions=[proceed(ticket_status=STATUS)])
+
+    await test.work()
+
+    assert test.conversation.goals[0].ticket_status == STATUS
 
 
 async def test_call_a_status_answer_writes_nothing() -> None:
@@ -345,7 +359,7 @@ async def test_call_a_concern_triage_does_not_recognise_still_stops_the_call() -
 
     await test.work()
 
-    assert test.writes == [FOLLOW_UP]
+    assert test.writes == [SECURITY]
 
 
 async def test_call_a_late_concern_is_reported_over_an_earlier_write() -> None:
@@ -357,11 +371,87 @@ async def test_call_a_late_concern_is_reported_over_an_earlier_write() -> None:
 
     entry = await test.work()
 
-    assert (test.writes, entry.outcome, entry.case_type) == (
-        [("note", "IT-1001"), FOLLOW_UP],
-        Outcome.SECURE_HANDOFF,
+    assert (test.writes, entry.outcome, entry.case_type, entry.next_owner) == (
+        [("note", "IT-1001"), SECURITY],
+        Outcome.SECURITY_ESCALATION,
         CaseType.SECURITY,
+        "Q-SECOPS",
     )
+
+
+def stale_concern(goal: Goal, facts: CallFacts) -> GoalResult:
+    """Heard together with facts the gateway will not take."""
+    older = the_facts({"resource": detail("RES-1")}, {}, revision=1)
+    return GoalResult(end=GoalEnd.SECURITY_CONCERN, facts=older)
+
+
+async def test_call_a_concern_outlives_facts_that_are_refused() -> None:
+    test = CallTest(
+        facts=the_facts({}, {}, revision=2),
+        decisions=[wants(Slot.RESOURCE), proceed()],
+        steps=[stale_concern],
+    )
+
+    await test.work()
+
+    assert test.writes == [SECURITY]
+
+
+@pytest.mark.parametrize(
+    "error", [ModelUnavailable(), RuntimeError("bug"), CallLimitReached("steps")]
+)
+async def test_call_a_concern_outlives_a_failed_check(error: Exception) -> None:
+    test = CallTest(decisions=[wants(Slot.RESOURCE)], steps=[ends(GoalEnd.SECURITY_CONCERN)])
+    make = test.team._make
+
+    def failing(setup: object):
+        agents = make(setup)
+        first = agents.triage.urgent
+
+        async def urgent(facts: CallFacts) -> None:
+            if test.conversation.goals:
+                raise error
+            await first(facts)
+
+        agents.triage.urgent = urgent
+        return agents
+
+    test.team._make = failing
+
+    entry = await test.work()
+
+    assert (test.writes, entry.outcome) == ([SECURITY], Outcome.SECURITY_ESCALATION)
+
+
+async def test_call_a_compromise_ticket_could_not_send_still_goes_to_security() -> None:
+    test = CallTest(urgent_at={1: compromise()})
+    make = test.team._make
+
+    async def broken(_: object) -> None:
+        raise StoreUnavailable
+
+    def failing(setup: object):
+        agents = make(setup)
+        agents.ticket.hand_off = broken
+        return agents
+
+    test.team._make = failing
+
+    await test.work()
+
+    assert test.writes == [SECURITY]
+
+
+async def test_call_a_concern_is_sent_even_after_an_ordinary_handoff() -> None:
+    test = CallTest(
+        facts=the_facts({}, {}),
+        decisions=[handoff(), wants(Slot.RESOURCE)],
+        steps=[ends(GoalEnd.SECURITY_CONCERN)],
+    )
+
+    await test.work()
+
+    assert test.writes == [FOLLOW_UP, SECURITY]
 
 
 async def test_call_each_set_of_facts_is_screened_once() -> None:
@@ -562,6 +652,16 @@ async def test_call_two_needs_for_one_queue_make_one_handoff() -> None:
     assert test.writes == [FOLLOW_UP]
 
 
+async def test_call_a_handoff_that_never_left_is_tried_again_for_the_next_need() -> None:
+    test = CallTest(facts=the_facts({}, {}), decisions=[handoff()])
+    lost = Faulty(test.service.handoffs, hand_off=[ServiceUnreachable(), ServiceUnreachable()])
+    test.service = replace(test.service, handoffs=lost)
+
+    entry = await test.work()
+
+    assert (test.writes, entry.next_owner) == ([FOLLOW_UP], "Q-APP-FOLLOWUP")
+
+
 async def test_call_two_needs_for_one_write_ask_and_write_once() -> None:
     test = CallTest(facts=the_facts({}, {}))
 
@@ -592,6 +692,100 @@ async def test_call_with_nothing_understood_is_handed_off() -> None:
     await test.work()
 
     assert test.writes == [FOLLOW_UP]
+
+
+# Corrections to a need already settled
+
+
+def adds_deadline(status: str = "confirmed") -> GoalResult:
+    facts = the_facts({"deadline": detail("15:00", status)}, {}, revision=2)
+    return GoalResult(end=GoalEnd.CHANGED, facts=facts)
+
+
+async def test_call_a_correction_to_a_written_need_goes_to_a_person() -> None:
+    test = CallTest(
+        facts=the_facts({}, {}),
+        decisions=[proceed(), wants(Slot.RESOURCE), proceed(None)],
+        steps=[None, adds_deadline()],
+    )
+
+    entry = await test.work()
+
+    assert (test.writes, entry.outcome, entry.reference, entry.deadline) == (
+        [("note", "IT-1001"), FOLLOW_UP],
+        Outcome.UPDATE_EXISTING,
+        "IT-1001",
+        "15:00",
+    )
+
+
+async def test_call_a_correction_only_heard_is_not_reported_as_the_deadline() -> None:
+    test = CallTest(
+        facts=the_facts({}, {}),
+        decisions=[proceed(), wants(Slot.RESOURCE), proceed(None)],
+        steps=[None, adds_deadline("heard")],
+    )
+
+    assert (await test.work()).deadline is None
+
+
+async def test_call_a_correction_to_an_unwritten_need_is_decided_again() -> None:
+    test = CallTest(
+        facts=the_facts({}, {}),
+        decisions=[proceed(None), wants(Slot.RESOURCE), proceed(None)],
+        steps=[adds_deadline()],
+    )
+
+    await test.work()
+
+    assert [r.need_number for r in test.triage.requests] == [1, 2, 1, 2]
+
+
+async def test_call_a_need_already_handed_off_stays_with_that_person() -> None:
+    test = CallTest(
+        facts=the_facts({}, {}),
+        decisions=[handoff(), wants(Slot.RESOURCE), proceed(None)],
+        steps=[adds_deadline()],
+    )
+
+    await test.work()
+
+    assert [r.need_number for r in test.triage.requests] == [1, 2, 2]
+
+
+async def test_call_a_detail_said_again_unchanged_is_not_a_correction() -> None:
+    given = {"deadline": detail("15:00")}
+    again = {"deadline": {**detail("15:00"), "turn": 4}}
+    changed = GoalResult(end=GoalEnd.CHANGED, facts=the_facts(again, {}, revision=2))
+    test = CallTest(
+        facts=the_facts(given, {}),
+        decisions=[proceed(), wants(Slot.RESOURCE), proceed(None)],
+        steps=[None, changed],
+    )
+
+    await test.work()
+
+    assert test.writes == [("note", "IT-1001")]
+
+
+@pytest.mark.parametrize(
+    ("case_type", "asked"),
+    [(CaseType.INCIDENT, [1, 2, 1, 2]), (CaseType.STATUS_FOLLOWUP, [1, 2, 2])],
+)
+async def test_call_a_new_location_reopens_only_incidents(
+    case_type: CaseType, asked: list[int]
+) -> None:
+    moved = the_facts({}, {}, revision=2, location=detail({"site_id": "SITE-NORTH"}))
+    settled = proceed(None, case_type=case_type)
+    test = CallTest(
+        facts=the_facts({}, {}, location=detail({"site_id": "SITE-SOUTH"})),
+        decisions=[settled, wants(Slot.RESOURCE), settled],
+        steps=[GoalResult(end=GoalEnd.CHANGED, facts=moved)],
+    )
+
+    await test.work()
+
+    assert [r.need_number for r in test.triage.requests] == asked
 
 
 # Limits
@@ -632,6 +826,13 @@ async def test_call_a_caller_who_is_gone_is_not_asked_about_other_needs(end: Goa
     await test.work()
 
     assert (len(test.triage.requests), test.writes) == (1, [FOLLOW_UP])
+
+
+async def test_call_that_ends_early_keeps_the_kind_of_case_triage_saw() -> None:
+    asking = wants(Slot.TICKET_REF).model_copy(update={"case_type": CaseType.STATUS_FOLLOWUP})
+    test = CallTest(decisions=[asking], steps=[ends(GoalEnd.SILENT)])
+
+    assert (await test.work()).case_type is CaseType.STATUS_FOLLOWUP
 
 
 async def test_call_a_detail_the_caller_cannot_give_hands_off_that_need() -> None:

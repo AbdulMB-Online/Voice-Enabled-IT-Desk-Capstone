@@ -6,9 +6,10 @@ Conversation's job. It comes back early when carrying on would be wrong.
 
 from typing import Annotated, Literal, Self
 
-from pydantic import ConfigDict, Tag, TypeAdapter, model_validator
+from pydantic import ConfigDict, Field, Tag, TypeAdapter, model_validator
 
 from deskagent.contracts.base import Contract, Count, RedactedText, discriminate
+from deskagent.contracts.decision import TicketStatus
 from deskagent.contracts.enums import AttemptResult, GoalEnd, Outcome, Slot
 from deskagent.contracts.facts import CallFacts
 from deskagent.contracts.ids import ArticleId, GroupId, IncidentRef, QueueId, TicketRef
@@ -48,6 +49,7 @@ class AgreeToWrite(Contract):
     kind: Literal["agree_to_write"] = "agree_to_write"
     need_number: Count
     action: ConfirmableWrite
+    ticket_status: TicketStatus | None = None  # tell the caller this first
 
 
 Goal = Annotated[
@@ -89,10 +91,27 @@ class GoalResult(Contract):
         return self
 
 
-class CallEnding(Contract):
-    """What to tell the caller before the goodbye. Every write and handoff is already done."""
+class NeedEnding(Contract):
+    """How one need ended."""
 
+    need_number: Count | None = None  # None for the call as a whole
     outcome: Outcome
     reference: TicketRef | IncidentRef | None = None
     next_owner: GroupId | QueueId | None = None
-    handed_off: bool = False  # a queue has confirmed it. Never promise a follow-up without this
+    ticket_status: TicketStatus | None = None
+    # A queue has confirmed it. Never promise a follow-up without this. With a record that was
+    # written, a later change to it was passed on.
+    handed_off: bool = False
+
+
+class CallEnding(Contract):
+    """What to tell the caller before the goodbye. Every write and handoff is already done.
+
+    Tell them about every need, though the submission reports only one.
+    """
+
+    needs: tuple[NeedEnding, ...] = Field(min_length=1)
+
+    @property
+    def handed_off(self) -> bool:
+        return any(need.handed_off for need in self.needs)

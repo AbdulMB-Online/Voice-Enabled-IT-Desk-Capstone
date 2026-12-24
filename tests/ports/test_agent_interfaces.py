@@ -33,6 +33,7 @@ from deskagent.contracts import (
     HandedOff,
     HandOff,
     HandoffReason,
+    NeedEnding,
     Outcome,
     Proceed,
     QueueId,
@@ -136,7 +137,7 @@ async def test_conversation_that_learned_nothing_does_not_say_it_reached_the_goa
 async def test_conversation_ends_the_call_when_it_finishes(make, world: GuardedWorld) -> None:
     world.answers(speech("bye"))
 
-    await make(world).finish(CallEnding(outcome=Outcome.SECURE_HANDOFF), FACTS)
+    await make(world).finish(CallEnding(needs=(NeedEnding(outcome=Outcome.SECURE_HANDOFF),)), FACTS)
 
     assert isinstance(world.caller.turns[-1][1], CloseTurn)
 

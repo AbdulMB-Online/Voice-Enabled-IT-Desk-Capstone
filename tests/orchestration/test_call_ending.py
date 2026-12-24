@@ -7,15 +7,21 @@ import pytest
 from support.call_agents import handoff, proceed, the_facts
 from support.calls import CallTest
 from support.faults import Faulty
+from support.limits import limits
+from support.world import ANA
 
 from deskagent.contracts import (
     Agent,
     CallCheckpoint,
+    CallEnding,
     GoalEnd,
     GoalResult,
     HandoffReason,
+    InformTurn,
+    NeedEnding,
     Outcome,
     QueueId,
+    TicketStatus,
     Verification,
 )
 from deskagent.guardrails.handoff_texts import HANDOFF_TEXTS
@@ -105,8 +111,56 @@ async def test_call_the_caller_hears_only_a_confirmed_handoff() -> None:
 
     entry = await test.work()
 
-    ending = test.conversation.ending
-    assert (entry.next_owner, ending.handed_off, ending.next_owner) == ("", False, None)
+    told = test.conversation.ending.needs[0]
+    assert (entry.next_owner, told.handed_off, told.next_owner) == ("", False, None)
+
+
+async def test_call_the_caller_hears_how_every_need_ended() -> None:
+    status = TicketStatus(ticket_ref="IT-1001", state="pending_owner", owner="GRP-ACCESS")
+    test = CallTest(
+        facts=the_facts({}, {}), decisions=[proceed(None, ticket_status=status), handoff()]
+    )
+
+    await test.work()
+
+    assert test.conversation.ending == CallEnding(
+        needs=(
+            NeedEnding(
+                need_number=1,
+                outcome=Outcome.STATUS_ONLY,
+                reference="IT-1001",
+                next_owner="GRP-ACCESS",
+                ticket_status=status,
+            ),
+            NeedEnding(
+                need_number=2,
+                outcome=Outcome.SECURE_HANDOFF,
+                next_owner="Q-APP-FOLLOWUP",
+                handed_off=True,
+            ),
+        )
+    )
+
+
+async def test_call_a_long_goodbye_still_leaves_a_turn_to_close() -> None:
+    test = CallTest(settings=limits(turns_to_finish=2))
+    make = test.team._make
+
+    def talkative(setup: object):
+        agents = make(setup)
+
+        async def finish(*_: object) -> None:
+            while True:
+                await agents.conversation._ports.line.say(InformTurn(say="One more thing."))
+
+        agents.conversation.finish = finish
+        return agents
+
+    test.team._make = talkative
+
+    await test.work()
+
+    assert test.world.desk.state(test.world.call_id).ended
 
 
 async def test_call_an_uncertain_handoff_is_never_sent_again() -> None:
@@ -169,6 +223,21 @@ async def test_call_whose_start_got_no_answer_is_handed_off() -> None:
     await test.work()
 
     assert test.writes == [("handoff", "Q-APP-FOLLOWUP")]
+
+
+async def test_call_whose_start_got_no_answer_still_names_a_signed_in_caller() -> None:
+    test = CallTest()
+
+    class LostStart(Faulty):
+        async def start(self, context: object) -> None:
+            await test.caller.start(context)
+            raise TurnOutcomeUnknown
+
+    test.service = type(test.service)(**{**vars(test.service), "caller": LostStart(test.caller)})
+
+    entry = await test.work()
+
+    assert (entry.verification, entry.caller_employee_id) == (Verification.VERIFIED_SESSION, ANA)
 
 
 @pytest.mark.parametrize("status", [None, ServiceUnreachable()])

@@ -1,5 +1,6 @@
 {
   "handoff_queue": "Q-APP-FOLLOWUP",
+  "security_queue": "Q-SECOPS",
   "families": {
     "triage": [
       "DESK-TRIAGE-2025",

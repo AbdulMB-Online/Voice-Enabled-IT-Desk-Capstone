@@ -5,15 +5,17 @@ need that changed a record, then the first need raised.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from deskagent.contracts import (
     HANDOFF_OUTCOMES,
     CallId,
     CallRecord,
+    CallStatus,
     CaseSignature,
     CaseType,
+    Channel,
     GroupId,
     HandedOff,
     HandOff,
@@ -25,6 +27,7 @@ from deskagent.contracts import (
     QueueId,
     RuleRef,
     SubmissionEntry,
+    TicketStatus,
     Verification,
     Written,
 )
@@ -40,6 +43,8 @@ class NeedResult:
     compromise: bool = False  # suspected, whether or not Triage could place it
     reference: str = ""
     next_owner: str = ""  # blank for a handoff no queue confirmed
+    handed_to: str = ""  # the queue asked to take it, or a later change to it
+    ticket_status: TicketStatus | None = None
     service_id: str | None = None
     article_id: str | None = None
     affected_count: int | None = None
@@ -48,7 +53,6 @@ class NeedResult:
 
 
 def from_proceed(decision: Proceed, need: Need, written: Written | None) -> NeedResult:
-    stated = need.deadline
     return NeedResult(
         outcome=decision.outcome,
         case_type=decision.case_type,
@@ -58,19 +62,51 @@ def from_proceed(decision: Proceed, need: Need, written: Written | None) -> Need
         service_id=decision.service_id,
         article_id=decision.article_id,
         affected_count=decision.affected_count,
-        deadline=stated.value if stated is not None and stated.confirmed else None,
+        deadline=confirmed_deadline(need),
+        ticket_status=decision.ticket_status,
         rules=decision.rules,
     )
 
 
-def from_handoff(decision: HandOff, sent: HandedOff) -> NeedResult:
+def confirmed_deadline(need: Need) -> str | None:
+    stated = need.deadline
+    return stated.value if stated is not None and stated.confirmed else None
+
+
+def is_compromise(decision: HandOff) -> bool:
     escalated = decision.outcome is Outcome.SECURITY_ESCALATION
-    return NeedResult(
-        outcome=decision.outcome,
-        case_type=decision.case_type,
-        compromise=escalated or decision.reason is HandoffReason.SUSPECTED_COMPROMISE,
-        next_owner=sent.queue if sent.confirmed else "",
+    return escalated or decision.reason is HandoffReason.SUSPECTED_COMPROMISE
+
+
+def from_handoff(decision: HandOff, sent: HandedOff) -> NeedResult:
+    return replace(
+        handed_over(sent, decision.case_type, decision.outcome),
+        compromise=is_compromise(decision),
         rules=decision.rules,
+    )
+
+
+def handed_over(
+    sent: HandedOff, case_type: CaseType, outcome: Outcome = Outcome.SECURE_HANDOFF
+) -> NeedResult:
+    return NeedResult(
+        outcome=outcome,
+        case_type=case_type,
+        compromise=outcome is Outcome.SECURITY_ESCALATION,
+        next_owner=sent.queue if sent.confirmed else "",
+        handed_to=sent.queue,
+    )
+
+
+def identity_from(status: CallStatus) -> IdentityResult | None:
+    """Who the service says was verified, when we did not hear it ourselves."""
+    if status.verified_employee_id is None:
+        return None
+    signed_in = status.channel is Channel.APP
+    return IdentityResult(
+        verification=Verification.VERIFIED_SESSION if signed_in else Verification.VERIFIED_PUSH,
+        employee_id=status.verified_employee_id,
+        attempts=0,
     )
 
 

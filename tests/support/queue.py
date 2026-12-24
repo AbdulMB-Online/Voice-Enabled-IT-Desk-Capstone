@@ -27,7 +27,7 @@ from support.call_agents import (
     handoff,
     the_facts,
 )
-from support.calls import WillingCaller
+from support.calls import WillingCaller, with_security_queue
 from support.gateway import STARTED
 from support.limits import limits
 from support.loader import load_world
@@ -45,6 +45,7 @@ class QueueTest:
         self.desk = FakeDesk(load_world(small_dataset()))
         for call_id, script in SCRIPTS.items():
             self.desk.set_caller(CallId(call_id), EmployeeId(script["caller"]))
+        with_security_queue(self.desk)
         self.caller = WillingCaller(self.desk)
         self.service = fake_ports(self.desk, self.caller)
         self.overlays = Overlays()
@@ -93,6 +94,7 @@ class QueueTest:
                 records=stores.record_writes,
                 clock=clock,
                 follow_up=QueueId("Q-APP-FOLLOWUP"),
+                security=QueueId("Q-SECOPS"),
             ),
             checkpoints=checkpoints,
             at_once=self.at_once,

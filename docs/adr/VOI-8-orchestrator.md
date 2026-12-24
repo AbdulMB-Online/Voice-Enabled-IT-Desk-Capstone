@@ -1,6 +1,6 @@
 # Orchestrator, queue runner and offline harness
 
-**Date:** 2026-12-23 · **Status:** Accepted by Abdul. Review by Dheepthi (Conversation and Identity interfaces) and Sanket (Triage and Ticket interfaces) is still to come. It builds on the [VOI-5 guard gateway](VOI-5-guard-gateway.md) and [VOI-21 ticket writes](VOI-21-ticket-writes.md).
+**Date:** 2026-12-23 · **Status:** Accepted by Abdul. Reviewed by Sanket, and changed after that review (below). Review by Dheepthi (Conversation and Identity interfaces) is still to come. It builds on the [VOI-5 guard gateway](VOI-5-guard-gateway.md) and [VOI-21 ticket writes](VOI-21-ticket-writes.md).
 
 **Context:** Five agents built by three people have to work one call together, for a whole queue, before most of them exist. A wrong order of steps, a lost approval or a crash must never cause a write nobody agreed to.
 
@@ -25,7 +25,7 @@
 
 **Settled while building**
 
-- **A security concern that Triage cannot place still ends the call,** as a handoff to `Q-APP-FOLLOWUP` for suspected compromise, and it is what the call reports. Until VOI-23, Triage recognises none.
+- **A security concern that Triage cannot place still ends the call,** as a security escalation, and it is what the call reports. Until VOI-23, Triage recognises none.
 - **A no is remembered for the whole call.** The same write is not offered again, even if the facts change later.
 - **Two needs that lead to the same write** ask and write once.
 - **Identity is asked once.** If it fails halfway, the caller counts as unverified, because a push may have gone out.
@@ -35,6 +35,18 @@
 - **A confirmed handoff is not undone** when a later one to the same queue cannot be confirmed.
 - **Ticket's result types moved to `contracts/`,** as VOI-21 planned.
 
+**Changed after Sanket's review**
+
+- **A security concern goes to `Q-SECOPS`,** as `security_escalation`. DESK-SECURITY-2026 section 1 names that queue, and our first choice of `Q-APP-FOLLOWUP` was wrong. The queue name is in the policy rule file. The concern is noted before anything else, so no later error or limit can turn it into an ordinary handoff.
+- **A correction reopens a need** that is settled but wrote nothing, and Triage decides it again. If the record is already written, one call may not write it twice, so the change is handed to a person, and the call reports the deadline as last confirmed. A need already handed off stays with the person who has it.
+- **A handoff that never left may be tried again** when a later need asks for the same queue. One that may have arrived is still never sent twice.
+- **The caller hears how every need ended,** and the status of a ticket they may hear about. The submission still reports one need.
+- **One turn is always kept for closing the call,** however long the goodbye is.
+- **Who the caller is comes from the service** when the answer to a start was lost.
+- **A call that ends early keeps the case type** Triage last saw for that need.
+- **Recovery refuses a run folder that knows nothing of the calls already started,** and a refused fresh run makes no folder. Before, the wrong folder could replace good results.
+- **There is no model until VOI-7.** A need that has to ask one is handed off.
+
 **Rejected:** Conversation running the whole call (no single place to check the order of steps); restarting an interrupted call (the service would forget a denied push); stand-ins that guess an outcome (a made-up score); reading everything about the caller at the start (more private data than the call needs).
 
 **Consequences**
@@ -43,6 +55,6 @@
 - Ticket cannot reword a note until VOI-24, so a refusal usually ends in a handoff.
 - Once the caller hangs up the service takes no handoff, so that call has no next owner.
 - The folder lock holds on one machine and one folder. Two runs with different folders against one service are not stopped if they start together.
-- An interrupted call that had already gone to security is reported as an ordinary handoff.
+- A security concern that had not been handed off when the program crashed is recovered as an ordinary handoff, because nothing the caller said is on disk.
 - Published incident status for a caller nobody could verify needs another contract.
 - Steps and traces are in memory until VOI-9, so a crash loses them.

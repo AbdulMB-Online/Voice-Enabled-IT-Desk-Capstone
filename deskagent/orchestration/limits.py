@@ -47,6 +47,10 @@ class CallBudget:
     def leave_room_to_finish(self) -> None:
         self._turns_left = self._settings.turns_to_finish
 
+    def leave_room_to_close(self) -> None:
+        """Whatever Conversation used, the call can still be closed."""
+        self._turns_left = 1
+
 
 class LimitedLine:
     """An agent's guarded line, held to the limits of the call it is on."""

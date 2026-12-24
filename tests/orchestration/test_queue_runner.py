@@ -5,10 +5,13 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from support.call_agents import ScriptedTriage, compromise
 from support.faults import Faulty
 from support.queue import CALLS, QueueTest
+from support.stores import INFO
 
-from deskagent.contracts import CallId, Outcome
+from deskagent.adapters.files import create_run
+from deskagent.contracts import CallCheckpoint, CallId, Outcome
 from deskagent.orchestration.queue_runner import QueueAlreadyWorked
 from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import ServiceUnreachable, TurnOutcomeUnknown
@@ -301,3 +304,34 @@ async def test_recovery_a_call_whose_start_was_lost_is_worked(tmp_path: Path) ->
     second = await test.run(recover=True)
 
     assert (len(first.unfinished), second.unfinished, len(test.handoffs())) == (1, (), len(CALLS))
+
+
+async def test_recovery_with_the_folder_of_another_run_is_refused(tmp_path: Path) -> None:
+    """Otherwise every call it knows nothing of would be reported as a blank handoff."""
+    worked = QueueTest(tmp_path / "first")
+    await worked.run()
+    other = QueueTest(tmp_path / "second")
+    create_run(other.folder, INFO)
+    other.desk, other.caller, other.service = worked.desk, worked.caller, worked.service
+
+    with pytest.raises(QueueAlreadyWorked):
+        await other.run(recover=True)
+
+
+async def test_recovery_a_call_already_sent_to_security_is_reported_as_that(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    ordinary = test.hands_off
+
+    def suspicious(setup: CallSetup) -> CallAgents:
+        return replace(ordinary(setup), triage=ScriptedTriage(compromise()))
+
+    test.hands_off = suspicious
+    await crash_in(test, CALLS[0], "finish")
+    held = test.run_folder.checkpoints
+    path = next((test.folder / "calls").glob(f"{CALLS[0]}*"))
+    path.write_text(CallCheckpoint(call_id=CALLS[0]).model_dump_json(), encoding="utf-8")
+    assert (await held.all())[0].entry is None
+
+    entry = (await test.run(recover=True)).entries[0]
+
+    assert (entry.outcome, entry.next_owner) == (Outcome.SECURITY_ESCALATION, "Q-SECOPS")

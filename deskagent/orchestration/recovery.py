@@ -8,18 +8,15 @@ from deskagent.contracts import (
     CallId,
     CallStatus,
     CaseType,
-    Channel,
     CloseTurn,
     HandoffReason,
-    IdentityResult,
     JournalState,
     Outcome,
     QueueId,
     SubmissionEntry,
-    Verification,
     WriteKind,
 )
-from deskagent.domain.call.report import NeedResult, submission_entry
+from deskagent.domain.call.report import NeedResult, identity_from, submission_entry
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.orchestration.handoffs import Handoffs
 from deskagent.orchestration.step_log import StepLog
@@ -45,6 +42,7 @@ class InterruptedCalls:
         records: RecordsWriter,
         clock: Clock,
         follow_up: QueueId,
+        security: QueueId,
     ) -> None:
         self._gateway = gateway
         self._checkpoints = checkpoints
@@ -52,6 +50,7 @@ class InterruptedCalls:
         self._records = records
         self._clock = clock
         self._follow_up = follow_up
+        self._security = security
 
     async def finish(self, status: CallStatus, held: CallCheckpoint | None) -> SubmissionEntry:
         """Raises a PortError when the call could not be finished. It can then be tried again."""
@@ -75,28 +74,23 @@ class InterruptedCalls:
             handoffs = Handoffs(ports.writes, log)
             sent = await handoffs.direct(self._follow_up, HandoffReason.DEPENDENCY_DOWN)
             owner = sent.queue if sent.confirmed else None
+        security = owner == self._security
         result = NeedResult(
-            outcome=Outcome.SECURE_HANDOFF,
-            case_type=CaseType.SERVICE_REQUEST,
+            outcome=Outcome.SECURITY_ESCALATION if security else Outcome.SECURE_HANDOFF,
+            case_type=CaseType.SECURITY if security else CaseType.SERVICE_REQUEST,
             next_owner=owner or "",
         )
-        return submission_entry(status.call_id, _identity(status), result)
+        return submission_entry(status.call_id, identity_from(status), result)
 
     async def _handed_to(self, call_id: CallId) -> str | None:
-        """The queue that confirmed a handoff before the crash. If a handoff may have been
-        made but was not confirmed, the gateway finds it in the journal and refuses another."""
-        for entry in await self._journal.entries(call_id):
-            if entry.kind is WriteKind.HANDOFF and entry.state is JournalState.COMMITTED:
-                return entry.target
-        return None
-
-
-def _identity(status: CallStatus) -> IdentityResult | None:
-    if status.verified_employee_id is None:
-        return None
-    signed_in = status.channel is Channel.APP
-    return IdentityResult(
-        verification=Verification.VERIFIED_SESSION if signed_in else Verification.VERIFIED_PUSH,
-        employee_id=status.verified_employee_id,
-        attempts=0,
-    )
+        """The queue that confirmed a handoff before the crash, security first. If a handoff may
+        have been made but was not confirmed, the gateway finds it in the journal and refuses
+        another."""
+        confirmed = [
+            entry.target
+            for entry in await self._journal.entries(call_id)
+            if entry.kind is WriteKind.HANDOFF and entry.state is JournalState.COMMITTED
+        ]
+        if self._security in confirmed:
+            return self._security
+        return confirmed[0] if confirmed else None

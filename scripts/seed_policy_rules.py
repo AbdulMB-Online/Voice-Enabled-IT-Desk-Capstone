@@ -14,6 +14,7 @@ from deskagent.policy.seed import seed_rule_file
 ROOT = Path(__file__).resolve().parents[1]
 POLICIES = ROOT / "data" / "policies"
 QUEUE = "Q-APP-FOLLOWUP"
+SECURITY_QUEUE = "Q-SECOPS"
 # Policies that replace one another. The superseded triage policy is listed so its date is known,
 # but no rule ever cites it.
 FAMILIES = {
@@ -28,7 +29,7 @@ FAMILIES = {
 
 def main() -> int:
     texts = {path.stem: path.read_text(encoding="utf-8") for path in POLICIES.glob("*.md")}
-    data = seed_rule_file(texts, FAMILIES, QUEUE)
+    data = seed_rule_file(texts, FAMILIES, QUEUE, SECURITY_QUEUE)
     DEFAULT_RULE_FILE.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {DEFAULT_RULE_FILE.relative_to(ROOT)}")
     return 0
