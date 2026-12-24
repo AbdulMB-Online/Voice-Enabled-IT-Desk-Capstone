@@ -165,6 +165,10 @@ def test_a_password_that_mixes_letters_and_digits_is_a_suspect() -> None:
         ("the seed phrase is apple river stone", f"the {WITHHELD} is {WITHHELD}"),
         ("my backup key is ABCD EFGH", f"my {WITHHELD} is {WITHHELD}"),
         ("my security answer is Rover", f"my security answer is {WITHHELD}"),
+        (
+            "the answer to my security question is Rover",
+            f"the answer to my security question is {WITHHELD}",
+        ),
     ],
 )
 def test_recovery_secret_is_withheld(said: str, kept: str) -> None:

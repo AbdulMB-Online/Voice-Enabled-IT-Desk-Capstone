@@ -9,6 +9,7 @@ words around it say what else it is, such as "ticket IT 1289" or "seven of us".
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from types import MappingProxyType
 
 from deskagent.contracts import HeardEvent
 from deskagent.guardrails.numbers import (
@@ -44,14 +45,18 @@ _CREDENTIALS = frozenset(
 _NOT_A_CREDENTIAL_AFTER = frozenset({"error", "status", "fault", "exit", "stop"})
 # Words that name a secret only after the right word: "pass word", "recovery key". On their own
 # they are ordinary, as in "the enter key".
-_RECOVERY_NOUNS = frozenset(["key", "keys", "phrase", "phrases", "words", "answer", "answers"])
-_SECOND_HALVES = {
-    "pass": frozenset({"word", "words", "phrase"}),
-    "recovery": _RECOVERY_NOUNS,
-    "backup": _RECOVERY_NOUNS,
-    "security": _RECOVERY_NOUNS,
-    "seed": _RECOVERY_NOUNS,
-}
+_RECOVERY_NOUNS = frozenset(
+    ["key", "keys", "phrase", "phrases", "words", "answer", "answers", "question", "questions"]
+)
+_SECOND_HALVES = MappingProxyType(
+    {
+        "pass": frozenset({"word", "words", "phrase"}),
+        "recovery": _RECOVERY_NOUNS,
+        "backup": _RECOVERY_NOUNS,
+        "security": _RECOVERY_NOUNS,
+        "seed": _RECOVERY_NOUNS,
+    }
+)
 _GIVES_A_VALUE = frozenset({"is", "was", "are", "were", "equals", "reads", "says", ":", "="})
 _ENDS_THE_THOUGHT = frozenset({"and", "but", "so", "because", "or", "when", "if"})
 # After "my password is", these describe it and give nothing away.
