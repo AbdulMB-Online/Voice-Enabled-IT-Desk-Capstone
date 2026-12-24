@@ -52,10 +52,10 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 
 | ID | Ticket | Blocked by | Done when | Status |
 |---|---|---|---|---|
-| VOI-19 | Policy module | VOI-4 | The version is chosen by the call's start date. A changed section makes its rules hand off | To do |
-| VOI-20 | Triage: status and access requests | VOI-4 | Decisions match the build-set labels for these call types | In review |
-| VOI-21 | Ticket writes, with lookup before retry | VOI-5 | A lost acknowledgment never creates a second record | In review |
-| VOI-22 | Triage: incident matching | VOI-20 | All incident calls in the build set match or open the right incident | To do |
+| VOI-19 | Policy module | VOI-4 | The version is chosen by the call's start date. A changed section makes its rules hand off | Done |
+| VOI-20 | Triage: status and access requests | VOI-4 | Decisions match the build-set labels for these call types | Done |
+| VOI-21 | Ticket writes, with lookup before retry | VOI-5 | A lost acknowledgment never creates a second record | Done |
+| VOI-22 | Triage: incident matching | VOI-20 | All incident calls in the build set match or open the right incident | In review |
 | VOI-23 | Triage: lost access, self-help and security | VOI-19, VOI-22 | Decisions match the build-set labels for the remaining call types | To do |
 | VOI-24 | Summaries, citations and submission file | VOI-7, VOI-19, VOI-21 | Every citation is found word for word in its source. Summaries mention only steps in the log | To do |
 | VOI-25 | Reports compared across calls (advisory) | VOI-9, VOI-22 | Turning it on or off changes no build-set outcome | To do |
