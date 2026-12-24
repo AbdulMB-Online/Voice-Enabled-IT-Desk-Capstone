@@ -89,7 +89,7 @@ None of this needs Abdul's code:
 |---|---|---|---|
 | Bedrock, Vertex or both? A fallback on the same cloud does not help if that cloud is down | Team | VOI-7 | Everything. The scripted LLM needs no cloud |
 | Load services and workspaces as calls name them, or all at startup? (`decision.md` entry 8) | Team | VOI-9, VOI-13 | VOI-9's tables and VOI-13 on stubs |
-| Are `decision.md` entries 1 and 3 to 7 accepted? They are still marked Proposed | Team | VOI-19, VOI-9, VOI-15, VOI-26 | Work that does not depend on them |
+| Are `decision.md` entries 1, 3, 4, 6 and 7 accepted? They are still marked Proposed | Team | VOI-19, VOI-9, VOI-26 | Work that does not depend on them |
 | Are Deepgram and ElevenLabs approved? | Team | VOI-12 | Everything except VOI-12 |
 | ClickSend sender, keys, test recipients, and when a broadcast is allowed | Team | VOI-17 | VOI-17 against the stub |
 | Is Docker allowed on the holdout machine? | Team | VOI-9, rehearsal | Everything, on our own machines |

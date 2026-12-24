@@ -21,7 +21,7 @@ result = await identity.identify(facts)  # called once, by the orchestrator
 
 Identity never waits and never repeats a read. The guard gateway waits before a second push, and the service adapter retries reads ([resilience](resilience.md)).
 
-It raises a `PortError` only when the directory cannot be read or a guard refuses the push. The orchestrator then treats the caller as unverified.
+It raises a `PortError` when the directory cannot be read, a guard refuses the push, or the service refuses it with a 400 or a 409. The orchestrator then treats the caller as unverified.
 
 ## What it does not do
 

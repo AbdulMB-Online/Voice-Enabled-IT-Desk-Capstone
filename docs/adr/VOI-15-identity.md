@@ -17,7 +17,7 @@
 - **A lost answer is settled by reading the call's status once.** If it names this employee, they are verified. If not, or if the status cannot be read, the result is `unavailable`, because we cannot tell a denial from a lost push.
 - **An attempt is a push request the service received,** even if it answered that it was unavailable.
 - **Conversation tells the caller about the push,** when it reads the number back (VOI-14): "E38763, is that right? If so, I'll send a push to your registered device." Identity never speaks.
-- **`decision.md` entry 5 is treated as settled,** because VOI-5 enforces it. It is still marked Proposed, and the team is asked to accept it with this pull request.
+- **`decision.md` entry 5 is Accepted,** agreed in the review of this pull request. VOI-5 already enforced it.
 - **`contracts/` does not change.**
 
 **Rejected:** an authority method on Identity (a second copy of the rule, and a contract change); a separate announcement turn (a contract and orchestrator change for one sentence); exponential backoff (there is only one retry); waits and read retries inside Identity (they would stack on those of VOI-6); the orchestrator asking for an unknown number again (Conversation has to check a heard number anyway, so one check covers both).

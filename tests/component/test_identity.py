@@ -30,8 +30,10 @@ from deskagent.contracts import (
 )
 from deskagent.ports import (
     AttemptLimitReached,
+    CallNotActive,
     CircuitOpen,
     IdentityUnavailable,
+    InvalidRequest,
     NotFound,
     PortError,
     ServiceUnreachable,
@@ -214,6 +216,18 @@ async def test_identity_lost_answer_is_settled_by_the_calls_status(
     check.status_is(status)
 
     assert await check.identify() == result
+
+
+@pytest.mark.parametrize("refusal", [InvalidRequest(), CallNotActive()])
+async def test_identity_push_the_service_refuses_is_raised_and_not_repeated(
+    refusal: PortError,
+) -> None:
+    check = Check(refusal, APPROVED)
+
+    with pytest.raises(type(refusal)):
+        await check.identify()
+
+    assert check.pushes.sent == [ANA]
 
 
 async def test_identity_directory_that_is_down_is_raised() -> None:

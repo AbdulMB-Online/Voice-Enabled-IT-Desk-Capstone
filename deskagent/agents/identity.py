@@ -39,7 +39,8 @@ class Identity:
         self._ports = ports
 
     async def identify(self, facts: CallFacts) -> IdentityResult:
-        """Raises a PortError only if the directory cannot be read or a guard says no."""
+        """Raises a PortError if the directory cannot be read, a guard says no, or the service
+        refuses the push with a 400 or a 409. No push follows one."""
         context = CallContext(call_id=facts.call_id, client=Agent.IDENTITY)
         number = facts.employee_number
         if number is None or number.status not in _AGREED:

@@ -117,7 +117,7 @@ Open question:  search -> Neo4j -> sections -> model quotes them              (n
 
 ## 5. What does a 429 from the service mean, and how do we test it?
 
-**Date:** 2026-12-21 · **Status:** Proposed
+**Date:** 2026-12-21 · **Status:** Accepted
 
 **Finding:** In the mock service, 429 is not a rate limit and not a ticketing response. It comes only from `POST /v1/identity/verify`, as `attempt_limit`, on the **third** verification attempt in one call. Confirmed by running the unmodified service on a scratch state: attempts 1 and 2 returned 200, attempt 3 returned 429, and the audit recorded `verification_attempts_exceeded`.
 
