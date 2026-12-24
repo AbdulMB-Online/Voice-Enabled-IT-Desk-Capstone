@@ -15,6 +15,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     HttpUrl,
+    NonNegativeFloat,
     PositiveFloat,
     PositiveInt,
     SecretStr,
@@ -78,6 +79,10 @@ class CallSettings(Section):
     rounds_without_progress: PositiveInt  # the same question to Triage, having learned nothing
 
 
+class IdentitySettings(Section):
+    retry_wait_seconds: NonNegativeFloat  # before the second and last push, after an outage
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix=PREFIX,
@@ -91,6 +96,7 @@ class Settings(BaseSettings):
     service: ServiceSettings
     logging: LoggingSettings
     calls: CallSettings
+    identity: IdentitySettings
 
     @classmethod
     def settings_customise_sources(

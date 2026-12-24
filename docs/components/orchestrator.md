@@ -54,7 +54,7 @@ Raise a `PortError` when you cannot go on. That need is handed off, and the next
 
 ### Identity
 
-`identify(facts)` is called once, with a confirmed or keyed employee number. Make the second attempt yourself, when the policy allows one. App callers who are signed in never reach you.
+`identify(facts)` is called once, with a confirmed or keyed employee number. Make the second attempt yourself, when the policy allows one. App callers who are signed in never reach you. Built in VOI-15: [Identity](identity.md).
 
 ### Critic
 

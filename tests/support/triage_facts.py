@@ -69,12 +69,20 @@ def _access_need(script: dict[str, Any], truth: dict[str, Any]) -> dict[str, Any
     return need
 
 
+def _number_given(script: dict[str, Any]) -> str:
+    """The employee number the caller says, which in N05 is a colleague's."""
+    said = script["slots"].get("employee_id", {"accept": ()})["accept"]
+    number = next((form for form in said if form[0] == "e" and form[1:].isdigit()), None)
+    own: str = DATASET["employees"][script["caller"]]["employee_number"]
+    return number.upper() if number else own
+
+
 def scripted_call(call_id: str) -> Scripted:
     script = DATASET["scripts"][call_id]
     call = next(found for found in DATASET["calls"] if found["call_id"] == call_id)
     truth = script["truth"]["needs"][0]
     need = _status_need(script, truth) if truth["need"] == "status" else _access_need(script, truth)
-    number = DATASET["employees"][script["caller"]]["employee_number"]
+    number = _number_given(script)
     facts = CallFacts.model_validate(
         {
             "call_id": call_id,

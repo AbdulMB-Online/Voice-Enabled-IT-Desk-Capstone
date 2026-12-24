@@ -40,6 +40,8 @@ It exits 0 when the configuration is valid and 2 with a `config error:` line whe
 
 Reaching one hands the call off.
 
+`identity.retry_wait_seconds` (2, and 0 offline) is the wait before the second push: [Identity](identity.md).
+
 ## Logging
 
 `bootstrap` makes one JSON handler the only log handler. It removes known secret values from the message, traceback and stack, and also catches uncaught errors. Pass `extra={"call_id": ...}` to tag a line with its call.
