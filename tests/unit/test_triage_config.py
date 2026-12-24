@@ -22,6 +22,7 @@ GOOD = {
     "status_words": ["status", "check"],
     "access_words": ["access"],
     "access_group": "GRP-ACCESS",
+    "symptom_codes": ["slow_response"],
 }
 
 
@@ -54,6 +55,8 @@ def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:
         {"access_group": ""},
         {"access_group": "  "},
         {"surprise": 1},
+        {"symptom_codes": []},
+        {"symptom_codes": ["two words"]},
     ],
     ids=[
         "no open states",
@@ -64,6 +67,8 @@ def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:
         "empty group",
         "blank group",
         "unknown key",
+        "no symptom codes",
+        "code with a space",
     ],
 )
 def test_load_triage_config_refuses_a_bad_file(tmp_path: Path, change: dict[str, object]) -> None:

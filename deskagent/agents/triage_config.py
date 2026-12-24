@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import ConfigDict, Field, ValidationError, field_validator
 
-from deskagent.contracts import Contract, GroupId
+from deskagent.contracts import Contract, GroupId, Token
 from deskagent.domain.triage.config import TriageConfig
 
 DEFAULT_FILE = Path(__file__).resolve().parents[1] / "config" / "triage.json"
@@ -24,6 +24,7 @@ class _File(Contract):
     status_words: frozenset[str]
     access_words: frozenset[str]
     access_group: str
+    symptom_codes: frozenset[Token] = Field(min_length=1)
 
     @field_validator("access_group")
     @classmethod
@@ -55,4 +56,5 @@ def load_triage_config(path: Path = DEFAULT_FILE) -> TriageConfig:
         status_words=frozenset(word.lower() for word in file.status_words),
         access_words=frozenset(word.lower() for word in file.access_words),
         access_group=GroupId(file.access_group),
+        symptom_codes=file.symptom_codes,
     )

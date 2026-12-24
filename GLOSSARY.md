@@ -24,6 +24,14 @@ _Avoid_: unverified value
 A detail the caller has agreed to after it was read back.
 _Avoid_: verified value, since verification is about who the caller is
 
+**Shared problem**:
+A fault the caller and at least one other person at the same location see in the same way.
+_Avoid_: outage, major incident, since callers use these for any fault
+
+**Symptom code**:
+The kind of fault a description is sorted into, so that two descriptions can be compared.
+_Avoid_: category, fault type
+
 **Incident signal**:
 One call's report of a problem, kept so that calls about the same problem can be compared. It only advises.
 _Avoid_: alert, incident report
