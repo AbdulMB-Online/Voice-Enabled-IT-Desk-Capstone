@@ -28,13 +28,13 @@ decision = await triage.decide(context, facts, need_number, book, verified_calle
 
 1. It needs a service, a symptom, an affected count and where the caller is today. A missing one is asked for. A heard symptom is used; the others must be confirmed, and a keyed count is not enough.
 2. Triage walks the service's components, then keeps the incidents on one of them, at the caller's site, open when the call started.
-3. If any are left, the `triage` model role sorts the caller's symptom and each incident (after the secret filter) into a code from `symptom_codes` (prompt `symptom`).
+3. If any are left, the `triage` model role sorts the caller's symptom and each incident into a code from `symptom_codes` (prompt `symptom`). If either is `other`, it asks the model whether the two describe the same symptom (prompt `same_symptom`). Model input is screened on the LLM path (VOI-7), not here.
 
 | What is left | Decision |
 |---|---|
-| Exactly one with the same code | `link_incident`, owned by the incident's group. Rules `triage.2`, `triage.3` |
-| None, or only different codes | `open_incident`, owned by the service's group. Rules `triage.2`, `triage.4` |
-| Two with the same code, `other` on either side with no match, or a component that did not load | A handoff with `CANNOT_DECIDE` |
+| Exactly one with the same symptom | `link_incident`, owned by the incident's group. Rules `triage.2`, `triage.3` |
+| None, or only different symptoms | `open_incident`, owned by the service's group. Rules `triage.2`, `triage.4` |
+| Two with the same symptom, `unsure` with no match, or a component that did not load | A handoff with `CANNOT_DECIDE` |
 | The model failed | A handoff with `CANNOT_DECIDE` |
 
 ## What a refusal looks like
@@ -84,7 +84,7 @@ A need with a principal and an access level, or a principal and an access word w
 | `domain/triage/open_request.py` | The caller's open request on a workspace. The open states are config |
 | `domain/triage/decide_access.py`, `decide_status.py` | The decisions, as pure functions over records already read |
 | `domain/triage/incident_match.py`, `decide_incident.py` | The four match tests, and link or open |
-| `domain/triage/symptom.py` | What the model is asked about a symptom, and its reply |
+| `domain/triage/symptom.py` | What the model is asked about symptoms, and its replies |
 | `domain/triage/authority_handoff.py`, `rules.py` | The refusal, and turning rule IDs into references or a handoff |
 | `agents/triage.py` | The staged reads and the error handling |
 | `agents/triage_config.py` | Loads `deskagent/config/triage.json` |
