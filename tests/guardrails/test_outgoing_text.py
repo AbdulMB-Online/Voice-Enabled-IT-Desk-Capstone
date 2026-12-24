@@ -241,3 +241,24 @@ def test_code_nobody_flagged_is_still_blocked(code: str, gaps: list[str], spoken
     text = "".join(d + gap for d, gap in zip(digits, gaps, strict=False))
 
     assert refusal(lambda: OutgoingText().check([text])) is BlockReason.UNKNOWN_NUMBER
+
+
+def test_confirmed_time_passes_as_it_is_said() -> None:
+    guard = OutgoingText()
+    guard.set_facts("16:30")
+
+    guard.check(["It is due at 4:30 pm."])
+
+
+def test_heard_time_passes_as_it_is_said_when_read_back() -> None:
+    guard = OutgoingText()
+    guard.allow_read_back(Slot.DEADLINE, "16:30")
+
+    guard.check(["You need this by 4:30 pm. Is that right?"], read_back=Slot.DEADLINE)
+
+
+def test_hour_of_a_confirmed_time_is_not_a_known_number() -> None:
+    guard = OutgoingText()
+    guard.set_facts("16:00")
+
+    assert refusal(lambda: guard.check(["4 people are affected."])) is BlockReason.UNKNOWN_NUMBER

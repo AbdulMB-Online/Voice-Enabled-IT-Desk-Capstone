@@ -1,4 +1,4 @@
-"""Putting details into a call's facts without losing what the caller agreed to (VOI-13)."""
+"""Putting details into a call's facts, and replacing one the caller corrects (VOI-13, VOI-14)."""
 
 from datetime import datetime
 
@@ -6,7 +6,8 @@ import pytest
 
 from deskagent.contracts import CallFacts, CallId, Channel, Detail, Location, RedactedText, Slot
 from deskagent.contracts.enums import DetailStatus
-from deskagent.domain.conversation.filling import add_need, keeps_another, put, revised
+from deskagent.domain.conversation import filling
+from deskagent.domain.conversation.filling import add_need, cleared, put, revised
 
 EMPTY = CallFacts(
     call_id=CallId("CALL-1"),
@@ -66,10 +67,10 @@ def test_put_heard_detail_is_replaced_by_newer_speech() -> None:
 
 
 @pytest.mark.parametrize("status", [DetailStatus.CONFIRMED, DetailStatus.KEYED])
-def test_put_agreed_or_keyed_detail_is_never_replaced_by_speech(status: DetailStatus) -> None:
-    before = with_resource(status)
+def test_put_correction_of_an_agreed_or_keyed_detail_is_only_heard(status: DetailStatus) -> None:
+    facts = put(with_resource(status), Slot.RESOURCE, "RES-2", turn=3, need_number=1)
 
-    assert put(before, Slot.RESOURCE, "RES-2", turn=3, need_number=1) == before
+    assert facts.needs[0].resource == Detail(value="RES-2", status=DetailStatus.HEARD, turn=3)
 
 
 def test_put_same_value_again_changes_nothing() -> None:
@@ -89,35 +90,6 @@ def test_revised_changed_facts_go_up_by_one() -> None:
 
 def test_revised_unchanged_facts_keep_their_revision() -> None:
     assert revised(EMPTY, EMPTY).revision == 1
-
-
-@pytest.mark.parametrize(
-    ("status", "value", "kept"),
-    [
-        (DetailStatus.CONFIRMED, "RES-2", True),
-        (DetailStatus.KEYED, "RES-2", True),
-        (DetailStatus.CONFIRMED, "RES-1", False),
-        (DetailStatus.HEARD, "RES-2", False),
-    ],
-)
-def test_keeps_another_only_an_agreed_different_value_stands_in_the_way(
-    status: DetailStatus, value: str, kept: bool
-) -> None:
-    assert keeps_another(with_resource(status), Slot.RESOURCE, value, need_number=1) is kept
-
-
-def test_keeps_another_the_site_of_an_agreed_building_agrees_with_it() -> None:
-    building = Location.model_validate({"site_id": "SITE-1", "building_id": "BLD-1"})
-    facts = put(
-        with_resource(DetailStatus.HEARD), Slot.LOCATION, building, turn=1, need_number=None
-    )
-    assert facts.location is not None
-    agreed = facts.location.model_copy(update={"status": DetailStatus.CONFIRMED})
-    facts = facts.model_copy(update={"location": agreed})
-
-    site = Location.model_validate({"site_id": "SITE-1"})
-
-    assert not keeps_another(facts, Slot.LOCATION, site, need_number=None)
 
 
 SITE = Location.model_validate({"site_id": "SITE-1"})
@@ -149,15 +121,66 @@ def test_put_building_and_its_site_are_kept_together(
     assert facts.location is not None and facts.location.value == BUILDING
 
 
-def test_keeps_another_building_in_the_agreed_site_agrees_with_it() -> None:
-    facts = located(SITE, DetailStatus.CONFIRMED)
-
-    assert not keeps_another(facts, Slot.LOCATION, BUILDING, need_number=None)
-
-
 def test_put_building_added_to_an_agreed_site_is_only_heard() -> None:
     facts = put(
         located(SITE, DetailStatus.CONFIRMED), Slot.LOCATION, BUILDING, turn=2, need_number=None
     )
 
     assert facts.location is not None and facts.location.status is DetailStatus.HEARD
+
+
+def with_number(status: DetailStatus) -> CallFacts:
+    number = Detail(value="E10001", status=status, turn=1)
+    return ONE_NEED.model_copy(update={"employee_number": number})
+
+
+@pytest.mark.parametrize("status", [DetailStatus.CONFIRMED, DetailStatus.KEYED])
+def test_put_agreed_employee_number_is_fixed_for_the_call(status: DetailStatus) -> None:
+    """A push may have gone to it, and no other number may be tried after a denial."""
+    before = with_number(status)
+
+    assert put(before, Slot.EMPLOYEE_ID, "E10002", turn=3, need_number=None) == before
+
+
+@pytest.mark.parametrize("status", list(DetailStatus))
+def test_cleared_detail_of_a_need_is_gone_even_if_agreed(status: DetailStatus) -> None:
+    assert cleared(with_resource(status), Slot.RESOURCE, need_number=1) == ONE_NEED
+
+
+def test_cleared_heard_employee_number_is_gone() -> None:
+    facts = with_number(DetailStatus.HEARD)
+
+    assert cleared(facts, Slot.EMPLOYEE_ID, need_number=None) == ONE_NEED
+
+
+def test_cleared_agreed_employee_number_stays() -> None:
+    facts = with_number(DetailStatus.CONFIRMED)
+
+    assert cleared(facts, Slot.EMPLOYEE_ID, need_number=None) == facts
+
+
+@pytest.mark.parametrize(
+    ("before", "slot", "need_number"),
+    [
+        (with_resource(DetailStatus.HEARD), Slot.RESOURCE, 1),
+        (with_number(DetailStatus.HEARD), Slot.EMPLOYEE_ID, None),
+    ],
+)
+def test_confirmed_only_the_status_of_that_detail_changes(
+    before: CallFacts, slot: Slot, need_number: int | None
+) -> None:
+    after = {Slot.RESOURCE: with_resource, Slot.EMPLOYEE_ID: with_number}[slot]
+
+    assert filling.confirmed(before, slot, need_number=need_number) == after(DetailStatus.CONFIRMED)
+
+
+@pytest.mark.parametrize("before", [ONE_NEED, with_resource(DetailStatus.HEARD)])
+def test_put_keyed_value_is_recorded_as_keyed_even_if_heard_before(before: CallFacts) -> None:
+    facts = put(before, Slot.RESOURCE, "RES-1", turn=3, need_number=1, status=DetailStatus.KEYED)
+
+    assert facts.needs[0].resource == Detail(value="RES-1", status=DetailStatus.KEYED, turn=3)
+
+
+def test_confirmed_detail_that_is_not_there_is_an_error() -> None:
+    with pytest.raises(LookupError):
+        filling.confirmed(ONE_NEED, Slot.RESOURCE, need_number=1)

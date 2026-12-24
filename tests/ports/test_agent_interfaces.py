@@ -1,7 +1,7 @@
 """What every agent must do for the orchestrator, whoever builds it.
 
-Add a new implementation to the lists here. Dheepthi: Conversation (VOI-14) and Identity (VOI-15).
-Sanket: Triage and Ticket are listed. Abdul: the Critic (VOI-10).
+Add a new implementation to the lists here. Conversation, Identity, Triage and Ticket are listed.
+Abdul: the Critic (VOI-10).
 """
 
 from collections.abc import Callable
@@ -20,9 +20,12 @@ from support.call_agents import (
 from support.gateway import NOTE, GuardedWorld, speech
 
 from deskagent.adapters.no_model import NoModel
+from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
-from deskagent.agents.stand_ins import StandInConversation, StandInCritic
+from deskagent.agents.spoken_config import load_spoken
+from deskagent.agents.stand_ins import StandInCritic
+from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
     Agent,
@@ -76,7 +79,9 @@ ADD_NOTE = Proceed(
 
 
 CONVERSATIONS: dict[str, Callable[[GuardedWorld], ConversationAgent]] = {
-    "stand-in": lambda world: StandInConversation(world.ports(Agent.CONVERSATION)),
+    "real": lambda world: TalkingConversation(
+        world.ports(Agent.CONVERSATION), NoModel(), load_settings(), load_spoken()
+    ),
     "scripted": lambda world: ScriptedConversation(world.ports(Agent.CONVERSATION), FACTS),
 }
 IDENTITIES: dict[str, Callable[[GuardedWorld], IdentityAgent]] = {
@@ -130,6 +135,8 @@ async def test_conversation_returns_facts_no_older_than_it_was_given(
 async def test_conversation_that_learned_nothing_does_not_say_it_reached_the_goal(
     make, world: GuardedWorld
 ) -> None:
+    world.answers(speech("the thing upstairs"))
+
     result = await make(world).pursue(GetDetail(slot=Slot.RESOURCE, need_number=1, tries=1), FACTS)
 
     assert not (result.end is GoalEnd.REACHED and result.facts == FACTS)
@@ -137,7 +144,8 @@ async def test_conversation_that_learned_nothing_does_not_say_it_reached_the_goa
 
 @each(CONVERSATIONS)
 async def test_conversation_ends_the_call_when_it_finishes(make, world: GuardedWorld) -> None:
-    world.answers(speech("bye"))
+    for _ in range(2):  # one may be about how the need ended
+        world.answers(speech("bye"))
 
     await make(world).finish(CallEnding(needs=(NeedEnding(outcome=Outcome.SECURE_HANDOFF),)), FACTS)
 

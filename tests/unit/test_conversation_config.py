@@ -12,7 +12,6 @@ GOOD = {
     "minimum_similarity": 0.7,
     "minimum_level_similarity": 0.85,
     "minimum_alignment": 0.5,
-    "reask_limit": 2,
     "ticket_prefix": "IT-",
     "minimum_ticket_digits": 4,
     "maximum_ticket_digits": 6,
@@ -34,7 +33,6 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         names=NameSearch(0.7, frozenset({"the"}), 60),
         minimum_level_similarity=0.85,
         minimum_alignment=0.5,
-        reask_limit=2,
         ticket_prefix="IT-",
         minimum_ticket_digits=4,
         maximum_ticket_digits=6,
@@ -52,7 +50,6 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         {"reply_words": [""]},
         {"minimum_level_similarity": 0},
         {"minimum_alignment": 2},
-        {"reask_limit": -1},
         {"ticket_prefix": " "},
         {"minimum_ticket_digits": 0},
         {"maximum_ticket_digits": 3},
@@ -74,4 +71,4 @@ def test_conversation_config_missing_file_is_refused(tmp_path: Path) -> None:
 
 
 def test_conversation_config_shipped_file_loads() -> None:
-    assert load_settings().reask_limit == 2
+    assert load_settings().names.maximum_searches == 40

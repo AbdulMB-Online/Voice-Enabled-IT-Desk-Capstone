@@ -16,7 +16,7 @@ from support.conversation import (
 
 from deskagent.adapters.fake import ScriptedLLM
 from deskagent.agents.caller_reading import PROMPT, CallerWords, NeedWords, ReadCaller
-from deskagent.agents.conversation import Answer, Understood
+from deskagent.agents.conversation import Answer
 from deskagent.agents.conversation_config import load_settings
 from deskagent.contracts import (
     CallFacts,
@@ -379,17 +379,17 @@ async def test_conversation_workspace_named_for_a_service_keeps_its_own_runners_
     ) == (["RES-2"], ())
 
 
-async def test_conversation_workspace_that_contradicts_the_agreed_one_is_reported() -> None:
+async def test_conversation_workspace_named_for_a_service_corrects_the_agreed_one() -> None:
     before = with_agreed(Slot.RESOURCE, "RES-2")
 
-    understood = await conversation(model_says()).hear(
+    understood = await conversation(ScriptedLLM()).hear(
         CONTEXT, before, Slot.SERVICE, 1, reply("larkspur glen")
     )
 
-    assert (understood.answer, understood.facts) == (Answer.CONFLICTS, before)
+    assert values(understood.facts) == {"resource": "RES-1", "service": "SVC-1"}
 
 
-async def test_conversation_model_words_that_contradict_the_agreed_workspace_are_dropped() -> None:
+async def test_conversation_model_words_correct_the_agreed_workspace() -> None:
     before = with_agreed(Slot.RESOURCE, "RES-2")
     text = "just me on larkspur glen"
 
@@ -397,7 +397,7 @@ async def test_conversation_model_words_that_contradict_the_agreed_workspace_are
         CONTEXT, before, Slot.SCOPE, 1, reply(text)
     )
 
-    assert understood.facts.needs[0].service is None
+    assert values(understood.facts) == {"resource": "RES-1", "service": "SVC-1", "scope": 1}
 
 
 async def test_conversation_building_copied_without_the_other_site_is_not_recorded() -> None:
@@ -491,14 +491,14 @@ async def test_conversation_known_problem_said_again_adds_what_was_missing() -> 
     assert values(facts) == {"resource": "RES-1", "symptom": "it freezes", "deadline": "15:00"}
 
 
-async def test_conversation_known_problem_said_again_reports_a_changed_agreed_detail() -> None:
+async def test_conversation_known_problem_said_again_corrects_an_agreed_detail() -> None:
     before = put(with_agreed(Slot.DEADLINE, "17:00"), Slot.RESOURCE, "RES-1", turn=1, need_number=1)
     text = "e one zero zero zero one and larkspur glen by three pm"
     llm = model_says(need(text, resource="larkspur glen", deadline="by three pm"))
 
     understood = await conversation(llm).hear(CONTEXT, before, Slot.EMPLOYEE_ID, None, reply(text))
 
-    assert understood.conflicts == (Slot.DEADLINE,)
+    assert values(understood.facts) == {"resource": "RES-1", "deadline": "15:00"}
 
 
 async def test_conversation_deadline_on_the_weekday_of_the_call_is_recorded() -> None:
@@ -573,30 +573,30 @@ async def test_conversation_symptom_already_given_is_not_cleared() -> None:
 
 
 @pytest.mark.parametrize(
-    ("slot", "agreed", "text"),
+    ("slot", "agreed", "text", "answer", "after"),
     [
-        (Slot.RESOURCE, "RES-2", "larkspur glen"),
-        (Slot.PRINCIPAL, "E10002", "its my own"),
+        (Slot.RESOURCE, "RES-2", "larkspur glen", Answer.RECORDED, {"resource": "RES-1"}),
+        (Slot.PRINCIPAL, "E10002", "its my own", Answer.NOTHING_TO_RECORD, {}),
     ],
 )
-async def test_conversation_answer_against_an_agreed_detail_is_reported(
-    slot: Slot, agreed: str, text: str
+async def test_conversation_answer_replaces_the_agreed_detail(
+    slot: Slot, agreed: str, text: str, answer: Answer, after: dict[str, object]
 ) -> None:
     before = with_agreed(slot, agreed)
 
     understood = await conversation(ScriptedLLM()).hear(CONTEXT, before, slot, 1, reply(text))
 
-    assert understood == Understood(before, Answer.CONFLICTS, RedactedText(text), (slot,))
+    assert (understood.answer, values(understood.facts)) == (answer, after)
 
 
-async def test_conversation_rejected_name_does_not_replace_the_runners_up() -> None:
+async def test_conversation_corrected_name_brings_its_own_runners_up() -> None:
     talk = conversation(ScriptedLLM())
 
     await talk.hear(
         CONTEXT, with_agreed(Slot.RESOURCE, "RES-1"), Slot.RESOURCE, 1, reply("juniper plane")
     )
 
-    assert talk.runners_up(Slot.RESOURCE, 1) == ()
+    assert [match.key for match in talk.runners_up(Slot.RESOURCE, 1)] == ["RES-2"]
 
 
 async def test_conversation_model_cannot_drop_the_word_that_made_it_unclear() -> None:
@@ -619,14 +619,14 @@ async def test_conversation_model_cannot_settle_a_yes_and_no() -> None:
     assert understood.answer is Answer.ASK_AGAIN
 
 
-async def test_conversation_model_words_against_an_agreed_answer_are_reported() -> None:
+async def test_conversation_model_words_correct_the_agreed_answer() -> None:
     text = "larkspur glen and juniper lane"
 
     understood = await conversation(model_says(need(text, resource="larkspur glen"))).hear(
         CONTEXT, with_agreed(Slot.RESOURCE, "RES-2"), Slot.RESOURCE, 1, reply(text)
     )
 
-    assert understood.answer is Answer.CONFLICTS
+    assert (understood.answer, values(understood.facts)) == (Answer.RECORDED, {"resource": "RES-1"})
 
 
 async def test_conversation_model_does_not_replace_what_code_read() -> None:
@@ -769,30 +769,24 @@ async def test_conversation_new_workspace_replaces_a_heard_service_that_does_not
     assert values(understood.facts) == {"resource": "RES-1", "service": "SVC-1"}
 
 
-async def test_conversation_new_workspace_against_an_agreed_service_is_reported() -> None:
+async def test_conversation_new_workspace_replaces_an_agreed_service_that_does_not_fit() -> None:
     before = with_agreed(Slot.SERVICE, "SVC-2")
 
     understood = await conversation(ScriptedLLM()).hear(
         CONTEXT, before, Slot.RESOURCE, 1, reply("larkspur glen")
     )
 
-    assert understood == Understood(
-        before, Answer.CONFLICTS, RedactedText("larkspur glen"), (Slot.SERVICE,)
-    )
+    assert values(understood.facts) == {"resource": "RES-1", "service": "SVC-1"}
 
 
-async def test_conversation_conflict_with_another_detail_is_reported_beside_the_answer() -> None:
+async def test_conversation_correction_of_another_detail_is_recorded_beside_the_answer() -> None:
     text = "just me on larkspur glen"
 
     understood = await conversation(model_says(need(text, resource="larkspur glen"))).hear(
         CONTEXT, with_agreed(Slot.RESOURCE, "RES-2"), Slot.SCOPE, 1, reply(text)
     )
 
-    assert (understood.answer, understood.conflicts, understood.said) == (
-        Answer.RECORDED,
-        (Slot.RESOURCE,),
-        text,
-    )
+    assert values(understood.facts) == {"resource": "RES-1", "scope": 1}
 
 
 async def test_conversation_request_in_the_same_sentence_as_the_number_is_kept() -> None:
@@ -805,16 +799,14 @@ async def test_conversation_request_in_the_same_sentence_as_the_number_is_kept()
     assert len(understood.facts.needs) == 2
 
 
-async def test_conversation_service_against_the_agreed_workspace_is_reported() -> None:
+async def test_conversation_new_service_drops_an_agreed_workspace_that_does_not_fit() -> None:
     before = with_agreed(Slot.RESOURCE, "RES-1")
 
     understood = await conversation(ScriptedLLM()).hear(
         CONTEXT, before, Slot.SERVICE, 1, reply("staff mail")
     )
 
-    assert understood == Understood(
-        before, Answer.CONFLICTS, RedactedText("staff mail"), (Slot.RESOURCE,)
-    )
+    assert values(understood.facts) == {"service": "SVC-2"}
 
 
 async def test_conversation_new_service_drops_a_heard_workspace_that_does_not_fit() -> None:
@@ -827,7 +819,7 @@ async def test_conversation_new_service_drops_a_heard_workspace_that_does_not_fi
     assert values(understood.facts) == {"service": "SVC-2"}
 
 
-async def test_conversation_agreed_site_stays_agreed_after_a_building_in_it_is_heard() -> None:
+async def test_conversation_another_site_replaces_a_building_and_its_agreed_site() -> None:
     site = Location.model_validate({"site_id": "SITE-1"})
     facts = put(facts_with_one_need(), Slot.LOCATION, site, turn=1, need_number=None)
     assert facts.location is not None
@@ -838,10 +830,8 @@ async def test_conversation_agreed_site_stays_agreed_after_a_building_in_it_is_h
 
     later = await talk.hear(CONTEXT, building.facts, Slot.LOCATION, None, reply("corrievale"))
 
-    assert (building.answer, later) == (
-        Answer.RECORDED,
-        Understood(building.facts, Answer.CONFLICTS, RedactedText("corrievale"), (Slot.LOCATION,)),
-    )
+    assert later.facts.location is not None
+    assert later.facts.location.value == Location.model_validate({"site_id": "SITE-2"})
 
 
 # Asking again
@@ -850,7 +840,7 @@ async def test_conversation_agreed_site_stays_agreed_after_a_building_in_it_is_h
 UNCLEAR = "the thing upstairs"
 
 
-async def test_conversation_unclear_replies_are_asked_again_twice_then_handed_off() -> None:
+async def test_conversation_unclear_reply_only_says_so_however_often() -> None:
     llm = ScriptedLLM()
     for _ in range(3):
         llm.expect(ModelRole.CONVERSATION, PROMPT, CallerWords())
@@ -860,33 +850,7 @@ async def test_conversation_unclear_replies_are_asked_again_twice_then_handed_of
         (await talk.hear(CONTEXT, facts, Slot.RESOURCE, 1, reply(UNCLEAR))).answer for _ in range(3)
     ]
 
-    assert answers == [Answer.ASK_AGAIN, Answer.ASK_AGAIN, Answer.HAND_OFF]
-
-
-async def test_conversation_clear_reply_starts_the_count_again() -> None:
-    llm = ScriptedLLM()
-    for _ in range(3):
-        llm.expect(ModelRole.CONVERSATION, PROMPT, CallerWords())
-    talk, facts = conversation(llm), facts_with_one_need()
-    for text in (UNCLEAR, UNCLEAR, "larkspur glen"):
-        await talk.hear(CONTEXT, facts, Slot.RESOURCE, 1, reply(text))
-
-    understood = await talk.hear(CONTEXT, facts, Slot.RESOURCE, 1, reply(UNCLEAR))
-
-    assert understood.answer is Answer.ASK_AGAIN
-
-
-async def test_conversation_count_is_kept_for_each_detail() -> None:
-    llm = ScriptedLLM()
-    for _ in range(3):
-        llm.expect(ModelRole.CONVERSATION, PROMPT, CallerWords())
-    talk, facts = conversation(llm), facts_with_one_need()
-    for _ in range(2):
-        await talk.hear(CONTEXT, facts, Slot.RESOURCE, 1, reply(UNCLEAR))
-
-    understood = await talk.hear(CONTEXT, facts, Slot.LOCATION, 1, reply(UNCLEAR))
-
-    assert understood.answer is Answer.ASK_AGAIN
+    assert answers == [Answer.ASK_AGAIN] * 3
 
 
 @pytest.mark.parametrize(
