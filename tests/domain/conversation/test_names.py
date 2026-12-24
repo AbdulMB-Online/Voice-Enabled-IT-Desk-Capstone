@@ -1,0 +1,73 @@
+"""Choosing which catalog name a caller meant (VOI-13)."""
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from deskagent.contracts import HeardText, RedactedText
+from deskagent.domain.conversation.names import Candidate, rank, similarity
+
+GLEN = Candidate("RES-1", "Larkspur Glen")
+PIER = Candidate("RES-2", "Larkspur Pier")
+LANE = Candidate("RES-3", "Juniper Lane")
+PLANE = Candidate("RES-4", "Juniper Plane")
+
+
+def heard(text: str, confidence: float = 0.9) -> HeardText:
+    return HeardText(text=RedactedText(text), confidence=confidence)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["larkspur glen", "Larkspur Glen", "lark spur glen", "its called larkspur glen please"],
+)
+def test_similarity_name_said_in_full_is_one(text: str) -> None:
+    assert similarity(text, "Larkspur Glen") == 1.0
+
+
+@pytest.mark.parametrize("text", ["", "   ", "?!"])
+def test_similarity_nothing_said_is_zero(text: str) -> None:
+    assert similarity(text, "Larkspur Glen") == 0.0
+
+
+def test_similarity_name_without_letters_is_zero() -> None:
+    assert similarity("larkspur glen", "--") == 0.0
+
+
+@given(st.text(max_size=40), st.text(max_size=20))
+def test_similarity_any_text_stays_between_zero_and_one(text: str, name: str) -> None:
+    assert 0.0 <= similarity(text, name) <= 1.0
+
+
+def test_rank_misheard_name_puts_the_closest_first() -> None:
+    ranked = rank((heard("lark spare glen is the one"),), (PIER, GLEN), minimum=0.5)
+
+    assert [match.key for match in ranked] == ["RES-1", "RES-2"]
+
+
+def test_rank_sound_alike_in_a_later_guess_is_kept_as_runner_up() -> None:
+    guesses = (heard("juniper plane", 0.65), heard("juniper lane", 0.55))
+
+    assert [match.key for match in rank(guesses, (LANE, PLANE), minimum=0.5)] == ["RES-4", "RES-3"]
+
+
+def test_rank_clear_match_in_a_later_guess_beats_a_poor_first_guess() -> None:
+    guesses = (heard("lock spa again", 0.6), heard("larkspur glen", 0.55))
+
+    assert rank(guesses, (GLEN,), minimum=0.7)[0].score == pytest.approx(0.55)
+
+
+def test_rank_low_confidence_exact_match_still_passes_the_minimum() -> None:
+    assert len(rank((heard("larkspur glen", 0.2),), (GLEN,), minimum=0.7)) == 1
+
+
+def test_rank_nothing_similar_enough_is_empty() -> None:
+    assert rank((heard("the printer is broken"),), (GLEN, LANE), minimum=0.7) == ()
+
+
+def test_rank_equal_scores_are_ordered_by_key() -> None:
+    twin = Candidate("RES-0", "Larkspur Glen")
+
+    ranked = rank((heard("larkspur glen"),), (GLEN, twin), minimum=0.7)
+
+    assert [match.key for match in ranked] == ["RES-0", "RES-1"]
