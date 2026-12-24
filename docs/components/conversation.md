@@ -19,6 +19,7 @@ Both return an `Understood`: the new `facts` and an `answer`. Only the orchestra
 |---|---|
 | `RECORDED` | Read the detail back before using it. It is only heard |
 | `NOTHING_TO_RECORD` | The caller answered, such as "no deadline". Do not ask again |
+| `CONFLICTS` | The answer differs from what the caller agreed to or keyed in, which is kept. `said` holds the new words. Ask which is right |
 | `ASK_AGAIN` | Unclear. Ask once more |
 | `HAND_OFF` | Unclear after `reask_limit` more tries. Hand off |
 | `UNRESOLVED` | A device. `said` holds the caller's words, for an agent that may read devices |
@@ -35,7 +36,7 @@ A failed lookup raises a `PortError` and changes nothing. A model that is down, 
 | Detail | Read as |
 |---|---|
 | `resource`, `service`, `location`, `principal` | The closest name in the catalog or directory. Two records with the same name are unclear |
-| `service` when the caller names a workspace | Both are recorded, or neither if the caller already agreed to a different one. Its runners-up are under `resource` |
+| `service` when the caller names a workspace | Both are recorded, or neither, with `CONFLICTS`, if the caller already agreed to a different one. Its runners-up are under `resource` |
 | `employee_id`, `principal` by number | A number the directory knows |
 | `ticket_ref` | The digits with `ticket_prefix`, at least `minimum_ticket_digits` of them. Conversation cannot check that the ticket exists |
 | `scope` | People affected, counting the caller. A number that is not about people, such as a floor, is unclear |
@@ -49,9 +50,22 @@ If the guard takes a searched word for a secret, that word is skipped.
 
 When the reply to a question about the whole call comes back from the model as a need with no details, it is taken as the answer said again, not as a new need.
 
+When the caller says there is none ("it's my own", "no deadline"), a value that was only heard is cleared.
+
+Words the caller ruled out ("not Larkspur Glen") or left open ("this one or that one") are not recorded. This also holds for words the model copied out: "three pm" from "some time after three pm" is dropped. The model never changes what code read for the detail we asked about.
+
+A whole problem with a different service or workspace, raised in reply to a question, becomes its own need. A different name alone may be a correction, so it stays with the need.
+
 A detail the caller confirmed or keyed in is never replaced by speech.
 
 `conversation.runners_up(slot, need_number)` gives the other names it could have been, for when the caller says no.
+
+## Known limits
+
+- One request split by a pause in the opening becomes two needs. The fix changes what the model is given, so it waits for the real-model test.
+- Extra details inside a symptom, or a head count beside a deadline, are not picked up, so the caller is asked again.
+- A misheard building replaces the site the caller named. The read-back has to catch it.
+- A cut-off search is not narrowed when its first word was misheard and shortened.
 
 ## Modules
 
@@ -59,6 +73,7 @@ A detail the caller confirmed or keyed in is never replaced by speech.
 |---|---|
 | `domain/conversation/names.py` | How alike two names are, and ranking |
 | `domain/conversation/numbers.py`, `details.py` | Numbers, counts, times, levels, yes or no |
+| `domain/conversation/wording.py` | Whether nearby words rule an answer out or leave it open |
 | `domain/conversation/said.py` | Checks words were said, and finds what is left over |
 | `domain/conversation/filling.py` | Puts details into the facts |
 | `agents/name_finder.py` | Searches the catalog and directory, and keeps the results for the call |

@@ -29,7 +29,7 @@ from deskagent.domain.conversation.details import (
     speaks_to,
     worked_before,
 )
-from deskagent.domain.conversation.names import Match, closest_run, words
+from deskagent.domain.conversation.names import Match, closest_run, meant, words
 from deskagent.domain.conversation.numbers import digits_said, pieces
 from deskagent.ports import Blocked, CatalogReader, DirectoryReader
 
@@ -53,6 +53,7 @@ class Reading:
     used: frozenset[str] = frozenset()  # the spoken words the answer accounts for
     runners_up: tuple[Match, ...] = ()
     named: Slot | None = None  # which detail the runners-up are for
+    none: bool = False  # the caller said there is none, so one heard earlier was wrong
 
 
 class DetailReader:
@@ -74,7 +75,7 @@ class DetailReader:
         guesses = sorted(guesses, key=lambda guess: -guess.confidence)
         match slot:
             case Slot.RESOURCE:
-                return _named(slot, guesses, await self._finder.resources(context, guesses))
+                return self._named(slot, guesses, await self._finder.resources(context, guesses))
             case Slot.SERVICE:
                 return await self._service(context, guesses)
             case Slot.LOCATION:
@@ -98,7 +99,7 @@ class DetailReader:
             case Slot.DEADLINE:
                 time = clock_time(text)
                 if time is None and says_no_deadline(text):
-                    return Reading()
+                    return Reading(none=True)
                 return _reading(slot, time)
             case Slot.ACCESS_LEVEL:
                 level = access_level(text, self._settings.minimum_level_similarity)
@@ -128,10 +129,12 @@ class DetailReader:
         self, context: RequestContext, guesses: Sequence[HeardText]
     ) -> Reading | None:
         """Callers often name a workspace instead, so that is recorded with its own service."""
-        service = _named(Slot.SERVICE, guesses, await self._finder.services(context, guesses))
+        service = self._named(Slot.SERVICE, guesses, await self._finder.services(context, guesses))
         if service is not None:
             return service
-        workspace = _named(Slot.RESOURCE, guesses, await self._finder.resources(context, guesses))
+        workspace = self._named(
+            Slot.RESOURCE, guesses, await self._finder.resources(context, guesses)
+        )
         if workspace is None:
             return None
         record = await self._catalog.resource(context, ResourceId(str(workspace.values[0][1])))
@@ -141,8 +144,10 @@ class DetailReader:
     async def _location(
         self, context: RequestContext, guesses: Sequence[HeardText]
     ) -> Reading | None:
-        sites = _named(Slot.LOCATION, guesses, await self._finder.sites(context, guesses))
-        buildings = _named(Slot.LOCATION, guesses, await self._finder.buildings(context, guesses))
+        sites = self._named(Slot.LOCATION, guesses, await self._finder.sites(context, guesses))
+        buildings = self._named(
+            Slot.LOCATION, guesses, await self._finder.buildings(context, guesses)
+        )
         if buildings is not None:
             key = BuildingId(str(buildings.values[0][1]))
             site_id = (await self._catalog.building(context, key)).site_id
@@ -178,10 +183,25 @@ class DetailReader:
         own = _OWN.search(" ".join(pieces(guesses[0].text))) if guesses else None
         other = await self._employee(context, Slot.PRINCIPAL, guesses)
         if other is None:
-            other = _named(Slot.PRINCIPAL, guesses, await self._finder.people(context, guesses))
+            other = self._named(
+                Slot.PRINCIPAL, guesses, await self._finder.people(context, guesses)
+            )
         if own is None:
             return other
-        return Reading(used=frozenset(own.group().split())) if other is None else None
+        return Reading(used=frozenset(own.group().split()), none=True) if other is None else None
+
+    def _named(
+        self, slot: Slot, guesses: Sequence[HeardText], found: Sequence[Match]
+    ) -> Reading | None:
+        """The best match, unless another record has the same name and nothing tells them apart."""
+        matches = meant(guesses, found, self._settings.names.minimum_similarity)
+        if not matches or any(words(m.name) == words(matches[0].name) for m in matches[1:]):
+            return None
+        used = frozenset[str]().union(*(_words_of(g.text, matches[0].name) for g in guesses))
+        return Reading(((slot, matches[0].key),), used, tuple(matches[1:]), slot)
+
+    async def service_of(self, context: RequestContext, resource_id: ResourceId) -> object:
+        return (await self._catalog.resource(context, resource_id)).service_id
 
 
 def _reading(slot: Slot, value: object, used: frozenset[str] = frozenset()) -> Reading | None:
@@ -197,14 +217,6 @@ def _first(
         if found is not None or speaks_to(slot, guess.text):
             return found
     return None
-
-
-def _named(slot: Slot, guesses: Sequence[HeardText], matches: Sequence[Match]) -> Reading | None:
-    """The best match, unless another record has the same name and nothing tells them apart."""
-    if not matches or any(words(m.name) == words(matches[0].name) for m in matches[1:]):
-        return None
-    used = frozenset[str]().union(*(_words_of(g.text, matches[0].name) for g in guesses))
-    return Reading(((slot, matches[0].key),), used, tuple(matches[1:]), slot)
 
 
 def _words_of(text: str, name: object) -> frozenset[str]:

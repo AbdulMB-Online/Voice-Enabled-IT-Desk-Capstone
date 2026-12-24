@@ -48,6 +48,15 @@ THIS_SITE = Location.model_validate({"site_id": "SITE-1"})
         ),
         (Slot.WORKED_BEFORE, "it worked yesterday", {Slot.WORKED_BEFORE: True}),
         (Slot.SYMPTOM, "no access", {Slot.SYMPTOM: "no access"}),
+        (Slot.RESOURCE, "not larkspur glen juniper lane", {Slot.RESOURCE: "RES-2"}),
+        (Slot.RESOURCE, "juniper lane not larkspur glen", {Slot.RESOURCE: "RES-2"}),
+        (Slot.RESOURCE, "i dont have larkspur glen", {Slot.RESOURCE: "RES-1"}),
+        (Slot.TICKET_REF, "oh four four seven one", {Slot.TICKET_REF: "IT-4471"}),
+        (
+            Slot.TICKET_REF,
+            "not one two three four its four four seven one",
+            {Slot.TICKET_REF: "IT-4471"},
+        ),
     ],
 )
 async def test_detail_reader_clear_answer_is_read(
@@ -63,6 +72,7 @@ async def test_detail_reader_clear_answer_is_read(
     [
         (Slot.DEADLINE, "theres no rush"),
         (Slot.PRINCIPAL, "its my own"),
+        (Slot.PRINCIPAL, "its for me not for sam osei"),
         (Slot.TICKET_REF, "i dont have the number"),
         (Slot.SYMPTOM, "like i said"),
     ],
@@ -90,7 +100,12 @@ async def test_detail_reader_answer_with_nothing_to_record_is_still_an_answer(
         (Slot.DEADLINE, "by three"),
         (Slot.DEADLINE, "no rush but by three"),
         (Slot.PRINCIPAL, "its not mine"),
-        (Slot.PRINCIPAL, "its for me not for sam osei"),
+        (Slot.RESOURCE, "not larkspur glen"),
+        (Slot.RESOURCE, "larkspur glen or juniper lane"),
+        (Slot.RESOURCE, "larkspur glen and juniper lane"),
+        (Slot.LOCATION, "im not at potter house"),
+        (Slot.TICKET_REF, "its not four nine six three"),
+        (Slot.ACCESS_LEVEL, "i dont need read only"),
         (Slot.PRINCIPAL, "its not for me"),
         (Slot.TICKET_REF, "i raised it three days ago"),
         (Slot.SYMPTOM, "i dont know sorry"),
@@ -179,3 +194,9 @@ async def test_detail_reader_any_other_refusal_reaches_the_caller() -> None:
 
     with pytest.raises(Blocked):
         await refused.read(CONTEXT, Slot.EMPLOYEE_ID, (heard("one zero zero zero one"),))
+
+
+async def test_detail_reader_name_ruled_out_is_not_taken_from_a_less_likely_guess() -> None:
+    guesses = (heard("not larkspur glen", 0.8), heard("got larkspur glen", 0.5))
+
+    assert await reader().read(CONTEXT, Slot.RESOURCE, guesses) is None

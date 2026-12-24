@@ -14,7 +14,8 @@
 - **A name that matches nothing is asked for twice more, then the call is handed off.** No policy sets a limit, so this is our choice.
 - **`Need.statement` holds the caller's exact words.** Triage looks for words in it to tell a status check from a request, so a paraphrase could change the decision. Code rejects any extracted text that is not in one of the guesses.
 - **A workspace given as the service records both.** The service comes from the workspace's own record.
-- **New speech never overwrites a confirmed or keyed detail.** An unclear number is left empty and asked for again. If a workspace or its service contradicts one the caller agreed to, neither is recorded.
+- **New speech never overwrites a confirmed or keyed detail.** An unclear number is left empty and asked for again. If a workspace or its service contradicts one the caller agreed to, neither is recorded, and the orchestrator is told that the answer conflicts.
+- **The model cannot settle what the caller ruled out or left open.** Its words are checked against the words around them, so a dropped "not", "or" or "after" is caught. It never changes what code read for the asked detail.
 - **A likelier guess that is unclear stops the reading.** A less likely guess is not used to settle it.
 - **`contracts/` does not change.** Conversation takes the current facts, the slot it asked about and the reply, and returns new facts with a higher revision. Only the orchestrator records them.
 - **Conversation does not resolve a device.** Devices are private records it may not read, and the facts hold a device only by its ID. It passes on the caller's words, for an agent that may.

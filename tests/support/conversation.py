@@ -50,7 +50,10 @@ def _person(number: int, name: str) -> dict[str, object]:
 WORLD = FakeWorld.model_validate(
     {
         "sites": [{"site_id": "SITE-1", "name": "Silverdale"}],
-        "buildings": [{"building_id": "BLD-1", "name": "Potter House", "site_id": "SITE-1"}],
+        "buildings": [
+            {"building_id": "BLD-1", "name": "Potter House", "site_id": "SITE-1"},
+            {"building_id": "BLD-2", "name": "Porter House", "site_id": "SITE-1"},
+        ],
         "services": [
             {"service_id": f"SVC-{n}", "name": name, "depends_on": [], "owner_group": "GRP-1"}
             for n, name in ((1, "Project Workspaces"), (2, "Staff Mail"))
