@@ -1,0 +1,82 @@
+"""Numbers as callers say them. Anything unclear is None, so it is asked again, never guessed."""
+
+import re
+
+_ONES = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+_TEENS = (
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+)
+_TENS = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_DIGIT = {word: str(value) for value, word in enumerate(_ONES)} | {"oh": "0"}
+_VALUE = (
+    {word: value for value, word in enumerate(_ONES + _TEENS)}
+    | {word: 10 * value for value, word in enumerate(_TENS, start=2)}
+    | {"oh": 0}
+)
+_REPEAT = {"double": 2, "triple": 3}
+_TOO_LARGE = frozenset({"hundred", "thousand", "million", "dozen"})
+_NOT_A_DIGIT = frozenset(_TEENS + _TENS) | _TOO_LARGE
+_MISSING_DIGIT = frozenset({"something", "somethings", "whatever"})  # "five one something"
+_ORDINARY_ALONE = frozenset({"one", "oh"})  # "that one", "oh, I see"
+
+
+def pieces(text: str) -> list[str]:
+    """Words and numbers, with apostrophes dropped and "E79510" split into its two parts."""
+    return re.findall(r"[a-z]+|[0-9]+", re.sub(r"['\u2019]", "", text.lower()))
+
+
+def digits_said(text: str) -> str | None:
+    """The one number spelled out digit by digit. Two numbers, or part of one, is unclear."""
+    said = pieces(text)
+    if (_NOT_A_DIGIT | _MISSING_DIGIT) & set(said):
+        return None
+    runs: list[str] = [""]
+    ordinary: list[bool] = [False]
+    repeat = 1
+    for piece in said:
+        digits = piece if piece.isdecimal() else _DIGIT.get(piece)
+        if digits is None and repeat > 1:
+            return None  # "double" with nothing to repeat
+        if piece in _REPEAT:
+            repeat = _REPEAT[piece]
+        elif digits is None:
+            runs.append("")
+            ordinary.append(False)
+        else:
+            ordinary[-1] = not runs[-1] and piece in _ORDINARY_ALONE
+            runs[-1] += digits[0] * (repeat - 1) + digits
+            repeat = 1
+    numbers = [run for run, alone in zip(runs, ordinary, strict=True) if run and not alone]
+    return numbers[0] if len(numbers) == 1 and repeat == 1 else None
+
+
+def with_figures(text: str) -> str | None:
+    """The text with number words written as figures. None if one is too large to read."""
+    written: list[str] = []
+    tens_open = False
+    for piece in pieces(text):
+        if piece in _TOO_LARGE:
+            return None
+        value = _VALUE.get(piece)
+        if value is not None and 0 < value < 10 and tens_open:
+            written[-1] = str(int(written[-1]) + value)
+        else:
+            written.append(piece if value is None else str(value))
+        tens_open = piece in _TENS
+    return " ".join(written)
+
+
+def whole_numbers(text: str) -> tuple[int, ...] | None:
+    figures = with_figures(text)
+    if figures is None:
+        return None
+    return tuple(int(piece) for piece in figures.split() if piece.isdecimal())
