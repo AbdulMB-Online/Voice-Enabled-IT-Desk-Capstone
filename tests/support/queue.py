@@ -95,6 +95,7 @@ class QueueTest:
                 clock=clock,
                 follow_up=QueueId("Q-APP-FOLLOWUP"),
                 security=QueueId("Q-SECOPS"),
+                recovery=QueueId("Q-IDENTITY-RECOVERY"),
             ),
             checkpoints=checkpoints,
             at_once=self.at_once,

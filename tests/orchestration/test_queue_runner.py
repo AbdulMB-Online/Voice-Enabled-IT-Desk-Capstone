@@ -5,13 +5,13 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from support.call_agents import ScriptedTriage, compromise
+from support.call_agents import ScriptedTriage, compromise, reset
 from support.faults import Faulty
 from support.queue import CALLS, QueueTest
 from support.stores import INFO
 
 from deskagent.adapters.files import create_run
-from deskagent.contracts import CallCheckpoint, CallId, Outcome
+from deskagent.contracts import CallCheckpoint, CallId, CaseType, Outcome
 from deskagent.orchestration.queue_runner import QueueAlreadyWorked
 from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import ServiceUnreachable, TurnOutcomeUnknown
@@ -335,3 +335,28 @@ async def test_recovery_a_call_already_sent_to_security_is_reported_as_that(tmp_
     entry = (await test.run(recover=True)).entries[0]
 
     assert (entry.outcome, entry.next_owner) == (Outcome.SECURITY_ESCALATION, "Q-SECOPS")
+
+
+async def test_recovery_a_call_already_sent_to_identity_recovery_is_a_security_case(
+    tmp_path: Path,
+) -> None:
+    test = QueueTest(tmp_path)
+    ordinary = test.hands_off
+
+    def suspicious(setup: CallSetup) -> CallAgents:
+        return replace(ordinary(setup), triage=ScriptedTriage(reset()))
+
+    test.hands_off = suspicious
+    await crash_in(test, CALLS[0], "finish")
+    held = test.run_folder.checkpoints
+    path = next((test.folder / "calls").glob(f"{CALLS[0]}*"))
+    path.write_text(CallCheckpoint(call_id=CALLS[0]).model_dump_json(), encoding="utf-8")
+    assert (await held.all())[0].entry is None
+
+    entry = (await test.run(recover=True)).entries[0]
+
+    assert (entry.case_type, entry.outcome, entry.next_owner) == (
+        CaseType.SECURITY,
+        Outcome.SECURE_HANDOFF,
+        "Q-IDENTITY-RECOVERY",
+    )

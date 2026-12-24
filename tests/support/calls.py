@@ -72,8 +72,11 @@ class WillingCaller(FakeCaller):
 
 
 def with_security_queue(desk: FakeDesk) -> None:
-    security = Queue(queue_id=QueueId("Q-SECOPS"), name="Security Operations")
-    desk.world = desk.world.model_copy(update={"queues": (*desk.world.queues, security)})
+    added = (
+        Queue(queue_id=QueueId("Q-SECOPS"), name="Security Operations"),
+        Queue(queue_id=QueueId("Q-IDENTITY-RECOVERY"), name="Identity Recovery"),
+    )
+    desk.world = desk.world.model_copy(update={"queues": (*desk.world.queues, *added)})
 
 
 @dataclass

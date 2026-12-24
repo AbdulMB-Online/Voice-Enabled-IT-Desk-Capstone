@@ -43,6 +43,7 @@ class InterruptedCalls:
         clock: Clock,
         follow_up: QueueId,
         security: QueueId,
+        recovery: QueueId,
     ) -> None:
         self._gateway = gateway
         self._checkpoints = checkpoints
@@ -51,6 +52,7 @@ class InterruptedCalls:
         self._clock = clock
         self._follow_up = follow_up
         self._security = security
+        self._recovery = recovery
 
     async def finish(self, status: CallStatus, held: CallCheckpoint | None) -> SubmissionEntry:
         """Raises a PortError when the call could not be finished. It can then be tried again."""
@@ -77,7 +79,9 @@ class InterruptedCalls:
         security = owner == self._security
         result = NeedResult(
             outcome=Outcome.SECURITY_ESCALATION if security else Outcome.SECURE_HANDOFF,
-            case_type=CaseType.SECURITY if security else CaseType.SERVICE_REQUEST,
+            case_type=CaseType.SECURITY
+            if owner in (self._security, self._recovery)
+            else CaseType.SERVICE_REQUEST,
             next_owner=owner or "",
         )
         return submission_entry(status.call_id, identity_from(status), result)

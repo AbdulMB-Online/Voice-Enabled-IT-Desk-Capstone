@@ -163,3 +163,7 @@ def test_rule_new_section_leaves_other_policies_working() -> None:
     texts = {**TEXTS, NEW_ID: NEW_TEXT + "\n## 3. Added later\nSomething new.\n"}
 
     assert isinstance(book_for(AFTER, texts).rule("other.only"), RuleRef)
+
+
+def test_book_sends_a_reset_to_the_recovery_queue_in_the_rule_file() -> None:
+    assert book_for(AFTER).recovery_queue == "Q-IDENTITY-RECOVERY"
