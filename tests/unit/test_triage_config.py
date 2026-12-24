@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from support.triage import CONFIG
 
-from deskagent.agents.triage_config import TriageConfigError, load_triage_config
+from deskagent.agents.triage_config import DEFAULT_FILE, TriageConfigError, load_triage_config
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -23,6 +23,7 @@ GOOD = {
     "access_words": ["access"],
     "access_group": "GRP-ACCESS",
     "symptom_codes": ["slow_response"],
+    "security": json.loads(DEFAULT_FILE.read_text(encoding="utf-8"))["security"],
 }
 
 
@@ -57,6 +58,8 @@ def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:
         {"surprise": 1},
         {"symptom_codes": []},
         {"symptom_codes": ["two words"]},
+        {"security": {}},
+        {"security": {**GOOD["security"], "secrets": [" "]}},
     ],
     ids=[
         "no open states",
@@ -69,6 +72,8 @@ def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:
         "unknown key",
         "no symptom codes",
         "code with a space",
+        "no security words",
+        "blank secret word",
     ],
 )
 def test_load_triage_config_refuses_a_bad_file(tmp_path: Path, change: dict[str, object]) -> None:

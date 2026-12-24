@@ -128,6 +128,22 @@ _Avoid_: call record, backup
 The one **Need** whose outcome a call reports: a suspected compromise, then the first that changed a record, then the first raised.
 _Avoid_: main need, primary intent
 
+**Suspected compromise**:
+A sign that someone else may be able to use the caller's account: a shared password or code, a sign-in prompt the caller did not start, or a contact claiming to be from IT. It goes to Security Operations at once.
+_Avoid_: security issue, breach
+
+**Credential reset**:
+A request for a new password or second factor with no sign of a **Suspected compromise**. The desk never does it and sends the caller to identity recovery.
+_Avoid_: password issue, account recovery
+
+**Isolated problem**:
+A fault that is not a **Shared problem**, worked through with the caller using a knowledge article.
+_Avoid_: single-user incident, self-help case
+
+**Migration wave**:
+The numbered group a resource was moved in during the platform cutover.
+_Avoid_: batch, phase
+
 **Transport failure**:
 A request to an outside system that got no usable answer: it never connected, it timed out, or the answer could not be read. A refusal the system documents, such as "identity unavailable", is an answer and not one of these.
 _Avoid_: error, outage

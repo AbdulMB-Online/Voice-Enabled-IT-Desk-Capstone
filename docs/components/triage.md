@@ -1,16 +1,17 @@
-# Triage: status follow-ups, access requests and shared problems
+# Triage: status, access, shared problems and security
 
-Decides what to do about one need on a call. Why it works this way: [VOI-20](../adr/VOI-20-triage-status-access.md) and [VOI-22](../adr/VOI-22-incident-matching.md). Isolated problems and lost access are a later ticket (VOI-23).
+Decides what to do about one need on a call. Why it works this way: [VOI-20](../adr/VOI-20-triage-status-access.md), [VOI-22](../adr/VOI-22-incident-matching.md) and [VOI-23](../adr/VOI-23-security-lost-access-self-help.md). Lost access and isolated problems are still to come (VOI-23).
 
 ```python
 config = load_triage_config()                       # deskagent/config/triage.json; refuses a bad file
 triage = Triage(TriagePorts(directory, catalog, tickets, personal, incidents, llm), config)
 book = PolicyBook.for_call(snapshot, rules, facts.started_at)
+handoff = await triage.urgent(context, facts, book)     # a compromise, or None
 decision = await triage.decide(context, facts, need_number, book, verified_caller)
 decision = await triage.decide(context, facts, need_number, book, verified_caller, declined=True)
 ```
 
-`PluggedInTriage` fits Triage to the [orchestrator](orchestrator.md). Its `urgent` finds no compromise until VOI-23. It adds the `case_type` seen so far to every `NeedMore`, so a call that ends early still reports one.
+`PluggedInTriage` fits Triage to the [orchestrator](orchestrator.md). It adds the `case_type` seen so far to every `NeedMore`, so a call that ends early still reports one.
 
 `decide` returns a `Proceed`, a `NeedMore` or a `HandOff`. It never raises for a record problem. It raises `UnknownNeed` only when asked about a need the facts do not hold.
 
@@ -20,6 +21,17 @@ decision = await triage.decide(context, facts, need_number, book, verified_calle
 | Access | A workspace and an access level | `new_request`, `update_existing` on an open request, or `status_only` once declined |
 | Incident | A symptom or a service | `link_incident` or `open_incident` for a shared problem. A problem only the caller has hands off until VOI-23 |
 | Nothing recognisable | | `NeedMore(RESOURCE)` |
+
+## Compromise and resets
+
+Both are answered before identity, and neither reads a record.
+
+| What the caller said | Answer |
+|---|---|
+| A shared password or code, a sign-in prompt they did not start, or a contact claiming to be IT | `security_escalation` to `Q-SECOPS`, rule `security.1`. The call ends |
+| A forgotten, expired or broken password or second factor, with no ticket, workspace, service or other people named, and not a follow-up, an unwanted reset or one already done | `secure_handoff` to `Q-IDENTITY-RECOVERY`, rule `security.2` |
+
+`urgent` checks the words in `security` in `triage.json` (`domain/triage/security.py`), then asks the `triage` model role about what they passed (prompt `compromise`). The model can raise a concern, never clear one, and `unsure` counts as yes. A rule that is blocked drops the citation and keeps the handoff. When you change the words, add the sentence to `tests/domain/triage/test_security_signs.py` first.
 
 ## What Triage reads, and when
 

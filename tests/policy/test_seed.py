@@ -8,7 +8,9 @@ FAMILIES = {"triage": (OLD_ID, NEW_ID), "other": (OTHER_ID,)}
 
 
 def seeded() -> RuleFile:
-    return RuleFile.model_validate(seed_rule_file(TEXTS, FAMILIES, "Q-APP-FOLLOWUP", "Q-SECOPS"))
+    return RuleFile.model_validate(
+        seed_rule_file(TEXTS, FAMILIES, "Q-APP-FOLLOWUP", "Q-SECOPS", "Q-IDENTITY-RECOVERY")
+    )
 
 
 def rule_named(rule_id: str) -> Rule:
@@ -46,4 +48,6 @@ def test_seed_rule_file_pins_the_section_numbers_of_every_policy() -> None:
 
 
 def test_seed_rule_file_is_the_same_every_time() -> None:
-    assert seed_rule_file(TEXTS, FAMILIES, "Q", "S") == seed_rule_file(TEXTS, FAMILIES, "Q", "S")
+    assert seed_rule_file(TEXTS, FAMILIES, "Q", "S", "R") == seed_rule_file(
+        TEXTS, FAMILIES, "Q", "S", "R"
+    )

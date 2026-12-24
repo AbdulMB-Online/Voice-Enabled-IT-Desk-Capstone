@@ -19,6 +19,7 @@ class Rule(Contract):
 class RuleFile(Contract):
     handoff_queue: Token
     security_queue: Token  # DESK-SECURITY-2026 section 1
+    recovery_queue: Token  # DESK-SECURITY-2026 section 2
     # Policies that replace one another, by family name. A policy in no family is not selectable.
     families: Mapping[str, tuple[Token, ...]]
     # The hash of each policy's header block, which holds its effective date.

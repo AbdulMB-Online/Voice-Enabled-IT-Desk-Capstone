@@ -116,3 +116,11 @@ async def test_ticket_proposes_the_same_words_after_a_refusal_until_it_can_rewor
     first = ticket.propose(decision, FACTS)
 
     assert ticket.propose(decision, FACTS, (CriticCode.SUMMARY_OVERCLAIMS,)) == first
+
+
+async def test_triage_sends_a_shared_password_to_security_before_identity() -> None:
+    shared = the_facts({"statement": "i gave my password to a caller"})
+
+    decision = await (await triage()).urgent(shared)
+
+    assert decision is not None and decision.reason is HandoffReason.SUSPECTED_COMPROMISE

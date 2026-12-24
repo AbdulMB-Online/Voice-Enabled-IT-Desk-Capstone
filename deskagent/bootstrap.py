@@ -141,6 +141,7 @@ async def make_runner(
         clock=clock,
         follow_up=QueueId(rules.handoff_queue),
         security=QueueId(rules.security_queue),
+        recovery=QueueId(rules.recovery_queue),
     )
     return QueueRunner(
         queue=service.queue,
