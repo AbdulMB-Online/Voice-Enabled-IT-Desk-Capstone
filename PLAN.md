@@ -41,7 +41,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 
 | ID | Ticket | Blocked by | Done when | Status |
 |---|---|---|---|---|
-| VOI-13 | Turn caller speech into facts | VOI-4 to start, VOI-7 to finish | Extracted facts match the accepted answers in the build-set call scripts | To do |
+| VOI-13 | Turn caller speech into facts | VOI-4 to start, VOI-7 to finish | Extracted facts match the accepted answers in the build-set call scripts | In progress |
 | VOI-14 | Read-backs, corrections and keypad entry | VOI-13 | A corrected detail replaces the old one and is confirmed | To do |
 | VOI-15 | Identity: verification and authority checks | VOI-5 | Two attempts at most. The third is never sent. A denial is final | To do |
 | VOI-16 | Silence, interruptions and injection screening | VOI-14 | The silence and interruption calls in the build set behave as the voice policy says | To do |

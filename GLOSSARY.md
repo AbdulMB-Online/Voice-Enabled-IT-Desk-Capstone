@@ -24,6 +24,14 @@ _Avoid_: unverified value
 A detail the caller has agreed to after it was read back.
 _Avoid_: verified value, since verification is about who the caller is
 
+**Hypothesis**:
+One version of what the recognizer thinks the caller said, with how sure it is. The most confident one can be wrong.
+_Avoid_: transcript, which suggests there is only one
+
+**Candidate**:
+A record a spoken name might mean. The best one becomes a **Heard detail**, and the rest are kept in case the caller says no.
+_Avoid_: match, which suggests it is settled
+
 **Incident signal**:
 One call's report of a problem, kept so that calls about the same problem can be compared. It only advises.
 _Avoid_: alert, incident report

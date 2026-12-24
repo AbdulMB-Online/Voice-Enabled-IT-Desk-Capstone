@@ -14,8 +14,10 @@
 - **A name that matches nothing is asked for twice more, then the call is handed off.** No policy sets a limit, so this is our choice.
 - **`Need.statement` holds the caller's exact words.** Triage looks for words in it to tell a status check from a request, so a paraphrase could change the decision. Code rejects any extracted text that is not in one of the guesses.
 - **A workspace given as the service records both.** The service comes from the workspace's own record.
-- **New speech never overwrites a confirmed detail.** An unclear number is left empty and asked for again.
+- **New speech never overwrites a confirmed or keyed detail.** An unclear number is left empty and asked for again.
 - **`contracts/` does not change.** Conversation takes the current facts, the slot it asked about and the reply, and returns new facts with a higher revision. Only the orchestrator records them.
+- **Conversation does not resolve a device.** Devices are private records it may not read, and the facts hold a device only by its ID. It passes on the caller's words, for an agent that may.
+- **Two records with the same name are unclear**, so the caller is asked again rather than one being picked.
 - **Tested in two layers.** The code path runs now on every spoken answer in the build set. The model's answers for the openings are recorded and replayed once VOI-7 exists, because a scripted answer for each call would only test itself.
 
 **Rejected:** loading every name at startup (slow, and close to the bulk export the brief rules out); the model choosing or proposing IDs (names in the catalog could carry instructions); handing off whenever two names are close (the read-back settles it); `rapidfuzz` for now, because the standard library's `difflib` does the job on candidate lists this short.
