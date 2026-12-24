@@ -38,7 +38,7 @@
 **Changed after Sanket's review**
 
 - **A security concern goes to `Q-SECOPS`,** as `security_escalation`. DESK-SECURITY-2026 section 1 names that queue, and our first choice of `Q-APP-FOLLOWUP` was wrong. The queue name is in the policy rule file. The concern is noted before anything else, so no later error or limit can turn it into an ordinary handoff.
-- **A correction reopens a need** that is settled but wrote nothing, and Triage decides it again. If the record is already written, one call may not write it twice, so the change is handed to a person, and the call reports the deadline as last confirmed. A need already handed off stays with the person who has it.
+- **A correction reopens a need** that is settled but wrote nothing, and Triage decides it again. The old answer is forgotten, so a call that ends first hands the need off. If the record is already written, one call may not write it twice, so the change is handed to a person, and the call reports the deadline as last confirmed. A need already handed off stays with the person who has it.
 - **A handoff that never left may be tried again** when a later need asks for the same queue. One that may have arrived is still never sent twice.
 - **The caller hears how every need ended,** and the status of a ticket they may hear about. The submission still reports one need.
 - **One turn is always kept for closing the call,** however long the goodbye is.

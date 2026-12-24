@@ -206,7 +206,7 @@ class CallWork:
         self._agents = agents
         self._facts = facts
         self._progress: dict[int, _NeedProgress] = {}
-        self._corrected: set[int] = set()  # settled, and then changed by the caller
+        self._corrected: set[int] = set()  # written, and then changed by the caller
         self._over = False  # security has the call, so nothing more is done
         self._screened: int | None = None  # the revision last checked for a compromise
         self._agreed: tuple[str, int] | None = None  # the action, and the facts it was agreed on
@@ -401,11 +401,16 @@ class CallWork:
             await self._call.log.add(Agent.CONVERSATION, step)
 
     def _reopen(self, changed: frozenset[int]) -> None:
-        """A need already handed off stays with the person who has it."""
-        for number, result in self._call.by_need.items():
+        """An answer that wrote nothing is forgotten, so it is not reported if the call ends
+        first. A need already handed off stays with the person who has it."""
+        for number, result in tuple(self._call.by_need.items()):
             moved = 0 in changed and result.case_type is CaseType.INCIDENT
-            if (number in changed or moved) and not result.handed_to:
+            if result.handed_to or not (number in changed or moved):
+                continue
+            if result.wrote:
                 self._corrected.add(number)
+            else:
+                del self._call.by_need[number]
 
     # Writing
 

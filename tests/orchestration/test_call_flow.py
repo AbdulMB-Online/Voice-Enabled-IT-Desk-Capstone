@@ -741,6 +741,26 @@ async def test_call_a_correction_to_an_unwritten_need_is_decided_again() -> None
     assert [r.need_number for r in test.triage.requests] == [1, 2, 1, 2]
 
 
+@pytest.mark.parametrize("end", [GoalEnd.SILENT, GoalEnd.HUNG_UP])
+async def test_call_that_ends_after_a_correction_does_not_report_the_old_answer(
+    end: GoalEnd,
+) -> None:
+    corrected = the_facts({"deadline": detail("15:00")}, {}, revision=2)
+    test = CallTest(
+        facts=the_facts({}, {}),
+        decisions=[proceed(None), wants(Slot.RESOURCE)],
+        steps=[GoalResult(end=end, facts=corrected)],
+    )
+
+    entry = await test.work()
+
+    assert (entry.outcome, entry.reference, entry.next_owner) == (
+        Outcome.SECURE_HANDOFF,
+        "",
+        "Q-APP-FOLLOWUP",
+    )
+
+
 async def test_call_a_need_already_handed_off_stays_with_that_person() -> None:
     test = CallTest(
         facts=the_facts({}, {}),
