@@ -1,10 +1,15 @@
 """One detail, read from what the caller said about it (VOI-13)."""
 
 import pytest
-from support.conversation import CONTEXT, heard, reader
+from support.conversation import CONTEXT, WORLD, heard, reader
 
-from deskagent.contracts import Location, Slot
-from deskagent.contracts.enums import AccessLevel
+from deskagent.adapters.fake import FakeDesk, fake_ports
+from deskagent.agents.conversation_config import load_settings
+from deskagent.agents.detail_reader import DetailReader
+from deskagent.agents.name_finder import NameFinder
+from deskagent.contracts import Employee, EmployeeNumber, Location, RequestContext, Slot
+from deskagent.contracts.enums import AccessLevel, BlockReason
+from deskagent.ports import Blocked
 
 HERE = Location.model_validate({"site_id": "SITE-1", "building_id": "BLD-1"})
 THIS_SITE = Location.model_validate({"site_id": "SITE-1"})
@@ -32,6 +37,17 @@ THIS_SITE = Location.model_validate({"site_id": "SITE-1"})
         (Slot.ACCESS_LEVEL, "red only", {Slot.ACCESS_LEVEL: AccessLevel.READ_ONLY}),
         (Slot.WORKED_BEFORE, "no its new to me", {Slot.WORKED_BEFORE: False}),
         (Slot.SYMPTOM, "it will not open", {Slot.SYMPTOM: "it will not open"}),
+        (Slot.SYMPTOM, "like i said it freezes", {Slot.SYMPTOM: "like i said it freezes"}),
+        (Slot.SYMPTOM, "not sure but it freezes", {Slot.SYMPTOM: "not sure but it freezes"}),
+        (Slot.PRINCIPAL, "its not mine its for sam osei", {Slot.PRINCIPAL: "E10002"}),
+        (Slot.DEADLINE, "no rush but by three pm", {Slot.DEADLINE: "15:00"}),
+        (
+            Slot.TICKET_REF,
+            "i dont have it on me oh wait its four nine six three",
+            {Slot.TICKET_REF: "IT-4963"},
+        ),
+        (Slot.WORKED_BEFORE, "it worked yesterday", {Slot.WORKED_BEFORE: True}),
+        (Slot.SYMPTOM, "no access", {Slot.SYMPTOM: "no access"}),
     ],
 )
 async def test_detail_reader_clear_answer_is_read(
@@ -72,6 +88,14 @@ async def test_detail_reader_answer_with_nothing_to_record_is_still_an_answer(
         (Slot.TICKET_REF, "four nine or five nine"),
         (Slot.SCOPE, "a few of us"),
         (Slot.DEADLINE, "by three"),
+        (Slot.DEADLINE, "no rush but by three"),
+        (Slot.PRINCIPAL, "its not mine"),
+        (Slot.PRINCIPAL, "its for me not for sam osei"),
+        (Slot.PRINCIPAL, "its not for me"),
+        (Slot.TICKET_REF, "i raised it three days ago"),
+        (Slot.SYMPTOM, "i dont know sorry"),
+        (Slot.SYMPTOM, "im not sure"),
+        (Slot.SYMPTOM, "[withheld]"),
         (Slot.WORKED_BEFORE, "hard to say"),
         (Slot.DEVICE, "its the northbay fifteen"),  # Conversation may not read devices
     ],
@@ -98,3 +122,60 @@ async def test_detail_reader_words_of_the_name_are_marked_as_used() -> None:
     reading = await reader().read(CONTEXT, Slot.RESOURCE, (heard("its lark spare glen thanks"),))
 
     assert reading is not None and {"lark", "spare", "glen"} <= reading.used
+
+
+@pytest.mark.parametrize(
+    ("slot", "likely", "unlikely"),
+    [
+        (Slot.SCOPE, "its not just me", "its just me"),
+        (Slot.ACCESS_LEVEL, "not read only", "read only"),
+        (Slot.DEADLINE, "two or three pm", "three pm"),
+        (Slot.WORKED_BEFORE, "yes well no", "yes"),
+    ],
+)
+async def test_detail_reader_likelier_guess_that_rules_it_out_is_not_overridden(
+    slot: Slot, likely: str, unlikely: str
+) -> None:
+    guesses = (heard(likely, 0.8), heard(unlikely, 0.5))
+
+    assert await reader().read(CONTEXT, slot, guesses) is None
+
+
+async def test_detail_reader_own_request_leaves_the_rest_to_be_read() -> None:
+    reading = await reader().read(CONTEXT, Slot.PRINCIPAL, (heard("its my own on larkspur glen"),))
+
+    assert reading is not None and not {"larkspur", "glen"} & reading.used
+
+
+class RefusingDirectory:
+    """A guard that lets no number be looked up."""
+
+    def __init__(self, reason: BlockReason) -> None:
+        self._reason = reason
+        self._directory = fake_ports(FakeDesk(WORLD)).directory
+        self.search_by_name = self._directory.search_by_name
+
+    async def find_by_number(
+        self, context: RequestContext, number: EmployeeNumber
+    ) -> Employee | None:
+        raise Blocked(self._reason)
+
+
+def refusing_reader(reason: BlockReason) -> DetailReader:
+    directory, settings = RefusingDirectory(reason), load_settings()
+    catalog = fake_ports(FakeDesk(WORLD)).catalog
+    finder = NameFinder(catalog, directory, settings.names)
+    return DetailReader(finder, catalog, directory, settings)
+
+
+async def test_detail_reader_number_that_may_be_a_secret_is_nobodys_number() -> None:
+    refused = refusing_reader(BlockReason.SUSPECTED_SECRET)
+
+    assert await refused.read(CONTEXT, Slot.EMPLOYEE_ID, (heard("one zero zero zero one"),)) is None
+
+
+async def test_detail_reader_any_other_refusal_reaches_the_caller() -> None:
+    refused = refusing_reader(BlockReason.WRONG_CALL)
+
+    with pytest.raises(Blocked):
+        await refused.read(CONTEXT, Slot.EMPLOYEE_ID, (heard("one zero zero zero one"),))

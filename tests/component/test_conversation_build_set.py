@@ -17,8 +17,6 @@ from deskagent.adapters.fake import FakeDesk, FakeWorld, fake_ports
 from deskagent.adapters.memory import MemoryStores
 from deskagent.agents.conversation import Conversation
 from deskagent.agents.conversation_config import load_settings
-from deskagent.agents.detail_reader import DetailReader
-from deskagent.agents.name_finder import NameFinder
 from deskagent.contracts import (
     Agent,
     CallContext,
@@ -107,8 +105,6 @@ async def behind_the_gateway(world: FakeWorld, call_id: CallId) -> AgentPorts:
 async def facts_from(world: FakeWorld, slot: Slot, answer: SpokenAnswer) -> tuple[CallFacts, bool]:
     call_id = CallId(answer.call_id)
     ports, settings, model = await behind_the_gateway(world, call_id), load_settings(), NoModel()
-    finder = NameFinder(ports.catalog, ports.directory, settings.names)
-    reader = DetailReader(finder, ports.catalog, ports.directory, settings)
     call = next(call for call in world.calls if call.call_id == call_id)
     before = CallFacts.model_validate(
         {
@@ -118,7 +114,7 @@ async def facts_from(world: FakeWorld, slot: Slot, answer: SpokenAnswer) -> tupl
         }
     )
     speech = HeardSpeech(barge_in=False, nbest=answer.guesses)
-    understood = await Conversation(reader, model, settings).hear(
+    understood = await Conversation.for_call(ports, model, settings).hear(
         CallContext(call_id=call_id, client=Agent.CONVERSATION),
         before,
         slot,

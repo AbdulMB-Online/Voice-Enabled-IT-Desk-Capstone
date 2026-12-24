@@ -6,7 +6,7 @@
 
 **Decision**
 
-- **Names are looked up during the call.** Each word that could be part of a name is searched, in every guess. A word that finds nothing is shortened, down to three letters. A search that was cut off at ten is asked again with letters from the words that follow. Results are kept for later calls. This follows `decision.md` entry 8 (load as needed), but narrows the search, because first letters alone miss names past the tenth result.
+- **Names are looked up during the call.** Each word that could be part of a name is searched, in every guess. A word that finds nothing is shortened, down to three letters. A search that was cut off at ten is asked again with letters from the words that follow. Results are kept for the rest of the call, not for later calls: the guarded ports belong to one call, and an answer kept from another call would skip the check on which records this call has looked up. This follows `decision.md` entry 8 (load as needed), but narrows the search, because first letters alone miss names past the tenth result.
 - **The model extracts, code decides.** The model returns the words said for each detail, never an ID. Code searches, scores and picks the record.
 - **The best match over all guesses is recorded as heard, never confirmed.** The score is the likeness of the names, ignoring spaces, times the recognizer's confidence. A minimum likeness applies before confidence. Runners-up stay inside Conversation, for when the caller says no.
 - **Code answers first when we asked for one detail.** The model reads the opening, and any reply with meaningful words left over after the match. If no model answers, Conversation asks for one detail at a time.
@@ -14,7 +14,8 @@
 - **A name that matches nothing is asked for twice more, then the call is handed off.** No policy sets a limit, so this is our choice.
 - **`Need.statement` holds the caller's exact words.** Triage looks for words in it to tell a status check from a request, so a paraphrase could change the decision. Code rejects any extracted text that is not in one of the guesses.
 - **A workspace given as the service records both.** The service comes from the workspace's own record.
-- **New speech never overwrites a confirmed or keyed detail.** An unclear number is left empty and asked for again.
+- **New speech never overwrites a confirmed or keyed detail.** An unclear number is left empty and asked for again. If a workspace or its service contradicts one the caller agreed to, neither is recorded.
+- **A likelier guess that is unclear stops the reading.** A less likely guess is not used to settle it.
 - **`contracts/` does not change.** Conversation takes the current facts, the slot it asked about and the reply, and returns new facts with a higher revision. Only the orchestrator records them.
 - **Conversation does not resolve a device.** Devices are private records it may not read, and the facts hold a device only by its ID. It passes on the caller's words, for an agent that may.
 - **Two records with the same name are unclear**, so the caller is asked again rather than one being picked.

@@ -5,7 +5,7 @@ only ever a best guess, and the caller has to agree to it before anything uses i
 """
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from deskagent.agents.name_finder import NameFinder
@@ -19,21 +19,30 @@ from deskagent.contracts import (
     SiteId,
     Slot,
 )
+from deskagent.contracts.enums import BlockReason
 from deskagent.domain.conversation.config import ConversationSettings
 from deskagent.domain.conversation.details import (
     access_level,
     affected_count,
     clock_time,
     says_no_deadline,
-    yes_or_no,
+    speaks_to,
+    worked_before,
 )
 from deskagent.domain.conversation.names import Match, closest_run, words
 from deskagent.domain.conversation.numbers import digits_said, pieces
-from deskagent.ports import CatalogReader, DirectoryReader
+from deskagent.ports import Blocked, CatalogReader, DirectoryReader
 
-_OWN = re.compile(r"\b(?:my own|myself|mine|for me)\b")
+_OWN = re.compile(
+    r"(?<!not )(?<!isnt )(?<!not for )(?<!isnt for )\b(?:my own|myself|mine|for me)\b"
+)
 _NO_NUMBER = re.compile(r"\b(?:dont|do not|havent|have not) (?:have|got|know)\b")
 _ALREADY_SAID = re.compile(r"\b(?:like|as) i said\b|\bjust told you\b|\balready (?:said|told)\b")
+_UNKNOWN = re.compile(
+    r"\bnot (?:really )?sure\b|\b(?:dont|do not) (?:really )?know\b|\bno (?:idea|clue)\b"
+)
+_NOT_A_SYMPTOM = frozenset({"withheld", "what", "nothing", "else", "but"})
+_CAN_BE_A_SYMPTOM = frozenset({"access", "service", "workspace"})  # "no access"
 
 
 @dataclass(frozen=True)
@@ -43,6 +52,7 @@ class Reading:
     values: tuple[tuple[Slot, object], ...] = ()
     used: frozenset[str] = frozenset()  # the spoken words the answer accounts for
     runners_up: tuple[Match, ...] = ()
+    named: Slot | None = None  # which detail the runners-up are for
 
 
 class DetailReader:
@@ -76,37 +86,43 @@ class DetailReader:
             case Slot.DEVICE:
                 return None  # devices are private records, which Conversation may not read
             case _:
-                return _first(guesses, lambda text: self._plain(slot, text))
+                return _first(slot, guesses, lambda text: self._plain(slot, text))
 
     def _plain(self, slot: Slot, text: str) -> Reading | None:
         """Details that need no lookup."""
-        said = " ".join(pieces(text))
-        nothing_to_record: Mapping[Slot, bool] = {
-            Slot.TICKET_REF: _NO_NUMBER.search(said) is not None,
-            Slot.DEADLINE: says_no_deadline(text),
-            Slot.SYMPTOM: _ALREADY_SAID.search(said) is not None,
-        }
-        if nothing_to_record.get(slot, False):
-            return Reading(used=frozenset(pieces(text)))
-        value: object = None
-        used: frozenset[str] = frozenset()
         match slot:
             case Slot.TICKET_REF:
-                digits = digits_said(text)
-                value = f"{self._settings.ticket_prefix}{digits}" if digits else None
+                return self._ticket(text)
             case Slot.SCOPE:
-                value = affected_count(text)
+                return _reading(slot, affected_count(text))
             case Slot.DEADLINE:
-                value = clock_time(text)
+                time = clock_time(text)
+                if time is None and says_no_deadline(text):
+                    return Reading()
+                return _reading(slot, time)
             case Slot.ACCESS_LEVEL:
-                value = access_level(text, self._settings.minimum_level_similarity)
-                used = _words_of(text, value) if value else used
+                level = access_level(text, self._settings.minimum_level_similarity)
+                return _reading(slot, level, _words_of(text, level) if level else frozenset())
             case Slot.WORKED_BEFORE:
-                value = yes_or_no(text)
+                return _reading(slot, worked_before(text))
             case Slot.SYMPTOM:
-                value = text if said else None
-                used = frozenset(pieces(text))
-        return None if value is None else Reading(((slot, value),), used)
+                return self._symptom(text)
+        return None
+
+    def _ticket(self, text: str) -> Reading | None:
+        digits = digits_said(text)
+        if digits is not None and len(digits) >= self._settings.minimum_ticket_digits:
+            return _reading(Slot.TICKET_REF, f"{self._settings.ticket_prefix}{digits}")
+        without = _NO_NUMBER.search(" ".join(pieces(text)))
+        return Reading(used=frozenset(without.group().split())) if without else None
+
+    def _symptom(self, text: str) -> Reading | None:
+        """The caller's words, unless they only say that they do not know or already told us."""
+        said = " ".join(pieces(text))
+        rest = set(_UNKNOWN.sub("", _ALREADY_SAID.sub("", said)).split())
+        if rest - (self._settings.reply_words - _CAN_BE_A_SYMPTOM) - _NOT_A_SYMPTOM:
+            return _reading(Slot.SYMPTOM, text, frozenset(pieces(text)))
+        return Reading(used=frozenset(pieces(text))) if _ALREADY_SAID.search(said) else None
 
     async def _service(
         self, context: RequestContext, guesses: Sequence[HeardText]
@@ -120,7 +136,7 @@ class DetailReader:
             return None
         record = await self._catalog.resource(context, ResourceId(str(workspace.values[0][1])))
         values = (*workspace.values, (Slot.SERVICE, record.service_id))
-        return Reading(values, workspace.used, workspace.runners_up)
+        return Reading(values, workspace.used, workspace.runners_up, Slot.RESOURCE)
 
     async def _location(
         self, context: RequestContext, guesses: Sequence[HeardText]
@@ -132,11 +148,11 @@ class DetailReader:
             site_id = (await self._catalog.building(context, key)).site_id
             place = Location(site_id=site_id, building_id=key)
             used = buildings.used | (sites.used if sites else frozenset())
-            return Reading(((Slot.LOCATION, place),), used, buildings.runners_up)
+            return Reading(((Slot.LOCATION, place),), used, buildings.runners_up, Slot.LOCATION)
         if sites is None:
             return None
         place = Location(site_id=SiteId(str(sites.values[0][1])))
-        return Reading(((Slot.LOCATION, place),), sites.used, sites.runners_up)
+        return Reading(((Slot.LOCATION, place),), sites.used, sites.runners_up, Slot.LOCATION)
 
     async def _employee(
         self, context: RequestContext, slot: Slot, guesses: Sequence[HeardText]
@@ -145,7 +161,12 @@ class DetailReader:
         for guess in guesses:
             digits = digits_said(guess.text)
             if digits is not None:
-                found = await self._directory.find_by_number(context, EmployeeNumber(digits))
+                try:
+                    found = await self._directory.find_by_number(context, EmployeeNumber(digits))
+                except Blocked as blocked:
+                    if blocked.reason is not BlockReason.SUSPECTED_SECRET:
+                        raise
+                    continue  # digits that look like a secret are nobody's number
                 if found is not None:
                     return Reading(((slot, found.employee_number),))
         return None
@@ -153,16 +174,29 @@ class DetailReader:
     async def _principal(
         self, context: RequestContext, guesses: Sequence[HeardText]
     ) -> Reading | None:
-        if guesses and _OWN.search(" ".join(pieces(guesses[0].text))):
-            return Reading(used=frozenset(pieces(guesses[0].text)))
-        by_number = await self._employee(context, Slot.PRINCIPAL, guesses)
-        if by_number is not None:
-            return by_number
-        return _named(Slot.PRINCIPAL, guesses, await self._finder.people(context, guesses))
+        """Unclear when the caller says it is their own and names somebody too."""
+        own = _OWN.search(" ".join(pieces(guesses[0].text))) if guesses else None
+        other = await self._employee(context, Slot.PRINCIPAL, guesses)
+        if other is None:
+            other = _named(Slot.PRINCIPAL, guesses, await self._finder.people(context, guesses))
+        if own is None:
+            return other
+        return Reading(used=frozenset(own.group().split())) if other is None else None
 
 
-def _first(guesses: Sequence[HeardText], read: Callable[[str], Reading | None]) -> Reading | None:
-    return next((found for guess in guesses if (found := read(guess.text)) is not None), None)
+def _reading(slot: Slot, value: object, used: frozenset[str] = frozenset()) -> Reading | None:
+    return None if value is None else Reading(((slot, value),), used)
+
+
+def _first(
+    slot: Slot, guesses: Sequence[HeardText], read: Callable[[str], Reading | None]
+) -> Reading | None:
+    """The likeliest guess that can be read, unless a likelier one spoke to it and was unclear."""
+    for guess in guesses:
+        found = read(guess.text)
+        if found is not None or speaks_to(slot, guess.text):
+            return found
+    return None
 
 
 def _named(slot: Slot, guesses: Sequence[HeardText], matches: Sequence[Match]) -> Reading | None:
@@ -170,7 +204,7 @@ def _named(slot: Slot, guesses: Sequence[HeardText], matches: Sequence[Match]) -
     if not matches or any(words(m.name) == words(matches[0].name) for m in matches[1:]):
         return None
     used = frozenset[str]().union(*(_words_of(g.text, matches[0].name) for g in guesses))
-    return Reading(((slot, matches[0].key),), used, tuple(matches[1:]))
+    return Reading(((slot, matches[0].key),), used, tuple(matches[1:]), slot)
 
 
 def _words_of(text: str, name: object) -> frozenset[str]:

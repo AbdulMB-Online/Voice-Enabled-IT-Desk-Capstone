@@ -3,7 +3,15 @@
 from typing import Any
 
 import pytest
-from support.conversation import CONTEXT, conversation, facts_with_one_need, heard, opening, reply
+from support.conversation import (
+    CONTEXT,
+    conversation,
+    facts_with_one_need,
+    heard,
+    opening,
+    opening_of,
+    reply,
+)
 
 from deskagent.adapters.fake import ScriptedLLM
 from deskagent.agents.caller_reading import PROMPT, CallerWords, NeedWords, ReadCaller
@@ -16,6 +24,8 @@ from deskagent.contracts import (
     RedactedText,
     Slot,
 )
+from deskagent.contracts.enums import DetailStatus
+from deskagent.domain.conversation.filling import put
 from deskagent.ports import ModelRefused, ModelUnavailable, PortError, ReplyDidNotFit
 
 ACCESS = "i need read only access to larkspur glen by three pm"
@@ -150,6 +160,36 @@ async def test_conversation_opening_silence_gives_no_need(said: tuple[str, ...])
     assert facts.needs == ()
 
 
+async def test_conversation_opening_greeting_is_not_a_need() -> None:
+    llm = ScriptedLLM()
+    llm.expect(ModelRole.CONVERSATION, PROMPT, CallerWords())
+    llm.expect(ModelRole.CONVERSATION, PROMPT, CallerWords(needs=(need(ACCESS),)))
+
+    facts = (await conversation(llm).open(CONTEXT, opening_of("hello", ACCESS))).facts
+
+    assert [each.statement for each in facts.needs] == [ACCESS]
+
+
+async def test_conversation_opening_part_no_model_read_is_still_kept() -> None:
+    llm = ScriptedLLM()
+    llm.expect(ModelRole.CONVERSATION, PROMPT, CallerWords(needs=(need(ACCESS),)))
+    llm.expect_failure(ModelRole.CONVERSATION, PROMPT, CallerWords, ModelUnavailable())
+
+    facts = (await conversation(llm).open(CONTEXT, opening_of(ACCESS, "mail is down"))).facts
+
+    assert [each.statement for each in facts.needs] == [ACCESS, "mail is down"]
+
+
+async def test_conversation_opening_without_a_model_is_one_need() -> None:
+    llm = ScriptedLLM()
+    for _ in range(2):
+        llm.expect_failure(ModelRole.CONVERSATION, PROMPT, CallerWords, ModelUnavailable())
+
+    facts = (await conversation(llm).open(CONTEXT, opening_of("hello", ACCESS))).facts
+
+    assert [each.statement for each in facts.needs] == [f"hello {ACCESS}"]
+
+
 # A reply to a question
 
 
@@ -247,6 +287,75 @@ async def test_conversation_runners_up_are_kept_for_a_no() -> None:
     await talk.hear(CONTEXT, facts_with_one_need(), Slot.RESOURCE, 1, reply("juniper plane"))
 
     assert [match.key for match in talk.runners_up(Slot.RESOURCE, 1)] == ["RES-2"]
+
+
+async def test_conversation_workspace_named_for_a_service_keeps_its_own_runners_up() -> None:
+    talk = conversation(ScriptedLLM())
+
+    await talk.hear(CONTEXT, facts_with_one_need(), Slot.SERVICE, 1, reply("juniper plane"))
+
+    assert (
+        [match.key for match in talk.runners_up(Slot.RESOURCE, 1)],
+        talk.runners_up(Slot.SERVICE, 1),
+    ) == (["RES-2"], ())
+
+
+async def test_conversation_workspace_that_contradicts_the_agreed_one_is_asked_again() -> None:
+    agreed = put(facts_with_one_need(), Slot.RESOURCE, "RES-2", turn=1, need_number=1)
+    detail = agreed.needs[0].resource
+    assert detail is not None
+    confirmed = detail.model_copy(update={"status": DetailStatus.CONFIRMED})
+    before = agreed.model_copy(
+        update={"needs": (agreed.needs[0].model_copy(update={"resource": confirmed}),)}
+    )
+
+    understood = await conversation(model_says()).hear(
+        CONTEXT, before, Slot.SERVICE, 1, reply("larkspur glen")
+    )
+
+    assert (understood.answer, understood.facts) == (Answer.ASK_AGAIN, before)
+
+
+async def test_conversation_model_words_that_contradict_the_agreed_workspace_are_dropped() -> None:
+    agreed = put(facts_with_one_need(), Slot.RESOURCE, "RES-2", turn=1, need_number=1)
+    detail = agreed.needs[0].resource
+    assert detail is not None
+    confirmed = detail.model_copy(update={"status": DetailStatus.CONFIRMED})
+    before = agreed.model_copy(
+        update={"needs": (agreed.needs[0].model_copy(update={"resource": confirmed}),)}
+    )
+    text = "just me on larkspur glen"
+
+    understood = await conversation(model_says(need(text, service="larkspur glen"))).hear(
+        CONTEXT, before, Slot.SCOPE, 1, reply(text)
+    )
+
+    assert understood.facts.needs[0].service is None
+
+
+async def test_conversation_answer_about_the_call_is_not_a_new_need() -> None:
+    text = "potter house near the canteen"
+    llm = model_says(need(text), location="potter house")
+
+    understood = await conversation(llm).hear(
+        CONTEXT, facts_with_one_need(), Slot.LOCATION, None, reply(text)
+    )
+
+    assert len(understood.facts.needs) == 1
+
+
+async def test_conversation_new_need_beside_an_answer_about_the_call_is_added() -> None:
+    llm = model_says(need("mail is down"), location="potter house")
+
+    understood = await conversation(llm).hear(
+        CONTEXT,
+        facts_with_one_need(),
+        Slot.LOCATION,
+        None,
+        reply("potter house and mail is down"),
+    )
+
+    assert [each.statement for each in understood.facts.needs][1:] == ["mail is down"]
 
 
 # Asking again

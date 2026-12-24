@@ -87,6 +87,12 @@ def opening(*guesses: str | HeardText) -> CallOpening:
     )
 
 
+def opening_of(*utterances: str) -> CallOpening:
+    """An opening said in several parts, each heard one way."""
+    events = tuple(speech(utterance) for utterance in utterances)
+    return opening().model_copy(update={"events": events})
+
+
 def facts_with_one_need(statement: str = "i need some help") -> CallFacts:
     return CallFacts.model_validate(
         {

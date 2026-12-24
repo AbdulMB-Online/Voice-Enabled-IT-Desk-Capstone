@@ -9,9 +9,11 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Self
 
 from deskagent.agents.caller_reading import PROMPT, CallerWords, ReadCaller
 from deskagent.agents.detail_reader import DetailReader, Reading
+from deskagent.agents.name_finder import NameFinder
 from deskagent.contracts import (
     CallContext,
     CallFacts,
@@ -25,10 +27,11 @@ from deskagent.contracts import (
     Slot,
 )
 from deskagent.domain.conversation.config import ConversationSettings
-from deskagent.domain.conversation.filling import add_need, put, revised
+from deskagent.domain.conversation.filling import add_need, keeps_another, put, revised
 from deskagent.domain.conversation.names import Match
+from deskagent.domain.conversation.numbers import pieces
 from deskagent.domain.conversation.said import aligned, leftover, was_said
-from deskagent.ports import LLMPort, ModelRefused, ModelUnavailable, ReplyDidNotFit
+from deskagent.ports import AgentPorts, LLMPort, ModelRefused, ModelUnavailable, ReplyDidNotFit
 
 
 class Answer(StrEnum):
@@ -57,6 +60,12 @@ class Conversation:
         self._unclear: Counter[tuple[Slot, int | None]] = Counter()
         self._runners_up: dict[tuple[Slot, int | None], tuple[Match, ...]] = {}
 
+    @classmethod
+    def for_call(cls, ports: AgentPorts, llm: LLMPort, settings: ConversationSettings) -> Self:
+        """The ports of one call. The guard ties them to it, so nothing here outlives the call."""
+        finder = NameFinder(ports.catalog, ports.directory, settings.names)
+        return cls(DetailReader(finder, ports.catalog, ports.directory, settings), llm, settings)
+
     def runners_up(self, slot: Slot, need_number: int | None) -> tuple[Match, ...]:
         """What else the name could have been, best first, for when the caller says no."""
         return self._runners_up.get((slot, need_number), ())
@@ -69,11 +78,18 @@ class Conversation:
             started_at=opening.started_at,
         )
         facts = first
-        for guesses in _speech(opening.events):
-            words = await self._ask_model(context, None, guesses) or CallerWords()
-            facts = await self._add(context, facts, words, guesses, turn=0)
-            if not words.needs:  # keep what was said, and ask for one detail at a time
-                facts = add_need(facts, _best(guesses))
+        spoken = _speech(opening.events)
+        unread = []
+        for guesses in spoken:
+            words = await self._ask_model(context, None, guesses)
+            if words is None:
+                unread.append(_best(guesses))
+            else:
+                facts = await self._add(context, facts, words, guesses, turn=0)
+        # What no model read is kept as one need, and so is a call in which no need was found.
+        kept = unread if unread or facts.needs else [_best(guesses) for guesses in spoken]
+        if kept:
+            facts = add_need(facts, RedactedText(" ".join(kept)))
         answer = Answer.RECORDED if facts.needs else Answer.NOT_SPOKEN
         return Understood(revised(first, facts), answer)
 
@@ -94,6 +110,8 @@ class Conversation:
         after, answer = facts, None
         for guesses in spoken:
             reading = await self._reader.read(context, asked, guesses)
+            if reading is not None and _contradicts(after, reading, need_number):
+                reading = None
             if reading is not None:
                 after = self._record(after, asked, reading, reply.turn, need_number)
                 answer = reading
@@ -101,7 +119,7 @@ class Conversation:
                 words = await self._ask_model(context, asked, guesses)
                 if words is not None:
                     after, better = await self._merge(
-                        context, after, words, guesses, asked, need_number, reply.turn
+                        context, after, words, guesses, asked, need_number, reply.turn, reading
                     )
                     answer = better or answer
         return Understood(revised(facts, after), self._verdict(asked, need_number, answer))
@@ -141,17 +159,23 @@ class Conversation:
         asked: Slot,
         need_number: int | None,
         turn: int,
+        read: Reading | None,
     ) -> tuple[CallFacts, Reading | None]:
-        """The first need the model returns is the one we asked about. Others are new."""
+        """The first need the model returns is the one we asked about. Others are new.
+
+        After a question about the whole call, the first may be only the answer said again.
+        """
         about = words.details()
         others = words
         if need_number is not None and words.needs:
             about = (*about, *words.needs[0].details())
             others = words.model_copy(update={"needs": words.needs[1:]})
+        elif words.needs and _is_the_answer(words, asked, read):
+            others = words.model_copy(update={"needs": words.needs[1:]})
         answer = None
         for slot, said in about:
             reading = await self._read_words(context, slot, said, guesses)
-            if reading is not None:
+            if reading is not None and not _contradicts(facts, reading, need_number):
                 facts = self._record(facts, slot, reading, turn, need_number)
                 answer = reading if slot is asked else answer
         later = CallerWords(needs=others.needs)
@@ -176,7 +200,7 @@ class Conversation:
             number = facts.needs[-1].number
             for slot, said in need.details():
                 reading = await self._read_words(context, slot, said, guesses)
-                if reading is not None:
+                if reading is not None and not _contradicts(facts, reading, number):
                     facts = self._record(facts, slot, reading, turn, number)
         return facts
 
@@ -191,10 +215,28 @@ class Conversation:
     def _record(
         self, facts: CallFacts, slot: Slot, reading: Reading, turn: int, need_number: int | None
     ) -> CallFacts:
-        self._runners_up[slot, need_number] = reading.runners_up
+        self._runners_up[reading.named or slot, need_number] = reading.runners_up
         for each, value in reading.values:
             facts = put(facts, each, value, turn=turn, need_number=need_number)
         return facts
+
+
+def _contradicts(facts: CallFacts, reading: Reading, need_number: int | None) -> bool:
+    """Whether details that belong together would be recorded only in part.
+
+    A workspace comes with its service, so one of them must not change under an agreed other.
+    """
+    return len(reading.values) > 1 and any(
+        keeps_another(facts, slot, value, need_number=need_number) for slot, value in reading.values
+    )
+
+
+def _is_the_answer(words: CallerWords, asked: Slot, read: Reading | None) -> bool:
+    """Whether the first need holds the answer to our question, and no detail of its own."""
+    first = words.needs[0]
+    phrase = dict(words.details()).get(asked)
+    answer = set(pieces(phrase)) if phrase else set(read.used if read else ())
+    return bool(answer) and not first.details() and answer <= set(pieces(first.statement))
 
 
 def _speech(events: Sequence[HeardEvent]) -> list[tuple[HeardText, ...]]:

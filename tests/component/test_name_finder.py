@@ -13,8 +13,9 @@ from deskagent.contracts import (
     RequestContext,
     ResourceMatches,
 )
+from deskagent.contracts.enums import BlockReason
 from deskagent.domain.conversation.config import NameSearch
-from deskagent.ports import CatalogReader, ServiceUnreachable
+from deskagent.ports import Blocked, CatalogReader, ServiceUnreachable
 
 CONTEXT = CallContext(call_id=CallId("CALL-1"), client=Agent.CONVERSATION)
 SEARCH = NameSearch(minimum_similarity=0.7, filler_words=frozenset({"the", "called", "its"}))
@@ -174,3 +175,30 @@ def person(name: str, number: str) -> dict[str, object]:
         "department": "d",
         "title": "t",
     }
+
+
+class Refusing(Counting):
+    """A guard that will not let one piece be searched for."""
+
+    def __init__(self, catalog: CatalogReader, piece: str, reason: BlockReason) -> None:
+        super().__init__(catalog)
+        self._piece = piece
+        self._reason = reason
+
+    async def search_resources(self, context: RequestContext, name: str) -> ResourceMatches:
+        if name == self._piece:
+            raise Blocked(self._reason)
+        return await super().search_resources(context, name)
+
+
+async def test_name_finder_piece_that_may_be_a_secret_is_skipped() -> None:
+    catalog = Refusing(catalog_of("Tulipa Court"), "tulip", BlockReason.SUSPECTED_SECRET)
+
+    assert await names(catalog, heard("tulips court")) == ["Tulipa Court"]
+
+
+async def test_name_finder_any_other_refusal_reaches_the_caller() -> None:
+    catalog = Refusing(catalog_of("Tulipa Court"), "tulip", BlockReason.WRONG_CALL)
+
+    with pytest.raises(Blocked):
+        await names(catalog, heard("tulips court"))

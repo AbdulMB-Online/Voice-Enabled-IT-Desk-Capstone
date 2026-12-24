@@ -2,16 +2,18 @@
 
 The service matches exact pieces of a name, needs three letters and returns ten at most. So a
 misheard word is shortened until something matches, and a search that was cut off is asked
-again with letters from the words that follow. Results are kept for the life of the finder.
+again with letters from the words that follow. Results are kept for the life of the finder,
+which is one call: the guarded ports belong to a call, and must see each call's own lookups.
 """
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from deskagent.contracts import HeardText, RequestContext
+from deskagent.contracts.enums import BlockReason
 from deskagent.domain.conversation.config import NameSearch
 from deskagent.domain.conversation.names import Candidate, Match, rank, words
-from deskagent.ports import CatalogReader, DirectoryReader
+from deskagent.ports import Blocked, CatalogReader, DirectoryReader
 
 _SHORTEST_SEARCH = 3  # the service refuses anything shorter
 _FOLLOWING_WORDS = 2  # how far ahead to look for letters that narrow a search
@@ -91,7 +93,12 @@ class NameFinder:
     ) -> tuple[Match, ...]:
         async def kept(piece: str) -> _Found:
             if (kind, piece) not in self._kept:
-                self._kept[kind, piece] = await search(piece)
+                try:
+                    self._kept[kind, piece] = await search(piece)
+                except Blocked as blocked:
+                    if blocked.reason is not BlockReason.SUSPECTED_SECRET:
+                        raise
+                    return _Found(frozenset(), False)  # never looked up, so nothing is found
             return self._kept[kind, piece]
 
         candidates: set[Candidate] = set()
