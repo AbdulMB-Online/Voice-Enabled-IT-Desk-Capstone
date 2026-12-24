@@ -91,3 +91,7 @@ _Avoid_: pending ticket
 **Access history**:
 What the caller's entitlements say about a resource: never held, held and removed by the owner, held and lost with no owner decision, or held now. It is read from the entitlements, never from what the caller remembers.
 _Avoid_: prior access, caller's recollection
+
+**Unknown write**:
+A write whose answer was lost, so it may or may not have been recorded. It is looked up before anything else is done about it.
+_Avoid_: failed write, which is one the service did not make

@@ -54,7 +54,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 |---|---|---|---|---|
 | VOI-19 | Policy module | VOI-4 | The version is chosen by the call's start date. A changed section makes its rules hand off | To do |
 | VOI-20 | Triage: status and access requests | VOI-4 | Decisions match the build-set labels for these call types | In review |
-| VOI-21 | Ticket writes, with lookup before retry | VOI-5 | A lost acknowledgment never creates a second record | To do |
+| VOI-21 | Ticket writes, with lookup before retry | VOI-5 | A lost acknowledgment never creates a second record | In review |
 | VOI-22 | Triage: incident matching | VOI-20 | All incident calls in the build set match or open the right incident | To do |
 | VOI-23 | Triage: lost access, self-help and security | VOI-19, VOI-22 | Decisions match the build-set labels for the remaining call types | To do |
 | VOI-24 | Summaries, citations and submission file | VOI-7, VOI-19, VOI-21 | Every citation is found word for word in its source. Summaries mention only steps in the log | To do |

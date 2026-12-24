@@ -1,0 +1,37 @@
+# Ticket
+
+The only agent that writes. Why it works this way: [VOI-21](../adr/VOI-21-ticket-writes.md).
+
+```python
+ports = call.ports_for(Agent.TICKET)
+ticket = Ticket(TicketPorts(ports.tickets, ports.incidents, ports.writes))  # one per call
+```
+
+## For the Orchestrator (VOI-8)
+
+1. `ticket.propose(decision, facts)` gives a `WriteProposal`, or `None` when nothing is written.
+2. Ask the caller about `proposal.action`, record the answer, and have the Critic record a verdict on the proposal.
+3. `ticket.send(context, facts, proposal, book)`, with a Ticket context.
+
+| `send` returns | Meaning | Do |
+|---|---|---|
+| `Written` | Recorded. `reference` is what the call reports | Log the step |
+| `Rebuild` | The text was blocked and nothing was sent | Have the Critic review `proposal`, then send it. The caller's yes still holds |
+| `HandedOff` | Not written, or not provably written | Report `secure_handoff` with no reference. `receipt` is `None` if the handoff could not be confirmed |
+
+`send` raises `Blocked` when an approval is missing or out of date, and nothing was sent.
+
+`ticket.hand_off(decision)` sends a Triage `HandOff`. Handoffs for other reasons, such as silence, stay with the orchestrator. There is one handoff per queue per call, so a second is answered with the first receipt.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Record wording (VOI-24 replaces it) | `domain/ticket/text.py` |
+| Did a lost write land? | `domain/ticket/lookup.py` |
+| Reads, sends and the retry limit | `agents/ticket.py` |
+
+## Limits
+
+- A call that crashes mid-write is not resumed. The journal still says pending, which stops a resend.
+- Lookups are read once. VOI-6 adds retries under the gateway.
