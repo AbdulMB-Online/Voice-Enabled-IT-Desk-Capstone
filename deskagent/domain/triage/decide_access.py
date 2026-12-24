@@ -51,7 +51,7 @@ def decide_access(case: AccessCase, book: PolicyBook, config: TriageConfig) -> D
     history = classify_history(
         case.entitlements,
         case.resource.resource_id,
-        config.no_decision_marker,
+        config.no_decision_markers,
         config.owner_decision_markers,
     )
     if _cannot_be_a_request(history, case.level):

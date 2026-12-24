@@ -422,3 +422,14 @@ async def test_decide_a_request_naming_the_caller_as_the_principal_is_not_refuse
     decision = await decide(triage, context, request)
 
     assert isinstance(decision, Proceed)
+
+
+async def test_decide_a_delegates_request_with_no_level_yet_is_refused_before_a_note() -> None:
+    triage, context, _ = agent("CALL-DELEGATE", BEN)
+    request = facts("i need access to larch field for ana", principal="E10001", resource="RES-1")
+
+    decision = await decide(triage, context, request, BEN)
+
+    assert (
+        isinstance(decision, HandOff) and decision.reason is HandoffReason.DELEGATE_CANNOT_REQUEST
+    )

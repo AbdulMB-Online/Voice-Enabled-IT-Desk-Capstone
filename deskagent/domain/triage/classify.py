@@ -29,7 +29,12 @@ def classify_need(
     if need.access_level is not None:  # also for someone else: that request is refused later
         return NeedKind.ACCESS
     if need.principal is not None:
-        return NeedKind.STATUS
+        asks_access = _mentions(need.statement, access_words)
+        return (
+            NeedKind.ACCESS
+            if asks_access and not _mentions(need.statement, status_words)
+            else NeedKind.STATUS
+        )
     if need.resource is not None:
         asks_status = _mentions(need.statement, status_words)
         return (

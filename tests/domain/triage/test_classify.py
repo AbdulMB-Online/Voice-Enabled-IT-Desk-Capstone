@@ -84,3 +84,23 @@ def test_classify_need_workspace_with_a_symptom_is_an_incident_not_an_access_cal
 )
 def test_classify_need_status_word_in_an_access_request_is_still_access(statement: str) -> None:
     assert classify_need(need(statement, resource="RES-1"), WORDS, ACCESS) is NeedKind.ACCESS
+
+
+@pytest.mark.parametrize(
+    "statement",
+    ["i need access to the atlas workspace for my colleague", "can my colleague get access"],
+)
+def test_classify_need_for_someone_else_asking_for_access_is_access(statement: str) -> None:
+    assert classify_need(need(statement, principal="E123", resource="RES-1"), WORDS, ACCESS) is (
+        NeedKind.ACCESS
+    )
+
+
+@pytest.mark.parametrize(
+    "statement",
+    ["hello", "can you check the access request my colleague made", "any update on it"],
+)
+def test_classify_need_for_someone_else_otherwise_stays_status(statement: str) -> None:
+    assert classify_need(need(statement, principal="E123", resource="RES-1"), WORDS, ACCESS) is (
+        NeedKind.STATUS
+    )

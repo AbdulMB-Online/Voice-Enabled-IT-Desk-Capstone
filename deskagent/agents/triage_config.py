@@ -19,20 +19,20 @@ class _File(Contract):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
     open_states: frozenset[str] = Field(min_length=1)
-    no_decision_marker: str
+    no_decision_markers: frozenset[str] = Field(min_length=1)
     owner_decision_markers: frozenset[str] = Field(min_length=1)
     status_words: frozenset[str]
     access_words: frozenset[str]
     access_group: str
 
-    @field_validator("no_decision_marker", "access_group")
+    @field_validator("access_group")
     @classmethod
     def _not_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("blank")
         return value
 
-    @field_validator("owner_decision_markers")
+    @field_validator("no_decision_markers", "owner_decision_markers")
     @classmethod
     def _none_blank(cls, values: frozenset[str]) -> frozenset[str]:
         if any(not value.strip() for value in values):
@@ -50,7 +50,7 @@ def load_triage_config(path: Path = DEFAULT_FILE) -> TriageConfig:
         raise TriageConfigError("the triage config file does not fit its schema") from None
     return TriageConfig(
         open_states=file.open_states,
-        no_decision_marker=file.no_decision_marker,
+        no_decision_markers=frozenset(m.lower() for m in file.no_decision_markers),
         owner_decision_markers=frozenset(m.lower() for m in file.owner_decision_markers),
         status_words=frozenset(word.lower() for word in file.status_words),
         access_words=frozenset(word.lower() for word in file.access_words),

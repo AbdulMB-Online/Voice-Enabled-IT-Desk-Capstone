@@ -1,7 +1,11 @@
 {
   "open_states": ["pending_owner", "in_fulfillment", "open"],
-  "no_decision_marker": "no owner decision recorded",
-  "owner_decision_markers": ["by the workspace owner", "by the owner"],
+  "no_decision_markers": ["no owner decision recorded", "without a decision by the owner"],
+  "owner_decision_markers": [
+    "removed by the workspace owner",
+    "removed by the owner",
+    "ended by the workspace owner"
+  ],
   "status_words": ["status", "check", "update", "follow", "followup", "progress", "chase"],
   "access_words": ["access", "permission", "permissions", "join", "into"],
   "access_group": "GRP-ACCESS"

@@ -9,8 +9,10 @@ from deskagent.domain.triage.access_history import History, classify_history
 
 ANA = EmployeeId("EMP-1")
 RES = ResourceId("RES-1")
-MARKER = "no owner decision recorded"
-OWNERS = frozenset({"by the workspace owner", "by the owner"})
+MARKER = frozenset({"no owner decision recorded", "without a decision by the owner"})
+OWNERS = frozenset(
+    {"removed by the workspace owner", "removed by the owner", "ended by the workspace owner"}
+)
 
 
 def held(granted: str, removed: str | None = None, reason: str | None = None) -> Entitlement:
@@ -81,7 +83,7 @@ def test_classify_history_reports_the_level_of_the_latest_grant() -> None:
 @pytest.mark.parametrize("marker", ["", "  "])
 def test_classify_history_blank_marker_is_refused(marker: str) -> None:
     with pytest.raises(ValueError, match="marker"):
-        classify_history((), RES, marker, OWNERS)
+        classify_history((), RES, frozenset({marker}), OWNERS)
 
 
 def test_classify_history_removal_with_a_blank_reason_is_not_assumed_owner_removed() -> None:
@@ -130,3 +132,21 @@ def test_classify_history_reason_saying_no_owner_decision_is_lost_even_if_it_nam
 def test_classify_history_blank_owner_markers_are_refused() -> None:
     with pytest.raises(ValueError, match="marker"):
         classify_history((), RES, MARKER, frozenset({" "}))
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "Removed without a decision by the owner",
+        "Access removed without a decision by the owner at the cutover",
+    ],
+)
+def test_classify_history_the_policys_own_phrase_is_lost_not_owner_removed(reason: str) -> None:
+    entitlements = (held("2026-01-01", "2026-05-01", reason),)
+
+    assert classify_history(entitlements, RES, MARKER, OWNERS).history is History.LOST
+
+
+def test_classify_history_no_lost_markers_is_refused() -> None:
+    with pytest.raises(ValueError, match="marker"):
+        classify_history((), RES, frozenset(), OWNERS)

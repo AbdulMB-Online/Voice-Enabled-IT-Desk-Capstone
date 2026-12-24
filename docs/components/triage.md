@@ -48,7 +48,7 @@ A ticket number, workspace, access level, principal or deadline that is only `he
 
 ## A request for someone else
 
-A need with a principal, a workspace and an access level hands off, citing `auth.5`: `DELEGATE_CANNOT_REQUEST` when the caller is on the principal's delegate list, otherwise `NOT_AUTHORIZED` (also for a number the directory does not know).
+A need with a principal and an access level, or a principal and an access word with no status word in the statement, hands off before any note is proposed, citing `auth.5`: `DELEGATE_CANNOT_REQUEST` when the caller is on the principal's delegate list, otherwise `NOT_AUTHORIZED` (also for a number the directory does not know).
 
 ## Rules cited
 
@@ -66,7 +66,7 @@ A need with a principal, a workspace and an access level hands off, citing `auth
 | Module | Job |
 |---|---|
 | `domain/triage/classify.py` | Status, access, incident or unclear, from the need's details |
-| `domain/triage/access_history.py` | Never held, held, owner removed, lost, unclear. The latest grant decides. Both the "no owner decision" marker and the owner-decision markers are config, and a reason matching neither is unclear |
+| `domain/triage/access_history.py` | Never held, held, owner removed, lost, unclear. The latest grant decides. The lost and owner-decision markers are config, the lost ones are checked first, and a reason matching neither is unclear |
 | `domain/triage/approver.py` | The owner, or the delegate approver on a day of leave (both ends count) |
 | `domain/triage/open_request.py` | The caller's open request on a workspace. The open states are config |
 | `domain/triage/decide_access.py`, `decide_status.py` | The decisions, as pure functions over records already read |

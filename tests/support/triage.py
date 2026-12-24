@@ -20,8 +20,12 @@ CALL_DATE = date(2026, 11, 9)
 
 CONFIG = TriageConfig(
     open_states=frozenset({"pending_owner", "in_fulfillment", "open"}),
-    no_decision_marker="no owner decision recorded",
-    owner_decision_markers=frozenset({"by the workspace owner", "by the owner"}),
+    no_decision_markers=frozenset(
+        {"no owner decision recorded", "without a decision by the owner"}
+    ),
+    owner_decision_markers=frozenset(
+        {"removed by the workspace owner", "removed by the owner", "ended by the workspace owner"}
+    ),
     status_words=frozenset({"status", "check"}),
     access_words=frozenset({"access"}),
     access_group=GroupId("GRP-ACCESS"),

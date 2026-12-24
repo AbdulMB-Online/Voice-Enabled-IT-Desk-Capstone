@@ -17,8 +17,8 @@ def write(tmp_path: Path, text: str) -> Path:
 
 GOOD = {
     "open_states": ["pending_owner", "in_fulfillment", "open"],
-    "no_decision_marker": "no owner decision recorded",
-    "owner_decision_markers": ["by the owner"],
+    "no_decision_markers": ["no owner decision recorded"],
+    "owner_decision_markers": ["removed by the owner"],
     "status_words": ["status", "check"],
     "access_words": ["access"],
     "access_group": "GRP-ACCESS",
@@ -28,9 +28,9 @@ GOOD = {
 def test_load_triage_config_shipped_file_matches_the_build_set_values() -> None:
     shipped = load_triage_config()
 
-    assert (shipped.open_states, shipped.no_decision_marker, shipped.access_group) == (
+    assert (shipped.open_states, shipped.no_decision_markers, shipped.access_group) == (
         CONFIG.open_states,
-        CONFIG.no_decision_marker,
+        CONFIG.no_decision_markers,
         CONFIG.access_group,
     )
 
@@ -47,17 +47,21 @@ def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:
     "change",
     [
         {"open_states": []},
-        {"no_decision_marker": " "},
+        {"no_decision_markers": []},
+        {"no_decision_markers": [" "]},
         {"owner_decision_markers": []},
         {"owner_decision_markers": [" "]},
         {"access_group": ""},
+        {"access_group": "  "},
         {"surprise": 1},
     ],
     ids=[
         "no open states",
-        "blank marker",
+        "no lost markers",
+        "blank lost marker",
         "no owner markers",
         "blank owner marker",
+        "empty group",
         "blank group",
         "unknown key",
     ],
