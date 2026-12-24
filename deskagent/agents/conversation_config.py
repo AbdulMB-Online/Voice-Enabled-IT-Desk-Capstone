@@ -1,0 +1,79 @@
+"""Loads the values Conversation depends on, and refuses a bad file at startup."""
+
+import json
+from pathlib import Path
+from typing import Self
+
+from pydantic import ConfigDict, Field, ValidationError, field_validator, model_validator
+
+from deskagent.contracts import Contract
+from deskagent.domain.conversation.config import ConversationSettings, NameSearch
+
+DEFAULT_FILE = Path(__file__).resolve().parents[1] / "config" / "conversation.json"
+
+
+class ConversationConfigError(Exception):
+    """The file cannot be used. The message is fixed, so it never echoes the file."""
+
+
+class _File(Contract):
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
+
+    minimum_similarity: float = Field(gt=0, le=1)
+    minimum_level_similarity: float = Field(gt=0, le=1)
+    minimum_alignment: float = Field(gt=0, le=1)
+    reask_limit: int = Field(ge=0)
+    ticket_prefix: str
+    minimum_ticket_digits: int = Field(ge=1)
+    maximum_ticket_digits: int
+    maximum_searches: int = Field(ge=1)
+    maximum_detail_words: int = Field(ge=1)
+    filler_words: frozenset[str]
+    reply_words: frozenset[str]
+
+    @field_validator("ticket_prefix")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("blank")
+        return value
+
+    @field_validator("filler_words", "reply_words")
+    @classmethod
+    def _none_blank(cls, values: frozenset[str]) -> frozenset[str]:
+        if any(not value.strip() for value in values):
+            raise ValueError("blank")
+        return values
+
+    @model_validator(mode="after")
+    def _digits_in_order(self) -> Self:
+        if self.maximum_ticket_digits < self.minimum_ticket_digits:
+            raise ValueError("more digits at least than at most")
+        return self
+
+
+def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
+    try:
+        file = _File.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise ConversationConfigError("the conversation config file cannot be read") from None
+    except ValidationError:
+        raise ConversationConfigError(
+            "the conversation config file does not fit its schema"
+        ) from None
+    filler = frozenset(word.lower() for word in file.filler_words)
+    return ConversationSettings(
+        names=NameSearch(
+            minimum_similarity=file.minimum_similarity,
+            filler_words=filler,
+            maximum_searches=file.maximum_searches,
+        ),
+        minimum_level_similarity=file.minimum_level_similarity,
+        minimum_alignment=file.minimum_alignment,
+        reask_limit=file.reask_limit,
+        ticket_prefix=file.ticket_prefix,
+        minimum_ticket_digits=file.minimum_ticket_digits,
+        maximum_ticket_digits=file.maximum_ticket_digits,
+        maximum_detail_words=file.maximum_detail_words,
+        reply_words=filler | {word.lower() for word in file.reply_words},
+    )

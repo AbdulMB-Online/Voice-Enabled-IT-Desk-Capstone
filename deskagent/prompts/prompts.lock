@@ -8,5 +8,10 @@
     "version": 1,
     "file": "same_symptom.v1.md",
     "sha256": "2cb28fde076e74931dfa6a6ceebb5e2ad57548f66325dc1a462149a4e98559f8"
+  },
+  "read_caller": {
+    "version": 1,
+    "file": "read_caller.v1.md",
+    "sha256": "916fd9810341da64aac1ed57a5a8c49a0077504e7e511683370bc5659bcbe11e"
   }
 }
