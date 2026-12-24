@@ -29,6 +29,7 @@ CONFIG = TriageConfig(
     status_words=frozenset({"status", "check"}),
     access_words=frozenset({"access"}),
     access_group=GroupId("GRP-ACCESS"),
+    symptom_codes=frozenset({"save_failure", "slow_response"}),
 )
 
 

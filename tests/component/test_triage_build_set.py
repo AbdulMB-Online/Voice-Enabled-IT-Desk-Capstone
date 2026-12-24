@@ -9,7 +9,7 @@ from support.triage_facts import LABELS, Scripted, scripted_call
 
 from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import FixedClock
-from deskagent.adapters.fake import FakeDesk, fake_ports
+from deskagent.adapters.fake import FakeDesk, ScriptedLLM, fake_ports
 from deskagent.adapters.memory import MemoryStores
 from deskagent.agents.triage import Triage, TriagePorts
 from deskagent.agents.triage_config import load_triage_config
@@ -63,7 +63,14 @@ async def decide(call_id: str) -> tuple[Decision, FakeDesk]:
     ports = await behind_the_gateway(desk, scripted, CallId(call_id))
     context = CallContext(call_id=CallId(call_id), client=Agent.TRIAGE)
     triage = Triage(
-        TriagePorts(ports.directory, ports.catalog, ports.tickets, ports.personal),
+        TriagePorts(
+            ports.directory,
+            ports.catalog,
+            ports.tickets,
+            ports.personal,
+            ports.incidents,
+            ScriptedLLM(),  # none of these calls is about a fault, so no model is asked
+        ),
         load_triage_config(),
     )
     book = real_book(scripted.facts.started_at)

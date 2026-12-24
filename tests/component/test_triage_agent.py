@@ -9,7 +9,7 @@ from support.loader import load_world
 from support.triage import CONFIG
 from support.world import ANA, BEN, CLEO, small_dataset
 
-from deskagent.adapters.fake import FakeDesk, fake_ports
+from deskagent.adapters.fake import FakeDesk, ScriptedLLM, fake_ports
 from deskagent.agents.triage import Triage, TriagePorts, UnknownNeed
 from deskagent.contracts import (
     Agent,
@@ -75,7 +75,10 @@ def agent(
     desk.start_call(CallId(call_id))
     ports = fake_ports(desk)
     reader = tickets or ports.tickets
-    triage = Triage(TriagePorts(ports.directory, ports.catalog, reader, ports.personal), CONFIG)
+    triage_ports = TriagePorts(
+        ports.directory, ports.catalog, reader, ports.personal, ports.incidents, ScriptedLLM()
+    )
+    triage = Triage(triage_ports, CONFIG)
     return triage, CallContext(call_id=CallId(call_id), client=Agent.TRIAGE), desk
 
 
@@ -261,14 +264,6 @@ async def test_decide_a_level_with_no_workspace_asks_which_workspace() -> None:
     )
 
 
-async def test_decide_a_symptom_is_left_to_the_incident_tickets() -> None:
-    triage, context, _ = agent()
-
-    decision = await decide(triage, context, facts(symptom="slow", service="SVC-1"))
-
-    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
-
-
 async def test_decide_access_for_an_unknown_workspace_hands_off_as_not_found() -> None:
     triage, context, _ = agent()
 
@@ -432,4 +427,18 @@ async def test_decide_a_delegates_request_with_no_level_yet_is_refused_before_a_
 
     assert (
         isinstance(decision, HandOff) and decision.reason is HandoffReason.DELEGATE_CANNOT_REQUEST
+    )
+
+
+async def test_decide_a_keyed_deadline_is_read_back_before_it_is_used() -> None:
+    triage, context, _ = agent()
+    given = facts(resource="RES-1", access_level="read-only")
+    deadline = {"value": "16:30", "status": DetailStatus.KEYED, "turn": 1}
+    need = given.needs[0].model_dump() | {"deadline": deadline}
+    keyed = CallFacts.model_validate(given.model_dump() | {"needs": [need]})
+
+    decision = await decide(triage, context, keyed)
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.DEADLINE)
     )

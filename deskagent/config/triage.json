@@ -8,5 +8,17 @@
   ],
   "status_words": ["status", "check", "update", "follow", "followup", "progress", "chase"],
   "access_words": ["access", "permission", "permissions", "join", "into"],
-  "access_group": "GRP-ACCESS"
+  "access_group": "GRP-ACCESS",
+  "symptom_codes": [
+    "sign_in_failure",
+    "slow_response",
+    "fails_to_open",
+    "disconnects",
+    "missing_updates",
+    "save_failure",
+    "jobs_not_processed",
+    "no_audio",
+    "no_display",
+    "access_missing"
+  ]
 }
