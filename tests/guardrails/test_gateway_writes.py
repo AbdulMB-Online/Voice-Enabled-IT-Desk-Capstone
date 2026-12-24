@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from typing import Any
 
@@ -55,6 +55,7 @@ from deskagent.ports import (
     ServiceUnreachable,
     StoreConflict,
     StoreUnavailable,
+    VerificationOutcomeUnknown,
     WriteAnswerLost,
     WriteOutcomeUnknown,
 )
@@ -908,3 +909,37 @@ async def test_a_blocked_text_never_brings_back_a_yes_the_caller_withdrew() -> N
     reason = await blocked(writes(world).write(plainer))
 
     assert (reason, world.desk.writes) == (BlockReason.NOT_CONFIRMED, [])
+
+
+async def signed_in(world: GuardedWorld) -> None:
+    """The app says who is signed in when the call starts."""
+
+
+async def pushed(world: GuardedWorld) -> None:
+    await world.push()
+
+
+async def pushed_and_looked_up(world: GuardedWorld) -> None:
+    world.desk.lose_next_push_answer(world.call_id)
+    with pytest.raises(VerificationOutcomeUnknown):
+        await world.push()
+    await world.ports(Agent.IDENTITY).status.status()
+
+
+@pytest.mark.parametrize(
+    ("call", "verify"),
+    [("CALL-APP", signed_in), ("CALL-PUSH", pushed), ("CALL-PUSH", pushed_and_looked_up)],
+)
+async def test_a_first_request_names_a_caller_known_only_from_verification(
+    call: str, verify: Callable[[GuardedWorld], Awaitable[None]]
+) -> None:
+    """A caller with no tickets and no access appears in nothing Triage reads."""
+    world = await GuardedWorld(call).started()
+    await verify(world)
+    triage = world.ports(Agent.TRIAGE)
+    await triage.catalog.resource(world.context(Agent.TRIAGE), ResourceId("RES-1"))
+    proposal = await world.approved(REQUEST)
+
+    receipt = await writes(world).write(proposal)
+
+    assert receipt.kind is WriteKind.TICKET

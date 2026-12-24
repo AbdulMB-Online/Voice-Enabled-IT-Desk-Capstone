@@ -134,6 +134,11 @@ class CallGuard:
             raise Blocked(BlockReason.AGENT_NOT_ALLOWED)
         return CallContext(call_id=self.call_id, client=agent)
 
+    def learn_who_is_verified(self) -> None:
+        """The service named them, so their ID is known even if no record read since holds it."""
+        if self.verification.verified is not None:
+            self.outgoing.learn_records(self.verification.verified)
+
     def template(self, name: str | None) -> str:
         if name is None:
             return ""
