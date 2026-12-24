@@ -152,3 +152,33 @@ def test_the_parts_of_a_spoken_number_are_not_suspects_on_their_own(said: str) -
 
 def test_a_password_that_mixes_letters_and_digits_is_a_suspect() -> None:
     assert "harbor7" in CallerScreen().screen(["my password is harbor7 thanks"]).words
+
+
+# "key", "phrase", "words" and "backup" are not on the ordinary-word list, so they are hidden too.
+@pytest.mark.parametrize(
+    ("said", "kept"),
+    [
+        ("Recovery key: ABCD-EFGH-1234-5678", f"recovery {WITHHELD}"),
+        ("my recovery key is bluebird harbor", f"my recovery {WITHHELD} is {WITHHELD}"),
+        ("the recovery phrase is apple river stone", f"the recovery {WITHHELD} is {WITHHELD}"),
+        ("my recovery words are apple river stone", f"my recovery {WITHHELD} are {WITHHELD}"),
+        ("the seed phrase is apple river stone", f"the {WITHHELD} is {WITHHELD}"),
+        ("my backup key is ABCD EFGH", f"my {WITHHELD} is {WITHHELD}"),
+        ("my security answer is Rover", f"my security answer is {WITHHELD}"),
+    ],
+)
+def test_recovery_secret_is_withheld(said: str, kept: str) -> None:
+    assert CallerScreen().screen([said]).texts == (kept,)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the enter key is stuck on my laptop",
+        "i pressed the windows key and nothing happens",
+        "i got no answer from the Harbor team",
+        "the recovery screen appears at startup",
+    ],
+)
+def test_key_or_answer_that_is_not_a_recovery_secret_is_unchanged(text: str) -> None:
+    assert CallerScreen().screen([text]).texts == (text,)
