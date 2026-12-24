@@ -18,8 +18,9 @@ from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
 from deskagent.adapters.no_model import NoModel
 from deskagent.adapters.redaction import make_redactor
+from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
-from deskagent.agents.stand_ins import StandInConversation, StandInCritic, StandInIdentity
+from deskagent.agents.stand_ins import StandInConversation, StandInCritic
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import Agent, QueueId, RunInfo
 from deskagent.domain.triage.config import TriageConfig
@@ -67,9 +68,9 @@ async def open_backing(settings: Settings) -> AsyncIterator[Backing]:
 
 
 class DeskTeam:
-    """The agents built so far. VOI-10, VOI-13 and VOI-15 replace the ones standing in."""
+    """The agents built so far. VOI-10 and VOI-14 replace the ones standing in."""
 
-    stand_ins = frozenset({Agent.CONVERSATION, Agent.IDENTITY, Agent.CRITIC})
+    stand_ins = frozenset({Agent.CONVERSATION, Agent.CRITIC})
 
     def __init__(self, triage: TriageConfig, llm: LLMPort) -> None:
         self._triage = triage
@@ -79,7 +80,7 @@ class DeskTeam:
         ports_for, book = setup.ports_for, setup.book
         return CallAgents(
             conversation=StandInConversation(ports_for(Agent.CONVERSATION)),
-            identity=StandInIdentity(),
+            identity=Identity(ports_for(Agent.IDENTITY)),
             triage=PluggedInTriage(ports_for(Agent.TRIAGE), self._llm, self._triage, book),
             ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, book),
             critic=StandInCritic(ports_for(Agent.CRITIC)),

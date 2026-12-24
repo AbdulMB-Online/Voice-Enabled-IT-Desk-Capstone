@@ -1,7 +1,7 @@
 """Whole calls over the mock service: the app's own wiring, with the unbuilt agents scripted.
 
 Triage, Ticket, the gateway, the overlay and the queue runner are the real ones. Conversation
-starts from facts already confirmed, Identity really sends the push, and the Critic says yes.
+starts from facts already confirmed, and the Critic says yes.
 """
 
 import asyncio
@@ -21,21 +21,17 @@ from support.triage_facts import DATASET, LABELS, Scripted, scripted_call
 
 from deskagent.adapters.files import create_run
 from deskagent.adapters.no_model import NoModel
+from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.bootstrap import make_runner, open_backing
 from deskagent.contracts import (
     Agent,
-    CallContext,
     CallFacts,
-    EmployeeId,
-    IdentityResult,
-    PushResult,
-    Verification,
 )
 from deskagent.guardrails.caller_screen import CallerScreen
 from deskagent.orchestration.team import CallAgents, CallSetup
-from deskagent.ports import AgentPorts, IdentityUnavailable, LLMPort
+from deskagent.ports import LLMPort
 from deskagent.settings import load_settings
 
 from evaluate import evaluate  # isort: skip  (tools/, put on the path by support.service)
@@ -52,6 +48,15 @@ INCIDENTS = [
     if len(DATASET["scripts"][call_id]["truth"]["needs"]) == 1
     and LABELS[call_id]["typology"][:3] not in CORRECTED
 ]
+# Verification calls that ask for a status or for access. In N05 the caller gives a colleague's
+# number. The others with an unverified caller report a fault, which takes the model.
+VERIFICATION = ("V", "N04", "N05")
+CHECKED_FOR_IDENTITY = [
+    call_id
+    for call_id, label in LABELS.items()
+    if label["typology"].startswith(VERIFICATION)
+    and DATASET["scripts"][call_id]["truth"]["needs"][0]["need"] in ("status", "access")
+]
 # Compromise and reset calls with one need. X05 takes an interruption, so the real Conversation.
 SECURITY = [
     call_id
@@ -63,33 +68,10 @@ BUILT = sorted(
     for call_id, label in LABELS.items()
     if (label["typology"][0] in "SA" and label["typology"][:3] not in LOST_ACCESS)
     or call_id in INCIDENTS
+    or call_id in CHECKED_FOR_IDENTITY
     or call_id in SECURITY
 )
 CITATIONS = {"citations_valid", "required_evidence"}  # VOI-24 adds them
-
-
-class PushingIdentity:
-    """What VOI-15 will do, without the parts that need a conversation."""
-
-    def __init__(self, ports: AgentPorts, caller: str) -> None:
-        self._ports = ports
-        self._caller = EmployeeId(caller)
-
-    async def identify(self, facts: CallFacts) -> IdentityResult:
-        context = CallContext(call_id=facts.call_id, client=Agent.IDENTITY)
-        for attempt in (1, 2):
-            try:
-                reply = await self._ports.identity.verify(context, self._caller)
-            except IdentityUnavailable:
-                continue
-            if reply.result is PushResult.DENIED:
-                return IdentityResult(verification=Verification.DENIED, attempts=attempt)
-            return IdentityResult(
-                verification=Verification.VERIFIED_PUSH,
-                employee_id=self._caller,
-                attempts=attempt,
-            )
-        return IdentityResult(verification=Verification.UNAVAILABLE, attempts=2)
 
 
 def scripted(call_id: str) -> tuple[Scripted, LLMPort]:
@@ -136,7 +118,7 @@ def build_set_agents(setup: CallSetup) -> CallAgents:
     ports_for, (script, llm) = setup.ports_for, scripted(setup.call_id)
     return CallAgents(
         conversation=ScriptedConversation(ports_for(Agent.CONVERSATION), script.facts),
-        identity=PushingIdentity(ports_for(Agent.IDENTITY), script.caller),
+        identity=Identity(ports_for(Agent.IDENTITY)),
         triage=PluggedInTriage(ports_for(Agent.TRIAGE), llm, load_triage_config(), setup.book),
         ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, setup.book),
         critic=ScriptedCritic(ports_for(Agent.CRITIC)),

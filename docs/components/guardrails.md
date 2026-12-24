@@ -39,12 +39,14 @@ When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReas
 ## For Identity (VOI-15)
 
 - Call `identity.verify`. The gateway counts the pushes. A second is allowed only after `IdentityUnavailable`, for the same employee, and the gateway waits a moment before sending it.
+- A push that never left (`ServiceUnreachable`) uses no attempt. After `CircuitOpen`, do not send it again.
 - After `VerificationOutcomeUnknown`, call `status.status()`. If it names the employee you asked about, they are verified.
 - Do not write your own delegate check. Read the ticket and handle `Blocked`.
 
 ## For Conversation (VOI-13, VOI-14)
 
 - Caller text arrives as `HeardSpeech` and `HeardKeypad`, with credentials replaced by `[withheld]`.
+- Check a keyed employee number with `may_read_back` too, before returning it. Identity is asked only once (VOI-15).
 - Before saying a heard number back, call `may_read_back`. If it says no, ask again or offer the keypad, in the same words whatever the cause. A ticket needs a verified caller first.
 - `say(turn, plain="...")` speaks the plain words if the first are blocked. Name the template the words came from, so its own numbers pass.
 - To ask about a write, pass it as `about`. Silence, a hang-up or an interruption cannot be a yes, so ask again.

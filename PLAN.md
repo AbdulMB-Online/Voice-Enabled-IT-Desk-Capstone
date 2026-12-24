@@ -44,7 +44,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 |---|---|---|---|---|
 | VOI-13 | Turn caller speech into facts | VOI-4 to start, VOI-7 to finish | Extracted facts match the accepted answers in the build-set call scripts | In progress |
 | VOI-14 | Read-backs, corrections and keypad entry | VOI-13 | A corrected detail replaces the old one and is confirmed | To do |
-| VOI-15 | Identity: verification and authority checks | VOI-5 | Two attempts at most. The third is never sent. A denial is final | To do |
+| VOI-15 | Identity: verification and authority checks | VOI-5 | Two attempts at most. The third is never sent. A denial is final | In review |
 | VOI-16 | Silence, interruptions and injection screening | VOI-14 | The silence and interruption calls in the build set behave as the voice policy says | To do |
 | VOI-17 | Notifier | VOI-9, VOI-21 | One email per new incident, tested against a stub that fails in different ways | To do |
 | VOI-18 | Dashboard | VOI-9 | Shows outcomes, handoffs, violations, latency, cost and which model answered | To do |
@@ -89,7 +89,7 @@ None of this needs Abdul's code:
 |---|---|---|---|
 | Bedrock, Vertex or both? A fallback on the same cloud does not help if that cloud is down | Team | VOI-7 | Everything. The scripted LLM needs no cloud |
 | Load services and workspaces as calls name them, or all at startup? (`decision.md` entry 8) | Team | VOI-9, VOI-13 | VOI-9's tables and VOI-13 on stubs |
-| Are `decision.md` entries 1 and 3 to 7 accepted? They are still marked Proposed | Team | VOI-19, VOI-9, VOI-15, VOI-26 | Work that does not depend on them |
+| Are `decision.md` entries 1, 3, 4, 6 and 7 accepted? They are still marked Proposed | Team | VOI-19, VOI-9, VOI-26 | Work that does not depend on them |
 | Are Deepgram and ElevenLabs approved? | Team | VOI-12 | Everything except VOI-12 |
 | ClickSend sender, keys, test recipients, and when a broadcast is allowed | Team | VOI-17 | VOI-17 against the stub |
 | Is Docker allowed on the holdout machine? | Team | VOI-9, rehearsal | Everything, on our own machines |

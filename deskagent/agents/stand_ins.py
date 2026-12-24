@@ -1,7 +1,7 @@
 """Stand-ins for agents that are not built yet. Each does the safe thing: the call is handed off.
 
 They read nothing, push nothing and approve nothing. A run says which were used. Conversation is
-replaced by VOI-13 and VOI-14, Identity by VOI-15 and the Critic by VOI-10.
+replaced by VOI-14 and the Critic by VOI-10.
 """
 
 from deskagent.contracts import (
@@ -14,9 +14,7 @@ from deskagent.contracts import (
     Goal,
     GoalEnd,
     GoalResult,
-    IdentityResult,
     ReviewRequest,
-    Verification,
 )
 from deskagent.ports import AgentPorts
 
@@ -43,11 +41,6 @@ class StandInConversation:
 
     async def finish(self, ending: CallEnding, facts: CallFacts) -> None:
         await self._line.say(CloseTurn(say=_PASSED_ON if ending.handed_off else _NOT_PASSED_ON))
-
-
-class StandInIdentity:
-    async def identify(self, facts: CallFacts) -> IdentityResult:
-        return IdentityResult(verification=Verification.NOT_VERIFIED, attempts=0)
 
 
 class StandInCritic:

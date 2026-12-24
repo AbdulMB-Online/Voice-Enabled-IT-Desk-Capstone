@@ -128,6 +128,14 @@ _Avoid_: call record, backup
 The one **Need** whose outcome a call reports: a suspected compromise, then the first that changed a record, then the first raised.
 _Avoid_: main need, primary intent
 
+**Push**:
+A request sent to an employee's registered device, asking them to approve that they are on the call.
+_Avoid_: code, notification
+
+**Verification attempt**:
+A **Push** request the identity service received, even if it answered that it was unavailable. A call has at most two.
+_Avoid_: try, which also covers a request that never left
+
 **Suspected compromise**:
 A sign that someone else may be able to use the caller's account: a shared password or code, a sign-in prompt the caller did not start, or a contact claiming to be from IT. It goes to Security Operations at once.
 _Avoid_: security issue, breach

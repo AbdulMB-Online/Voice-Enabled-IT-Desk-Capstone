@@ -40,6 +40,8 @@ Raise a `PortError` when you cannot go on. That need is handed off, and the next
 
 `pursue(goal, facts)` returns a `GoalResult`, always with the latest facts and a higher revision if anything changed. The orchestrator records the facts and the caller's answer. You don't.
 
+**Check an employee number with `may_read_back` before you return it as confirmed or keyed.** This includes one keyed in, because Identity is asked only once: a mistyped number that nobody has would leave the caller unverified for the whole call. If the answer is no, ask again within `goal.tries`.
+
 | `end` | When | What follows |
 |---|---|---|
 | `REACHED` | The goal was met. `confirmation` for a write, `attempt` for a step | Carry on |
@@ -56,7 +58,7 @@ Raise a `PortError` when you cannot go on. That need is handed off, and the next
 
 ### Identity
 
-`identify(facts)` is called once, with a confirmed or keyed employee number. Make the second attempt yourself, when the policy allows one. App callers who are signed in never reach you.
+`identify(facts)` is called once, with a confirmed or keyed employee number. Make the second attempt yourself, when the policy allows one. App callers who are signed in never reach you. Built in VOI-15: [Identity](identity.md).
 
 ### Critic
 
