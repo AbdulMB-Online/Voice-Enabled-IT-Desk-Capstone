@@ -32,9 +32,14 @@ from deskagent.ports import Blocked, InvalidRequest, NotFound, ServiceUnreachabl
 STARTED = datetime(2026, 9, 3, 13, 4)
 
 
-def facts(statement: str = "hello", **details: object) -> CallFacts:
+def facts(statement: str = "hello", *, heard: tuple[str, ...] = (), **details: object) -> CallFacts:
+    """`heard` names the details the caller has not yet agreed to."""
     wrapped = {
-        name: {"value": value, "status": DetailStatus.CONFIRMED, "turn": 1}
+        name: {
+            "value": value,
+            "status": DetailStatus.HEARD if name in heard else DetailStatus.CONFIRMED,
+            "turn": 1,
+        }
         for name, value in details.items()
     }
     need = {"number": 1, "statement": statement}
@@ -181,6 +186,24 @@ async def test_decide_when_a_guard_blocks_a_read_hands_off_as_not_authorized() -
     assert isinstance(decision, HandOff) and decision.reason is HandoffReason.NOT_AUTHORIZED
 
 
+async def test_decide_status_when_a_guard_blocks_the_ticket_read_still_cites_the_ticket_rule() -> (
+    None
+):
+    triage, context, _ = agent(tickets=Stub(Blocked(BlockReason.NOT_AUTHORIZED)))
+
+    decision = await decide(triage, context, facts(ticket_ref="IT-1002"))
+
+    assert isinstance(decision, HandOff) and [r.rule_id for r in decision.rules] == ["auth.6"]
+
+
+async def test_decide_access_when_a_guard_blocks_a_read_hands_off_with_no_citation() -> None:
+    triage, context, _ = agent(tickets=Stub(Blocked(BlockReason.NOT_AUTHORIZED)))
+
+    decision = await decide(triage, context, facts(resource="RES-1", access_level="read-only"))
+
+    assert isinstance(decision, HandOff) and decision.rules == ()
+
+
 async def test_decide_when_the_service_cannot_be_reached_hands_off_as_dependency_down() -> None:
     triage, context, _ = agent(tickets=Stub(ServiceUnreachable()))
 
@@ -315,3 +338,87 @@ async def test_decide_status_by_workspace_with_two_open_tickets_asks_for_the_num
     decision = await decide(triage, context, facts("check my request", resource="RES-1"))
 
     assert isinstance(decision, NeedMore)
+
+
+@pytest.mark.parametrize(
+    ("heard", "details", "slot"),
+    [
+        ("ticket_ref", {"ticket_ref": "IT-1001"}, Slot.TICKET_REF),
+        ("principal", {"principal": "E10001"}, Slot.PRINCIPAL),
+        ("resource", {"resource": "RES-1", "access_level": "read-only"}, Slot.RESOURCE),
+        ("access_level", {"resource": "RES-1", "access_level": "read-only"}, Slot.ACCESS_LEVEL),
+        (
+            "deadline",
+            {"resource": "RES-1", "access_level": "read-only", "deadline": "14:30"},
+            Slot.DEADLINE,
+        ),
+    ],
+)
+async def test_decide_asks_again_for_a_detail_the_caller_has_not_agreed_to(
+    heard: str, details: dict[str, object], slot: Slot
+) -> None:
+    triage, context, _ = agent("CALL-DELEGATE", BEN)
+
+    decision = await decide(triage, context, facts("check", heard=(heard,), **details), BEN)
+
+    assert decision == NeedMore(need_number=1, facts_revision=2, wanted=DetailWanted(slot=slot))
+
+
+async def test_decide_reads_nothing_while_a_detail_is_still_unconfirmed() -> None:
+    triage, context, desk = agent()
+
+    await decide(triage, context, facts(heard=("ticket_ref",), ticket_ref="IT-1002"))
+
+    assert desk.requests == []
+
+
+async def test_decide_uses_a_keyed_detail_as_confirmed() -> None:
+    triage, context, _ = agent()
+    given = facts(ticket_ref="IT-1001").model_copy(deep=True)
+    keyed = given.needs[0].ticket_ref.model_copy(update={"status": DetailStatus.KEYED})  # type: ignore[union-attr]
+    need = given.needs[0].model_copy(update={"ticket_ref": keyed})
+
+    decision = await decide(triage, context, given.model_copy(update={"needs": (need,)}))
+
+    assert isinstance(decision, Proceed) and decision.reference == "IT-1001"
+
+
+async def test_decide_a_delegates_new_request_hands_off_as_delegate_cannot_request() -> None:
+    triage, context, _ = agent("CALL-DELEGATE", BEN)
+    request = facts(principal="E10001", resource="RES-1", access_level="read-only")
+
+    decision = await decide(triage, context, request, BEN)
+
+    assert (
+        isinstance(decision, HandOff) and decision.reason is HandoffReason.DELEGATE_CANNOT_REQUEST
+    )
+
+
+async def test_decide_a_delegates_new_request_cites_the_delegate_rule() -> None:
+    triage, context, _ = agent("CALL-DELEGATE", BEN)
+    request = facts(principal="E10001", resource="RES-1", access_level="read-only")
+
+    decision = await decide(triage, context, request, BEN)
+
+    assert isinstance(decision, HandOff) and [r.rule_id for r in decision.rules] == ["auth.5"]
+
+
+@pytest.mark.parametrize("principal", ["E10003", "E99999"], ids=["not their delegate", "unknown"])
+async def test_decide_a_request_for_someone_the_caller_does_not_act_for_is_not_authorized(
+    principal: str,
+) -> None:
+    triage, context, _ = agent("CALL-DELEGATE", BEN)
+    request = facts(principal=principal, resource="RES-1", access_level="read-only")
+
+    decision = await decide(triage, context, request, BEN)
+
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.NOT_AUTHORIZED
+
+
+async def test_decide_a_request_naming_the_caller_as_the_principal_is_not_refused() -> None:
+    triage, context, _ = agent()
+    request = facts(principal="E10001", resource="RES-1", access_level="contributor")
+
+    decision = await decide(triage, context, request)
+
+    assert isinstance(decision, Proceed)

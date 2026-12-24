@@ -49,7 +49,10 @@ class AccessCase(Contract):
 
 def decide_access(case: AccessCase, book: PolicyBook, config: TriageConfig) -> Decision:
     history = classify_history(
-        case.entitlements, case.resource.resource_id, config.no_decision_marker
+        case.entitlements,
+        case.resource.resource_id,
+        config.no_decision_marker,
+        config.owner_decision_markers,
     )
     if _cannot_be_a_request(history, case.level):
         return _hand_off(case, book)

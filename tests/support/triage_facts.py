@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATASET: dict[str, Any] = json.loads((ROOT / "data/build/dataset.json").read_text("utf-8"))
 LABELS: dict[str, Any] = json.loads((ROOT / "feedback/build_labels.json").read_text("utf-8"))
 
+WITH_DEADLINE = ("A05", "A10", "S03", "S19")  # the callers who state one
 WITHOUT_NUMBER = ("S06", "S15")  # the caller does not have the ticket number
 FOR_SOMEONE = ("S15",)  # a delegate who names the person instead of the ticket
 
@@ -47,24 +48,33 @@ def _status_need(typology: str, truth: dict[str, Any]) -> dict[str, Any]:
     return need
 
 
-def _access_need(label: dict[str, Any], truth: dict[str, Any]) -> dict[str, Any]:
+def _stated_deadline(script: dict[str, Any]) -> str:
+    """The time the caller says, as the recognizer would settle on it: `1630` is 16:30."""
+    digits = next(a for a in script["slots"]["deadline"]["accept"] if a.isdigit() and len(a) == 4)
+    return f"{digits[:2]}:{digits[2:]}"
+
+
+def _access_need(script: dict[str, Any], truth: dict[str, Any]) -> dict[str, Any]:
     need: dict[str, Any] = {
         "number": 1,
         "statement": "i would like access to a workspace",
         "resource": _detail(truth["resource_id"]),
         "access_level": _detail(truth["level"]),
     }
-    if label["deadline"] is not None:
-        need["deadline"] = _detail(label["deadline"])
+    if script["typology"][:3] in WITH_DEADLINE:
+        need["deadline"] = _detail(_stated_deadline(script))
     return need
 
 
 def scripted_call(call_id: str) -> Scripted:
-    script, label = DATASET["scripts"][call_id], LABELS[call_id]
+    script = DATASET["scripts"][call_id]
     call = next(found for found in DATASET["calls"] if found["call_id"] == call_id)
     truth = script["truth"]["needs"][0]
-    build = _status_need if truth["need"] == "status" else _access_need
-    need = build(script["typology"], truth) if truth["need"] == "status" else build(label, truth)
+    need = (
+        _status_need(script["typology"], truth)
+        if truth["need"] == "status"
+        else _access_need(script, truth)
+    )
     number = DATASET["employees"][script["caller"]]["employee_number"]
     facts = CallFacts.model_validate(
         {

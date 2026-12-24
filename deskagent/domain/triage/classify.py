@@ -22,12 +22,14 @@ def classify_need(
     a status word says status, but an access word ("check if I can get access") says request.
     A symptom always means an incident, which later tickets decide.
     """
-    if need.ticket_ref is not None or need.principal is not None:
+    if need.ticket_ref is not None:
         return NeedKind.STATUS
     if need.symptom is not None:
         return NeedKind.INCIDENT
-    if need.access_level is not None:
+    if need.access_level is not None:  # also for someone else: that request is refused later
         return NeedKind.ACCESS
+    if need.principal is not None:
+        return NeedKind.STATUS
     if need.resource is not None:
         asks_status = _mentions(need.statement, status_words)
         return (

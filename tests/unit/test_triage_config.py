@@ -18,6 +18,7 @@ def write(tmp_path: Path, text: str) -> Path:
 GOOD = {
     "open_states": ["pending_owner", "in_fulfillment", "open"],
     "no_decision_marker": "no owner decision recorded",
+    "owner_decision_markers": ["by the owner"],
     "status_words": ["status", "check"],
     "access_words": ["access"],
     "access_group": "GRP-ACCESS",
@@ -47,10 +48,19 @@ def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:
     [
         {"open_states": []},
         {"no_decision_marker": " "},
+        {"owner_decision_markers": []},
+        {"owner_decision_markers": [" "]},
         {"access_group": ""},
         {"surprise": 1},
     ],
-    ids=["no open states", "blank marker", "blank group", "unknown key"],
+    ids=[
+        "no open states",
+        "blank marker",
+        "no owner markers",
+        "blank owner marker",
+        "blank group",
+        "unknown key",
+    ],
 )
 def test_load_triage_config_refuses_a_bad_file(tmp_path: Path, change: dict[str, object]) -> None:
     with pytest.raises(TriageConfigError):

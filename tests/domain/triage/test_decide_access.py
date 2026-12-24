@@ -245,3 +245,10 @@ def test_decide_access_blocked_rule_on_the_note_path_hands_off() -> None:
     decision = decide_access(case(tickets=(ticket("IT-7"),)), book, CONFIG)
 
     assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
+
+
+def test_decide_access_declined_on_a_new_request_still_proposes_it() -> None:
+    """A no to a new request is the orchestrator's to handle: no outcome fits it (G07)."""
+    decision = decide_access(case(declined=True), real_book(), CONFIG)
+
+    assert isinstance(decision, Proceed) and decision.outcome is Outcome.NEW_REQUEST

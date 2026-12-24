@@ -2,10 +2,11 @@
 
 import pytest
 from support.book import real_book
-from support.triage import CONFIG, ticket
+from support.triage import CONFIG, employee, ticket
 
 from deskagent.contracts import (
     CaseType,
+    EmployeeId,
     HandOff,
     HandoffReason,
     NoteAction,
@@ -13,7 +14,7 @@ from deskagent.contracts import (
     Proceed,
 )
 from deskagent.domain.authority import Authority
-from deskagent.domain.triage.authority_handoff import refuse_ticket
+from deskagent.domain.triage.authority_handoff import refuse_request_for_other, refuse_ticket
 from deskagent.domain.triage.decide_status import StatusCase, decide_status
 
 
@@ -134,3 +135,39 @@ def test_decide_status_on_a_finished_ticket_still_names_the_ticket_and_its_group
 @pytest.mark.parametrize("state", ["pending_owner", "in_fulfillment", "open"])
 def test_decide_status_on_an_open_ticket_proposes_a_note(state: str) -> None:
     assert proceeded(ticket=ticket("IT-2310", state=state)).outcome is Outcome.UPDATE_EXISTING
+
+
+def test_refuse_request_for_someone_else_by_a_registered_delegate_is_the_delegate_reason() -> None:
+    decision = refuse_request_for_other(
+        EmployeeId("EMP-2"), employee(EmployeeId("EMP-1"), delegates=("EMP-2",)), real_book(), 1, 4
+    )
+
+    assert decision.reason is HandoffReason.DELEGATE_CANNOT_REQUEST
+
+
+@pytest.mark.parametrize(
+    "target", [None, employee(EmployeeId("EMP-1"))], ids=["unknown", "no delegates"]
+)
+def test_refuse_request_for_someone_else_by_anyone_else_is_not_authorized(target: object) -> None:
+    decision = refuse_request_for_other(EmployeeId("EMP-2"), target, real_book(), 1, 4)  # type: ignore[arg-type]
+
+    assert decision.reason is HandoffReason.NOT_AUTHORIZED
+
+
+def test_refuse_request_for_someone_else_cites_the_delegate_rule_and_goes_to_the_app_queue() -> (
+    None
+):
+    decision = refuse_request_for_other(EmployeeId("EMP-2"), None, real_book(), 1, 4)
+
+    assert ([rule.rule_id for rule in decision.rules], decision.queue) == (
+        ["auth.5"],
+        "Q-APP-FOLLOWUP",
+    )
+
+
+def test_refuse_request_for_someone_else_with_a_blocked_rule_still_refuses() -> None:
+    book = real_book(reword=("DESK-AUTH-2026", "5"))
+
+    decision = refuse_request_for_other(EmployeeId("EMP-2"), None, book, 1, 4)
+
+    assert (decision.queue, decision.rules) == ("Q-APP-FOLLOWUP", ())

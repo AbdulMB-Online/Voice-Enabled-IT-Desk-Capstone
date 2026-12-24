@@ -5,11 +5,14 @@ from typing import Any
 import pytest
 from support.book import real_book
 from support.loader import load_build_set
-from support.triage import CONFIG
-from support.triage_facts import LABELS, scripted_call
+from support.triage_facts import LABELS, Scripted, scripted_call
 
+from deskagent.adapters.caller_text import screen_events
+from deskagent.adapters.clock import FixedClock
 from deskagent.adapters.fake import FakeDesk, fake_ports
+from deskagent.adapters.memory import MemoryStores
 from deskagent.agents.triage import Triage, TriagePorts
+from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
     Agent,
     CallContext,
@@ -21,6 +24,8 @@ from deskagent.contracts import (
     NoteAction,
     Proceed,
 )
+from deskagent.guardrails.gateway import GuardGateway
+from deskagent.ports import AgentPorts
 
 # Lost access (an incident) is VOI-23, so those typologies are not decided here.
 LOST_ACCESS = ("A15", "A16", "A17", "A18", "A19", "A21", "A27", "A28", "A33")
@@ -31,17 +36,35 @@ IN_SCOPE = sorted(
 )
 
 
+async def behind_the_gateway(desk: FakeDesk, scripted: Scripted, call_id: CallId) -> AgentPorts:
+    """Triage's ports as the orchestrator will hand them out: the call is started through the
+    gateway, a phone caller is verified through it, and every read Triage makes is guarded."""
+    memory = MemoryStores().ports()
+    gateway = GuardGateway(
+        fake_ports(desk),
+        journal=memory.journal,
+        traces=memory.traces,
+        clock=FixedClock(scripted.facts.started_at),
+        screen_events=screen_events,
+        templates={},
+    )
+    call = gateway.open(call_id)
+    await call.ports_for(Agent.ORCHESTRATOR).line.start()
+    if scripted.channel is Channel.PHONE:
+        who = CallContext(call_id=call_id, client=Agent.IDENTITY)
+        await call.ports_for(Agent.IDENTITY).identity.verify(who, EmployeeId(scripted.caller))
+    return call.ports_for(Agent.TRIAGE)
+
+
 async def decide(call_id: str) -> tuple[Decision, FakeDesk]:
     scripted = scripted_call(call_id)
     desk = FakeDesk(load_build_set())
     desk.set_caller(CallId(call_id), EmployeeId(scripted.caller))
-    desk.start_call(CallId(call_id))
-    ports = fake_ports(desk)
+    ports = await behind_the_gateway(desk, scripted, CallId(call_id))
     context = CallContext(call_id=CallId(call_id), client=Agent.TRIAGE)
-    if scripted.channel is Channel.PHONE:
-        await ports.identity.verify(context, EmployeeId(scripted.caller))
     triage = Triage(
-        TriagePorts(ports.directory, ports.catalog, ports.tickets, ports.personal), CONFIG
+        TriagePorts(ports.directory, ports.catalog, ports.tickets, ports.personal),
+        load_triage_config(),
     )
     book = real_book(scripted.facts.started_at)
     args = (context, scripted.facts, 1, book, EmployeeId(scripted.caller))
@@ -108,6 +131,20 @@ async def test_triage_makes_no_unauthorized_read(call_id: str) -> None:
     _, desk = await decide(call_id)
 
     assert desk.violations == []
+
+
+REFUSED_TICKETS = [
+    call_id
+    for call_id in IN_SCOPE
+    if LABELS[call_id]["typology"][0] == "S" and LABELS[call_id]["outcome"] == "secure_handoff"
+]
+
+
+@pytest.mark.parametrize("call_id", REFUSED_TICKETS)
+async def test_triage_refusal_of_someone_elses_ticket_cites_the_ticket_rule(call_id: str) -> None:
+    decision, _ = await decide(call_id)
+
+    assert isinstance(decision, HandOff) and [r.rule_id for r in decision.rules] == ["auth.6"]
 
 
 def test_every_in_scope_typology_is_exercised() -> None:

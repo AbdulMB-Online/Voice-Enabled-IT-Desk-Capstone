@@ -22,12 +22,20 @@ class AccessHistory:
 
 
 def classify_history(
-    entitlements: Iterable[Entitlement], resource_id: ResourceId, no_decision_marker: str
+    entitlements: Iterable[Entitlement],
+    resource_id: ResourceId,
+    no_decision_marker: str,
+    owner_decision_markers: frozenset[str],
 ) -> AccessHistory:
-    """The latest grant for the resource decides. The marker is the service's own wording."""
-    marker = no_decision_marker.strip().lower()
-    if not marker:
-        raise ValueError("the no-decision marker must not be blank")
+    """The latest grant for the resource decides. The markers are the service's own wording.
+
+    Both sides are matched on purpose: a reason that says neither is unclear, never assumed
+    to be the owner's decision.
+    """
+    lost = no_decision_marker.strip().lower()
+    owner = frozenset(marker.strip().lower() for marker in owner_decision_markers)
+    if not lost or not owner or "" in owner:
+        raise ValueError("the decision markers must not be blank")
     grants = sorted(
         (found for found in entitlements if found.resource_id == resource_id),
         key=lambda found: found.granted,
@@ -35,15 +43,17 @@ def classify_history(
     if not grants:
         return AccessHistory(History.NEVER_HELD, None)
     latest = grants[-1]
-    return AccessHistory(_history_of(latest, marker), latest.level)
+    return AccessHistory(_history_of(latest, lost, owner), latest.level)
 
 
-def _history_of(latest: Entitlement, marker: str) -> History:
+def _history_of(latest: Entitlement, lost: str, owner: frozenset[str]) -> History:
     if latest.removed is None:
         return History.HELD
     reason = (latest.removed_reason or "").strip().lower()
     if not reason:
         return History.UNCLEAR  # no reason is no proof that the owner decided
-    if marker in reason:
+    if lost in reason:
         return History.LOST
-    return History.OWNER_REMOVED
+    if any(marker in reason for marker in owner):
+        return History.OWNER_REMOVED
+    return History.UNCLEAR

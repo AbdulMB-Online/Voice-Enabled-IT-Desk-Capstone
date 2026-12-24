@@ -24,6 +24,10 @@ def need(statement: str = "hello", **details: object) -> Need:
         ({"ticket_ref": "IT-1"}, NeedKind.STATUS),
         ({"ticket_ref": "IT-1", "resource": "RES-1"}, NeedKind.STATUS),
         ({"principal": "E123"}, NeedKind.STATUS),
+        (
+            {"principal": "E123", "resource": "RES-1", "access_level": AccessLevel.READ_ONLY},
+            NeedKind.ACCESS,
+        ),
         ({"resource": "RES-1", "access_level": AccessLevel.READ_ONLY}, NeedKind.ACCESS),
         ({"symptom": "slow", "service": "SVC-1"}, NeedKind.INCIDENT),
         ({"service": "SVC-1"}, NeedKind.INCIDENT),
@@ -33,6 +37,7 @@ def need(statement: str = "hello", **details: object) -> Need:
         "ticket",
         "ticket and workspace",
         "someone else's request",
+        "request for someone else",
         "workspace and level",
         "symptom",
         "service",

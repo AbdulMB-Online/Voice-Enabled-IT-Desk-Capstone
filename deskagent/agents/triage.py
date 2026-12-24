@@ -13,6 +13,7 @@ from deskagent.contracts import (
     CaseType,
     Count,
     Decision,
+    DetailStatus,
     DetailWanted,
     EmployeeId,
     EmployeeNumber,
@@ -24,7 +25,7 @@ from deskagent.contracts import (
     TicketRef,
 )
 from deskagent.domain.authority import Authority, TicketRequester, for_ticket
-from deskagent.domain.triage.authority_handoff import refuse_ticket
+from deskagent.domain.triage.authority_handoff import refuse_request_for_other, refuse_ticket
 from deskagent.domain.triage.classify import NeedKind, classify_need
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.domain.triage.decide_access import AccessCase, decide_access
@@ -86,12 +87,17 @@ class Triage:
         marks = (need_number, facts.revision)
         if caller is None:
             return hand_off(book, case_type, HandoffReason.NOT_AUTHORIZED, *marks)
+        unconfirmed = _unconfirmed(need, kind)
+        if unconfirmed is not None:  # a detail the caller has not agreed to is not acted on
+            return _ask(*marks, unconfirmed)
         try:
             if kind is NeedKind.STATUS:
                 return await self._status(context, facts, need, book, caller, declined)
             if kind is NeedKind.ACCESS:
                 return await self._access(context, facts, need, book, caller, declined)
         except (Blocked, NotAuthorized):
+            if kind is NeedKind.STATUS:  # a guard may stop the read before our own check does
+                return refuse_ticket(Authority.NOT_AUTHORIZED, book, case_type, *marks)
             return hand_off(book, case_type, HandoffReason.NOT_AUTHORIZED, *marks)
         except NotFound:
             return hand_off(book, case_type, HandoffReason.RECORD_NOT_FOUND, *marks)
@@ -122,9 +128,7 @@ class Triage:
             found = await self._ports.directory.find_by_number(
                 context, EmployeeNumber(need.principal.value)
             )
-            if (
-                found is None
-            ):  # refused like a real person who is no delegate, so numbers are not probed
+            if found is None:  # refused like a real person, so numbers are not probed
                 return refuse_ticket(Authority.UNKNOWN, book, CaseType.STATUS_FOLLOWUP, *marks)
             owner = found.employee_id
         ticket = await self._ticket(context, need, caller, owner)
@@ -195,6 +199,12 @@ class Triage:
     ) -> Decision:
         if need.resource is None:
             return _ask(need.number, facts.revision, Slot.RESOURCE)
+        if need.principal is not None:
+            target = await self._ports.directory.find_by_number(
+                context, EmployeeNumber(need.principal.value)
+            )
+            if target is None or target.employee_id != caller:  # never a request for someone else
+                return refuse_request_for_other(caller, target, book, need.number, facts.revision)
         resource = await self._ports.catalog.resource(context, need.resource.value)
         case = AccessCase(
             need_number=need.number,
@@ -217,6 +227,30 @@ def _need(facts: CallFacts, number: Count) -> Need:
     if found is None:
         raise UnknownNeed
     return found
+
+
+_USABLE = frozenset({DetailStatus.CONFIRMED, DetailStatus.KEYED})
+
+
+def _unconfirmed(need: Need, kind: NeedKind) -> Slot | None:
+    """The first detail Triage would use that the caller has only been heard to say."""
+    used: tuple[tuple[Slot, DetailStatus | None], ...] = ()
+    if kind is NeedKind.STATUS:
+        used = (
+            (Slot.TICKET_REF, need.ticket_ref.status if need.ticket_ref else None),
+            (Slot.PRINCIPAL, need.principal.status if need.principal else None),
+            (Slot.RESOURCE, need.resource.status if need.resource else None),
+        )
+    if kind is NeedKind.ACCESS:
+        used = (
+            (Slot.RESOURCE, need.resource.status if need.resource else None),
+            (Slot.ACCESS_LEVEL, need.access_level.status if need.access_level else None),
+            (Slot.PRINCIPAL, need.principal.status if need.principal else None),
+            (Slot.DEADLINE, need.deadline.status if need.deadline else None),
+        )
+    return next(
+        (slot for slot, status in used if status is not None and status not in _USABLE), None
+    )
 
 
 def _ask(need_number: Count, facts_revision: Count, slot: Slot) -> NeedMore:

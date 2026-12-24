@@ -40,6 +40,16 @@ A refusal carries no detail of the ticket.
 
 Triage proposes `update_existing` with a `NoteAction` before the caller answers. The orchestrator reads it back. If the caller says no, it calls `decide` again with `declined=True` and Triage returns `status_only` with no write. A ticket whose state is not in `open_states` (closed, fulfilled, rejected, or one we do not know) gets `status_only` straight away, with no note proposed. A write still needs the caller's yes for that exact action and target, which the gateway enforces.
 
+A caller's no applies only to a note. `declined=True` on a new request changes nothing: Triage still proposes the request, because no outcome fits a declined request (G07), so the orchestrator must write nothing and handle that call itself.
+
+## Details Triage will not use
+
+A ticket number, workspace, access level, principal or deadline that is only `heard` returns `NeedMore` for that slot before any read. `confirmed` and `keyed` details are used.
+
+## A request for someone else
+
+A need with a principal, a workspace and an access level hands off, citing `auth.5`: `DELEGATE_CANNOT_REQUEST` when the caller is on the principal's delegate list, otherwise `NOT_AUTHORIZED` (also for a number the directory does not know).
+
 ## Rules cited
 
 | Decision | Rules |
@@ -48,6 +58,7 @@ Triage proposes `update_existing` with a `NoteAction` before the caller answers.
 | Note on an open request | `access.2`, plus `access.5` with a deadline |
 | Declined note on an open request | `access.2`, `records.1` |
 | Status | `records.1`, plus `auth.5` for a registered delegate |
+| Refused request for someone else | `auth.5` |
 | Refused ticket | `auth.6` (left out if that rule is blocked, since a missing citation never opens a record) |
 
 ## Modules
@@ -55,7 +66,7 @@ Triage proposes `update_existing` with a `NoteAction` before the caller answers.
 | Module | Job |
 |---|---|
 | `domain/triage/classify.py` | Status, access, incident or unclear, from the need's details |
-| `domain/triage/access_history.py` | Never held, held, owner removed, lost, unclear. The latest grant decides. The marker for "no owner decision" is config |
+| `domain/triage/access_history.py` | Never held, held, owner removed, lost, unclear. The latest grant decides. Both the "no owner decision" marker and the owner-decision markers are config, and a reason matching neither is unclear |
 | `domain/triage/approver.py` | The owner, or the delegate approver on a day of leave (both ends count) |
 | `domain/triage/open_request.py` | The caller's open request on a workspace. The open states are config |
 | `domain/triage/decide_access.py`, `decide_status.py` | The decisions, as pure functions over records already read |
@@ -65,4 +76,4 @@ Triage proposes `update_existing` with a `NoteAction` before the caller answers.
 
 ## Tests
 
-`tests/component/test_triage_build_set.py` runs Triage on 74 build-set calls (every S and A typology except lost access) and compares each decision with its label. The facts come from `tests/support/triage_facts.py`, which reads the caller scripts. Production code never does.
+`tests/component/test_triage_build_set.py` runs Triage on 74 build-set calls (every S and A typology except lost access) through the guard gateway, with the shipped `triage.json`, and compares each decision with its label. The facts come from `tests/support/triage_facts.py`, which reads the caller scripts. Production code never does.

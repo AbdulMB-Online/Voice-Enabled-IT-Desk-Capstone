@@ -20,6 +20,7 @@ class _File(Contract):
 
     open_states: frozenset[str] = Field(min_length=1)
     no_decision_marker: str
+    owner_decision_markers: frozenset[str] = Field(min_length=1)
     status_words: frozenset[str]
     access_words: frozenset[str]
     access_group: str
@@ -30,6 +31,13 @@ class _File(Contract):
         if not value.strip():
             raise ValueError("blank")
         return value
+
+    @field_validator("owner_decision_markers")
+    @classmethod
+    def _none_blank(cls, values: frozenset[str]) -> frozenset[str]:
+        if any(not value.strip() for value in values):
+            raise ValueError("blank")
+        return values
 
 
 def load_triage_config(path: Path = DEFAULT_FILE) -> TriageConfig:
@@ -43,6 +51,7 @@ def load_triage_config(path: Path = DEFAULT_FILE) -> TriageConfig:
     return TriageConfig(
         open_states=file.open_states,
         no_decision_marker=file.no_decision_marker,
+        owner_decision_markers=frozenset(m.lower() for m in file.owner_decision_markers),
         status_words=frozenset(word.lower() for word in file.status_words),
         access_words=frozenset(word.lower() for word in file.access_words),
         access_group=GroupId(file.access_group),

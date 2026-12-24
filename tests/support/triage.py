@@ -21,6 +21,7 @@ CALL_DATE = date(2026, 11, 9)
 CONFIG = TriageConfig(
     open_states=frozenset({"pending_owner", "in_fulfillment", "open"}),
     no_decision_marker="no owner decision recorded",
+    owner_decision_markers=frozenset({"by the workspace owner", "by the owner"}),
     status_words=frozenset({"status", "check"}),
     access_words=frozenset({"access"}),
     access_group=GroupId("GRP-ACCESS"),
@@ -40,7 +41,11 @@ def resource(levels: tuple[AccessLevel, ...] = (AccessLevel.READ_ONLY, AccessLev
     )
 
 
-def employee(ref: EmployeeId = OWNER, leave: dict[str, object] | None = None) -> Employee:
+def employee(
+    ref: EmployeeId = OWNER,
+    leave: dict[str, object] | None = None,
+    delegates: tuple[str, ...] = (),
+) -> Employee:
     return Employee.model_validate(
         {
             "employee_id": ref,
@@ -51,6 +56,7 @@ def employee(ref: EmployeeId = OWNER, leave: dict[str, object] | None = None) ->
             "department": "d",
             "title": "t",
             "out_of_office": leave,
+            "delegates": delegates,
         }
     )
 
