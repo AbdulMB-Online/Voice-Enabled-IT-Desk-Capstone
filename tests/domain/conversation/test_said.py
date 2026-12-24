@@ -3,7 +3,7 @@
 import pytest
 
 from deskagent.contracts import HeardText, RedactedText, Slot
-from deskagent.domain.conversation.said import aligned, leftover, was_said
+from deskagent.domain.conversation.said import aligned, leftover, means_the_same_alone, was_said
 
 FILLER = frozenset({"its", "the", "i", "and", "it", "by", "need", "of", "us", "in"})
 
@@ -81,3 +81,47 @@ def test_aligned_long_phrase_still_finds_its_place_in_another_guess() -> None:
     guesses = (heard(phrase), heard(phrase.replace("window", "widow", 1)))
 
     assert len(aligned(phrase, guesses, minimum=0.7)) == 2
+
+
+def test_was_said_curly_apostrophe_is_the_same_word() -> None:
+    assert was_said("it\u2019s freezing", (heard("it's freezing"),))
+
+
+@pytest.mark.parametrize(
+    ("slot", "phrase", "text"),
+    [
+        (Slot.DEADLINE, "three pm", "some time after three pm"),
+        (Slot.DEADLINE, "three pm", "between two and three pm"),
+        (Slot.ACCESS_LEVEL, "read only", "not read only"),
+        (Slot.ACCESS_LEVEL, "read only", "i don't need read only"),
+        (Slot.ACCESS_LEVEL, "contributor", "read only or contributor"),
+        (Slot.RESOURCE, "larkspur glen", "larkspur glen or juniper lane"),
+        (Slot.RESOURCE, "larkspur glen", "juniper lane instead of larkspur glen"),
+        (Slot.SCOPE, "three", "me and three others by noon"),
+        (Slot.SCOPE, "three", "everyone on floor three"),
+        (Slot.SCOPE, "just me", "it's not just me"),
+        (Slot.SYMPTOM, "open", "it doesn't open"),
+        (Slot.WORKED_BEFORE, "worked before", "it hasn't worked before"),
+        (Slot.TICKET_REF, "nine six three five", "four nine six three five"),
+    ],
+)
+def test_means_the_same_alone_words_the_rest_would_change_do_not(
+    slot: Slot, phrase: str, text: str
+) -> None:
+    assert not means_the_same_alone(slot, phrase, (heard(text),))
+
+
+@pytest.mark.parametrize(
+    ("slot", "phrase", "text"),
+    [
+        (Slot.DEADLINE, "three pm", "i need it by three pm"),
+        (Slot.RESOURCE, "larkspur glen", "i can not get into larkspur glen"),
+        (Slot.RESOURCE, "larkspur glen", "i don't have larkspur glen"),
+        (Slot.RESOURCE, "larkspur glen", "larkspur glen or something"),
+        (Slot.SCOPE, "me and three others", "me and three others since nine"),
+        (Slot.SYMPTOM, "crashes", "it freezes or crashes"),
+        (Slot.TICKET_REF, "four nine six three", "oh four nine six three"),
+    ],
+)
+def test_means_the_same_alone_plain_words_do(slot: Slot, phrase: str, text: str) -> None:
+    assert means_the_same_alone(slot, phrase, (heard(text),))

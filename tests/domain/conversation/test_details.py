@@ -31,6 +31,10 @@ from deskagent.domain.conversation.details import (
         ("me and three people on my team", 4),
         ("we are seven in total", 7),
         ("just twelve", 12),
+        ("oh just me", 1),
+        ("three people and me", 4),
+        ("two others plus myself", 3),
+        ("just me and two others", 3),
         ("hold on, the two people beside me have the same thing", 3),
         ("two others here have lost it too so it's three of us", 3),
     ],
@@ -53,6 +57,7 @@ def test_affected_count_clear_answer_includes_the_caller(text: str, count: int) 
         "zero",
         "since nine it's been just me",
         "only my team",
+        "just me and my manager",
         "everyone on floor three",
         "it's been down since nine",
         "building four",
@@ -74,6 +79,7 @@ def test_affected_count_unclear_answer_is_not_guessed(text: str) -> None:
         ("three oh five p.m.", "15:05"),
         ("I am hoping for nine forty five am", "09:45"),
         ("by noon", "12:00"),
+        ("oh three pm", "15:00"),
         ("half past three pm", "15:30"),
         ("quarter past nine am", "09:15"),
         ("a quarter to five pm", "16:45"),
@@ -133,7 +139,15 @@ def test_access_level_named_level_is_read(text: str, level: AccessLevel) -> None
 
 
 @pytest.mark.parametrize(
-    "text", ["", "I need only a day", "not read only", "read only or contributor", "full access"]
+    "text",
+    [
+        "",
+        "I need only a day",
+        "not read only",
+        "I don't need read only",
+        "read only or contributor",
+        "full access",
+    ],
 )
 def test_access_level_unclear_level_is_not_guessed(text: str) -> None:
     assert access_level(text, minimum=0.85) is None
@@ -163,6 +177,7 @@ def test_yes_or_no_unclear_answer_is_not_guessed(text: str) -> None:
         ("yes", True),
         ("it worked yesterday", True),
         ("I had it before", True),
+        ("it's not working now but it was fine before", True),
         ("it was working this morning", True),
         ("no it's new to me", False),
         ("I have never had it", False),
@@ -182,6 +197,9 @@ def test_worked_before_clear_answer_is_read(text: str, answer: bool) -> None:
         "no it was working fine yesterday",
         "yes it has never worked",
         "it hasn't worked since yesterday",
+        "this is the first time it's happened",
+        "I've never had a problem before",
+        "never worked at home but it worked in the office",
     ],
 )
 def test_worked_before_unclear_answer_is_not_guessed(text: str) -> None:

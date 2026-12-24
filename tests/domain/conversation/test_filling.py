@@ -104,3 +104,17 @@ def test_keeps_another_only_an_agreed_different_value_stands_in_the_way(
     status: DetailStatus, value: str, kept: bool
 ) -> None:
     assert keeps_another(with_resource(status), Slot.RESOURCE, value, need_number=1) is kept
+
+
+def test_keeps_another_the_site_of_an_agreed_building_agrees_with_it() -> None:
+    building = Location.model_validate({"site_id": "SITE-1", "building_id": "BLD-1"})
+    facts = put(
+        with_resource(DetailStatus.HEARD), Slot.LOCATION, building, turn=1, need_number=None
+    )
+    assert facts.location is not None
+    agreed = facts.location.model_copy(update={"status": DetailStatus.CONFIRMED})
+    facts = facts.model_copy(update={"location": agreed})
+
+    site = Location.model_validate({"site_id": "SITE-1"})
+
+    assert not keeps_another(facts, Slot.LOCATION, site, need_number=None)

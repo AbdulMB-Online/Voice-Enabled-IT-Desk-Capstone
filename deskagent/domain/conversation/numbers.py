@@ -2,6 +2,8 @@
 
 import re
 
+from deskagent.domain.conversation.wording import denied_from, without_apostrophes
+
 _ONES = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 _TEENS = (
     "ten",
@@ -29,23 +31,33 @@ _NOT_A_DIGIT = frozenset(_TEENS + _TENS) | _TOO_LARGE
 _MISSING_DIGIT = frozenset({"something", "somethings", "whatever", "withheld"})
 NUMBER_WORDS = frozenset(_VALUE) | frozenset(_REPEAT) | _TOO_LARGE
 _ORDINARY_ALONE = frozenset({"one", "oh"})  # "that one", "oh, I see"
+# "Oh, four four seven one": an "oh" after nothing but these is not a zero.
+_OPENERS = frozenset(
+    {"oh", "ah", "um", "uh", "er", "well", "yes", "yeah", "no", "ok", "okay", "sorry"}
+)
 _ORDINARY_ONE = re.compile(r"\b(?:this|that|which|no) one\b")
 
 
 def pieces(text: str) -> list[str]:
     """Words and numbers, with apostrophes dropped and "E79510" split into its two parts."""
-    return re.findall(r"[a-z]+|[0-9]+", re.sub(r"['\u2019]", "", text.lower()))
+    return re.findall(r"[a-z]+|[0-9]+", without_apostrophes(text.lower()))
 
 
 def digits_said(text: str) -> str | None:
-    """The one number spelled out digit by digit. Two numbers, or part of one, is unclear."""
+    """The one number spelled out digit by digit. Two numbers, or part of one, is unclear.
+
+    A number the caller ruled out, as in "not one two", does not count.
+    """
     said = pieces(text)
+    while "oh" in said and set(said[: said.index("oh")]) <= _OPENERS:
+        said.remove("oh")
     if (_NOT_A_DIGIT | _MISSING_DIGIT) & set(said):
         return None
     runs: list[str] = [""]
     ordinary: list[bool] = [False]
+    ruled_out: list[bool] = [False]
     repeat = 1
-    for piece in said:
+    for position, piece in enumerate(said):
         digits = piece if piece.isdecimal() else _DIGIT.get(piece)
         if digits is None and repeat > 1:
             return None  # "double" with nothing to repeat
@@ -54,11 +66,18 @@ def digits_said(text: str) -> str | None:
         elif digits is None:
             runs.append("")
             ordinary.append(False)
+            ruled_out.append(False)
         else:
+            if not runs[-1]:
+                ruled_out[-1] = denied_from(said, position) is not None
             ordinary[-1] = not runs[-1] and piece in _ORDINARY_ALONE
             runs[-1] += digits[0] * (repeat - 1) + digits
             repeat = 1
-    numbers = [run for run, alone in zip(runs, ordinary, strict=True) if run and not alone]
+    numbers = [
+        run
+        for run, alone, denied in zip(runs, ordinary, ruled_out, strict=True)
+        if run and not alone and not denied
+    ]
     return numbers[0] if len(numbers) == 1 and repeat == 1 else None
 
 
@@ -72,6 +91,8 @@ def with_figures(text: str) -> str | None:
     written: list[str] = []
     tens_open = False
     for piece in pieces(text):
+        if piece == "oh" and not (written and written[-1].isdecimal()):
+            continue  # said in surprise, not as a zero
         if piece in _TOO_LARGE:
             return None
         value = _VALUE.get(piece)
