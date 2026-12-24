@@ -23,6 +23,7 @@ class _File(Contract):
     minimum_alignment: float = Field(gt=0, le=1)
     reask_limit: int = Field(ge=0)
     ticket_prefix: str
+    minimum_ticket_digits: int = Field(ge=1)
     filler_words: frozenset[str]
     reply_words: frozenset[str]
 
@@ -57,5 +58,6 @@ def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
         minimum_alignment=file.minimum_alignment,
         reask_limit=file.reask_limit,
         ticket_prefix=file.ticket_prefix,
+        minimum_ticket_digits=file.minimum_ticket_digits,
         reply_words=filler | {word.lower() for word in file.reply_words},
     )

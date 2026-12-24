@@ -29,6 +29,7 @@ _NOT_A_DIGIT = frozenset(_TEENS + _TENS) | _TOO_LARGE
 _MISSING_DIGIT = frozenset({"something", "somethings", "whatever", "withheld"})
 NUMBER_WORDS = frozenset(_VALUE) | frozenset(_REPEAT) | _TOO_LARGE
 _ORDINARY_ALONE = frozenset({"one", "oh"})  # "that one", "oh, I see"
+_ORDINARY_ONE = re.compile(r"\b(?:this|that|which|no) one\b")
 
 
 def pieces(text: str) -> list[str]:
@@ -59,6 +60,11 @@ def digits_said(text: str) -> str | None:
             repeat = 1
     numbers = [run for run, alone in zip(runs, ordinary, strict=True) if run and not alone]
     return numbers[0] if len(numbers) == 1 and repeat == 1 else None
+
+
+def mentions_number(text: str) -> bool:
+    said = pieces(_ORDINARY_ONE.sub("", " ".join(pieces(text))))
+    return any(piece.isdecimal() or piece in NUMBER_WORDS - {"oh"} for piece in said)
 
 
 def with_figures(text: str) -> str | None:

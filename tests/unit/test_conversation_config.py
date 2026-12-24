@@ -14,6 +14,7 @@ GOOD = {
     "minimum_alignment": 0.5,
     "reask_limit": 2,
     "ticket_prefix": "IT-",
+    "minimum_ticket_digits": 4,
     "filler_words": ["The"],
     "reply_words": ["Sat"],
 }
@@ -32,6 +33,7 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         minimum_alignment=0.5,
         reask_limit=2,
         ticket_prefix="IT-",
+        minimum_ticket_digits=4,
         reply_words=frozenset({"the", "sat"}),
     )
 
@@ -47,6 +49,7 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         {"minimum_alignment": 2},
         {"reask_limit": -1},
         {"ticket_prefix": " "},
+        {"minimum_ticket_digits": 0},
         {"unknown": 1},
     ],
 )

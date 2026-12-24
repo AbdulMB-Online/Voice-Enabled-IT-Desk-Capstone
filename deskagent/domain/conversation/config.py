@@ -16,4 +16,5 @@ class ConversationSettings:
     minimum_alignment: float  # how alike two guesses must be to be about the same words
     reask_limit: int  # how often an unclear detail is asked for again before a handoff
     ticket_prefix: str  # callers say the digits, records hold the whole reference
+    minimum_ticket_digits: int  # fewer are not a reference: "three days ago"
     reply_words: frozenset[str]  # ordinary words that add nothing to an answer

@@ -74,3 +74,10 @@ def test_leftover_other_details_are_left(
     slot: Slot, text: str, used: tuple[str, ...], left: tuple[str, ...]
 ) -> None:
     assert leftover(slot, text, used, FILLER) == left
+
+
+def test_aligned_long_phrase_still_finds_its_place_in_another_guess() -> None:
+    phrase = " ".join(f"window freezes whenever somebody opens document {n}" for n in range(8))
+    guesses = (heard(phrase), heard(phrase.replace("window", "widow", 1)))
+
+    assert len(aligned(phrase, guesses, minimum=0.7)) == 2

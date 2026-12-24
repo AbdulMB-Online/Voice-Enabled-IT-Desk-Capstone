@@ -15,11 +15,17 @@ _COUNTED = NUMBER_WORDS | {
 }
 _ANSWER_WORDS: Mapping[Slot, frozenset[str]] = {
     Slot.EMPLOYEE_ID: NUMBER_WORDS | {"e", "employee", "number"},
-    Slot.PRINCIPAL: NUMBER_WORDS | {"e", "employee", "number"},
+    Slot.PRINCIPAL: NUMBER_WORDS | {"e", "employee", "number", "ticket", "request"},
     Slot.TICKET_REF: NUMBER_WORDS | {"it", "ticket", "number"},
     Slot.SCOPE: _COUNTED,
     Slot.LOCATION: _PLACED,
-    Slot.DEADLINE: NUMBER_WORDS | {"am", "pm", "m", "p", "a", "noon", "midday", "deadline", "rush"},
+    Slot.DEADLINE: NUMBER_WORDS
+    | {"am", "pm", "m", "p", "a", "noon", "midday", "half", "quarter", "past", "minutes"}
+    | {"deadline", "rush", "hurry", "urgent"},
+    Slot.WORKED_BEFORE: frozenset(
+        {"worked", "working", "fine", "used", "before", "yesterday", "never", "new", "first"}
+        | {"time", "ever", "havent", "didnt", "hasnt", "hadnt", "wasnt"}
+    ),
     Slot.ACCESS_LEVEL: frozenset(
         word for level in AccessLevel for word in pieces(level.value.replace("-", " "))
     ),

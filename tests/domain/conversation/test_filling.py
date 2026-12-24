@@ -6,7 +6,7 @@ import pytest
 
 from deskagent.contracts import CallFacts, CallId, Channel, Detail, Location, RedactedText, Slot
 from deskagent.contracts.enums import DetailStatus
-from deskagent.domain.conversation.filling import add_need, put, revised
+from deskagent.domain.conversation.filling import add_need, keeps_another, put, revised
 
 EMPTY = CallFacts(
     call_id=CallId("CALL-1"),
@@ -89,3 +89,18 @@ def test_revised_changed_facts_go_up_by_one() -> None:
 
 def test_revised_unchanged_facts_keep_their_revision() -> None:
     assert revised(EMPTY, EMPTY).revision == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "value", "kept"),
+    [
+        (DetailStatus.CONFIRMED, "RES-2", True),
+        (DetailStatus.KEYED, "RES-2", True),
+        (DetailStatus.CONFIRMED, "RES-1", False),
+        (DetailStatus.HEARD, "RES-2", False),
+    ],
+)
+def test_keeps_another_only_an_agreed_different_value_stands_in_the_way(
+    status: DetailStatus, value: str, kept: bool
+) -> None:
+    assert keeps_another(with_resource(status), Slot.RESOURCE, value, need_number=1) is kept

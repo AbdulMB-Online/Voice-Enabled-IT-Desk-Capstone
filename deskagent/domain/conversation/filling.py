@@ -33,6 +33,16 @@ def put(
     return facts.model_copy(update={"needs": needs})
 
 
+def keeps_another(facts: CallFacts, slot: Slot, value: object, *, need_number: int | None) -> bool:
+    """Whether the caller already agreed to, or keyed in, a different value."""
+    if slot in _OF_THE_CALL:
+        current = getattr(facts, _OF_THE_CALL[slot])
+    else:
+        need = next((need for need in facts.needs if need.number == need_number), None)
+        current = getattr(need, slot.value, None)
+    return current is not None and current.status in _KEPT and current.value != value
+
+
 def _with_detail(holder: HolderT, field: str, value: object, turn: int) -> HolderT:
     current = getattr(holder, field)
     if current is not None and (current.status in _KEPT or current.value == value):

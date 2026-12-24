@@ -45,7 +45,10 @@ def closest_run(text: str, name: str) -> tuple[tuple[str, ...], float]:
         for start in range(len(spoken))
         for end in range(start + 1, min(len(spoken), start + longest) + 1)
     )
-    fits = ((run, SequenceMatcher(None, "".join(run), target).ratio()) for run in runs)
+    # Without autojunk off, letters that are common in a long phrase would be ignored.
+    fits = (
+        (run, SequenceMatcher(None, "".join(run), target, autojunk=False).ratio()) for run in runs
+    )
     return max(fits, key=lambda fit: fit[1], default=((), 0.0))
 
 
