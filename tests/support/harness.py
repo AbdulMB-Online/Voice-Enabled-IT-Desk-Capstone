@@ -11,7 +11,6 @@ from typing import Protocol
 from pydantic import SecretStr
 
 from deskagent.adapters.fake import CallerReply, FakeCaller, FakeDesk, fake_ports
-from deskagent.adapters.mock_service import service_ports
 from deskagent.contracts import (
     ActionTarget,
     Agent,
@@ -27,7 +26,7 @@ from deskagent.contracts import (
 )
 from deskagent.ports import ServicePorts
 from support.loader import load_world
-from support.service import VIOLATIONS, mock_service, service_settings
+from support.service import VIOLATIONS, connected, mock_service
 from support.world import small_dataset
 
 
@@ -190,5 +189,5 @@ async def service_harness(folder: Path) -> AsyncIterator[Harness]:
     (folder / "dataset.json").write_text(json.dumps(small_dataset()), encoding="utf-8")
     state = folder / "state.sqlite"
     with mock_service(folder, state) as url:
-        async with service_ports(service_settings(url)) as ports:
+        async with connected(url) as ports:
             yield ServiceHarness(ports, state)

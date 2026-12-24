@@ -23,6 +23,8 @@ ERRORS = [
     ports.StoreConflict,
     ports.StoreUnavailable,
     ports.ActionNotPermitted,
+    ports.CircuitOpen,
+    ports.AuthorityNotChecked,
 ]
 
 
@@ -52,7 +54,12 @@ def test_only_lost_connections_count_as_transport_failures() -> None:
         ports.VerificationOutcomeUnknown,
         ports.TurnOutcomeUnknown,
         ports.WriteAnswerLost,
+        ports.CircuitOpen,  # by kind only: the breaker that raises it never counts it
     }
+
+
+def test_circuit_open_is_handled_as_a_request_that_never_left() -> None:
+    assert issubclass(ports.CircuitOpen, ports.ServiceUnreachable)
 
 
 def test_blocked_is_a_port_error_that_names_its_reason() -> None:

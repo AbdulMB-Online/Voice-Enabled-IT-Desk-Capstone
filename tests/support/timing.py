@@ -1,0 +1,44 @@
+"""Time and chance a test controls: waiting takes no time, and nothing is random."""
+
+from collections.abc import Awaitable, Callable, Iterable, Iterator
+
+
+class ManualTimer:
+    """Time moves only when something waits, or when a test moves it."""
+
+    def __init__(self) -> None:
+        self._now = 0.0
+        self.waits: list[float] = []
+        self.on_wait: Callable[[float], Awaitable[None]] | None = None  # what happens meanwhile
+
+    def elapsed(self) -> float:
+        return self._now
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        self._now += seconds
+        if self.on_wait is not None:
+            await self.on_wait(seconds)
+
+    def advance(self, seconds: float) -> None:
+        self._now += seconds
+
+
+class ScriptedChance:
+    """Gives a set share of each range: 1.0 is the longest wait, 0.0 none. The last one repeats."""
+
+    def __init__(self, *shares: float) -> None:
+        self._shares = _then_the_last(shares or (1.0,))
+        self.ranges: list[tuple[float, float]] = []
+
+    def between(self, low: float, high: float) -> float:
+        self.ranges.append((low, high))
+        return low + (high - low) * next(self._shares)
+
+
+def _then_the_last(shares: Iterable[float]) -> Iterator[float]:
+    share = 1.0
+    for share in shares:
+        yield share
+    while True:
+        yield share

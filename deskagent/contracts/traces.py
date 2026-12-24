@@ -1,15 +1,19 @@
 """What a trace keeps: record IDs, codes and redacted text, never a whole record."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, NaiveDatetime, Tag
+from pydantic import Field, NaiveDatetime, Tag, model_validator
 
 from deskagent.contracts.base import Contract, RedactedText, Token, discriminate
-from deskagent.contracts.enums import Agent, ModelRole
+from deskagent.contracts.enums import Agent, ModelRole, ResilienceEvent
 from deskagent.contracts.ids import CallId
 from deskagent.contracts.steps import ResolutionStep
 
 Amount = Annotated[int, Field(ge=0)]
+# A name we give an outside system, such as "service". The pattern has no room for an address.
+Dependency = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_.-]*$")]
+# Which send this is, counting the first as 1. A retry is never the first.
+RetryAttempt = Annotated[int, Field(ge=2)]
 
 
 class StepTrace(Contract):
@@ -60,12 +64,28 @@ class GuardTrace(Contract):
     reason: Token
 
 
+class ResilienceTrace(Contract):
+    """A retry, or a change in a breaker. It carries the request that caused it, not its address."""
+
+    kind: Literal["resilience"] = "resilience"
+    dependency: Dependency
+    event: ResilienceEvent
+    attempt: RetryAttempt | None = None
+
+    @model_validator(mode="after")
+    def _only_a_retry_has_an_attempt(self) -> Self:
+        if (self.event is ResilienceEvent.RETRY) != (self.attempt is not None):
+            raise ValueError("give the attempt for a retry, and for nothing else")
+        return self
+
+
 TraceDetail = Annotated[
     Annotated[StepTrace, Tag("step")]
     | Annotated[TurnTrace, Tag("turn")]
     | Annotated[RequestTrace, Tag("request")]
     | Annotated[ModelTrace, Tag("model")]
-    | Annotated[GuardTrace, Tag("guard")],
+    | Annotated[GuardTrace, Tag("guard")]
+    | Annotated[ResilienceTrace, Tag("resilience")],
     discriminate("kind"),
 ]
 

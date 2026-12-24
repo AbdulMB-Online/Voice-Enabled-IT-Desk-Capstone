@@ -48,6 +48,7 @@ from deskagent.ports import (
     ActionNotPermitted,
     Blocked,
     CallNotActive,
+    CircuitOpen,
     GuardedWrites,
     IncidentReader,
     InvalidRequest,
@@ -148,6 +149,8 @@ class Ticket:
                 except PortError:
                     pass
                 break
+            except CircuitOpen:
+                break  # the breaker held it back, and would again: nothing is sent twice
             except ServiceUnreachable:
                 continue  # it never left, so it cannot be recorded
             except Blocked as blocked:

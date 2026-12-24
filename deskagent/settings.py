@@ -8,18 +8,20 @@ import os
 from collections.abc import Iterator, Mapping
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal, TypeVar, get_args
+from typing import Annotated, Any, Literal, Self, TypeVar, get_args
 
 import yaml
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     HttpUrl,
     PositiveFloat,
     PositiveInt,
     SecretStr,
     ValidationError,
     field_validator,
+    model_validator,
 )
 from pydantic_settings import (
     BaseSettings,
@@ -50,10 +52,44 @@ class Section(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
+class BackoffSettings(Section):
+    """A wait of anywhere up to the base, doubled for each further try, and never over the cap."""
+
+    base_seconds: PositiveFloat
+    cap_seconds: PositiveFloat
+
+    @model_validator(mode="after")
+    def _cap_is_not_below_the_base(self) -> Self:
+        if self.cap_seconds < self.base_seconds:
+            raise ValueError("cap_seconds must not be below base_seconds")
+        return self
+
+
+class ReadSettings(Section):
+    """How hard to try a read. Nothing else is ever retried."""
+
+    attempts: PositiveInt  # the first send included
+    deadline_seconds: PositiveFloat  # for all attempts and the waits between them
+    backoff: BackoffSettings
+
+
+class BreakerSettings(Section):
+    """When to stop sending to the service, and how long calls wait for it to come back."""
+
+    failures_in_a_row: PositiveInt
+    window: PositiveInt  # the last requests the failure rate is taken over, once it is full
+    failure_rate: Annotated[float, Field(gt=0, le=1)]
+    open_seconds: PositiveFloat  # before one read is let through as a probe
+    wait_for_recovery_seconds: PositiveFloat  # for one outage, shared by every waiting call
+
+
 class ServiceSettings(Section):
     url: HttpUrl
     connect_timeout_seconds: PositiveFloat
     read_timeout_seconds: PositiveFloat
+    reads: ReadSettings
+    resend: BackoffSettings  # before a second push, write or handoff, or a start that never left
+    breaker: BreakerSettings
 
     @field_validator("url")
     @classmethod

@@ -32,6 +32,17 @@ def reply(status: int, body: str) -> Behaviour:
     return answer
 
 
+def in_turn(*behaviours: Behaviour) -> Behaviour:
+    """Each request gets the next behaviour, and the last one is kept for the rest."""
+    left = list(behaviours)
+
+    def next_one(request: BaseHTTPRequestHandler) -> None:
+        behaviour = left.pop(0) if len(left) > 1 else left[0]
+        behaviour(request)
+
+    return next_one
+
+
 @dataclass
 class Broken:
     url: str = ""

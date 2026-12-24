@@ -31,7 +31,10 @@ from support.calls import WillingCaller, with_security_queue
 from support.gateway import STARTED
 from support.limits import limits
 from support.loader import load_world
+from support.resilience import Heard, no_wait
+from support.service import resilience_for, service_settings
 from support.stores import INFO
+from support.timing import ManualTimer
 from support.world import SCRIPTS, small_dataset
 
 CALLS = tuple(CallId(call) for call in SCRIPTS)
@@ -48,9 +51,17 @@ class QueueTest:
         with_security_queue(self.desk)
         self.caller = WillingCaller(self.desk)
         self.service = fake_ports(self.desk, self.caller)
+        self.desk_queue = self.service.queue  # the fake's own, for a test that replaces it
         self.overlays = Overlays()
         self.make: Callable[[CallSetup], CallAgents] = self.hands_off
         self.at_once = 4
+        self.restart()
+
+    def restart(self) -> None:
+        """A new process has a breaker of its own, closed, and has waited for nothing yet."""
+        self.timer, self.heard = ManualTimer(), Heard()
+        settings = service_settings("http://127.0.0.1:8770")
+        self.resilience = resilience_for(settings, timer=self.timer, listener=self.heard)
 
     def hands_off(self, setup: CallSetup) -> CallAgents:
         facts = the_facts().model_copy(update={"call_id": setup.call_id})
@@ -73,6 +84,7 @@ class QueueTest:
             traces=stores.traces,
             clock=clock,
             screen_events=screen_events,
+            resend=no_wait(),
         )
         settings = limits(at_once=self.at_once)
         runner = QueueRunner(
@@ -86,6 +98,7 @@ class QueueTest:
                 clock=clock,
                 book_for=real_book,
                 settings=settings,
+                outage=self.resilience.outage,
             ),
             interrupted=InterruptedCalls(
                 gateway=gateway,
@@ -98,6 +111,7 @@ class QueueTest:
             ),
             checkpoints=checkpoints,
             at_once=self.at_once,
+            outage=self.resilience.outage,
         )
         return await runner.run(recover=recover)
 

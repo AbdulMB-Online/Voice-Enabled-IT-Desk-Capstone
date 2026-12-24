@@ -10,13 +10,13 @@ from typing import Any
 
 import pytest
 from support.book import real_book
-from support.service import mock_service, service_settings
+from support.resilience import no_wait
+from support.service import connected, mock_service
 from support.triage_facts import DATASET, LABELS, ROOT
 
 from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import FixedClock
 from deskagent.adapters.memory import MemoryStores
-from deskagent.adapters.mock_service import service_ports
 from deskagent.agents.ticket import Ticket, TicketPorts, Written
 from deskagent.contracts import (
     WRITE_ACTION,
@@ -144,7 +144,7 @@ async def test_ticket_writes_exactly_what_the_label_expects(call_id: str, tmp_pa
     results = []
 
     with mock_service(ROOT / "data/build", state) as url:
-        async with service_ports(service_settings(url)) as service:
+        async with connected(url) as service:
             memory = MemoryStores().ports()
             call = GuardGateway(
                 service,
@@ -152,6 +152,7 @@ async def test_ticket_writes_exactly_what_the_label_expects(call_id: str, tmp_pa
                 traces=memory.traces,
                 clock=FixedClock(facts.started_at),
                 screen_events=screen_events,
+                resend=no_wait(),
             ).open(cid)
             orchestrator = call.ports_for(Agent.ORCHESTRATOR)
             await orchestrator.line.start()

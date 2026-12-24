@@ -72,4 +72,5 @@ class ServiceHandoffs:
             action,
             "handoffs",
             body={"queue": action.queue, "summary": summary},
+            fallback=True,  # the breaker never holds a handoff back
         )
