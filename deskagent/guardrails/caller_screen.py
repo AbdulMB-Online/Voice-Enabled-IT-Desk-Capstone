@@ -42,7 +42,16 @@ _CREDENTIALS = frozenset(
 )
 # "error code 500" describes a fault.
 _NOT_A_CREDENTIAL_AFTER = frozenset({"error", "status", "fault", "exit", "stop"})
-_SECOND_HALF = frozenset({"word", "words", "phrase"})  # "pass word"
+# Words that name a secret only after the right word: "pass word", "recovery key". On their own
+# they are ordinary, as in "the enter key".
+_RECOVERY_NOUNS = frozenset(["key", "keys", "phrase", "phrases", "words", "answer", "answers"])
+_SECOND_HALVES = {
+    "pass": frozenset({"word", "words", "phrase"}),
+    "recovery": _RECOVERY_NOUNS,
+    "backup": _RECOVERY_NOUNS,
+    "security": _RECOVERY_NOUNS,
+    "seed": _RECOVERY_NOUNS,
+}
 _GIVES_A_VALUE = frozenset({"is", "was", "are", "were", "equals", "reads", "says", ":", "="})
 _ENDS_THE_THOUGHT = frozenset({"and", "but", "so", "because", "or", "when", "if"})
 # After "my password is", these describe it and give nothing away.
@@ -131,8 +140,8 @@ def _bare(word: str) -> str:
 def _credential_at(words: list[str], place: int) -> bool:
     before = words[place - 1] if place else ""
     word = _bare(words[place])
-    if word in _SECOND_HALF:
-        return before == "pass"
+    if word in _SECOND_HALVES.get(before, frozenset()):
+        return True
     return word in _CREDENTIALS and before not in _NOT_A_CREDENTIAL_AFTER
 
 
