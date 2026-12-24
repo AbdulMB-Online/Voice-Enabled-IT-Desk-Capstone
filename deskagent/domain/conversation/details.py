@@ -18,10 +18,15 @@ from deskagent.domain.conversation.numbers import (
 _NOT_ONLY = r"(?<!not )(?<!isnt )"
 _OWN_DEVICE = r"my (?:laptop|computer|pc|machine|phone|screen)"
 # "Just me and my manager" is not alone, but "just me and it's urgent" is.
-_NOBODY_ADDED = r"(?! (?:and|plus|with) (?!its|it|i|im|ive|that|this)\w)"
+_NOBODY_ADDED = r"(?! (?:and|plus|with|or|but) (?!its|it|i|im|ive|that|this)\w)"
 _ALONE = re.compile(
     rf"{_NOT_ONLY}\b(?:just|only) (?:me|myself|{_OWN_DEVICE})\b{_NOBODY_ADDED}|\bme only\b"
-    rf"|{_NOT_ONLY}\bthe only one\b|\b(?:nobody|noone|no one) else\b"
+    rf"|{_NOT_ONLY}\bthe only one\b|\b(?:nobody|noone|no one) else\b{_NOBODY_ADDED}"
+)
+# "I don't think it's just me" says the opposite of the words it ends with.
+_DOUBT = re.compile(
+    r"\b(?:(?:dont|do not) (?:really )?(?:think|know|believe)|not sure|doubt|cant be|can not be"
+    r"|cannot be|might|maybe|if|should have|hardly|barely|nothing|unlikely|unless)\b"
 )
 _ONE_AS_A_WORD = re.compile(r"\bone of (?:them|us)\b|\bno one\b|\bthe only one\b")
 # People besides the caller, so the caller is added.
@@ -29,6 +34,8 @@ _OTHERS = re.compile(
     r"\d+ (?:others?|more|colleagues?|coworkers?)\b"
     r"|\d+ (?:people )?(?:beside|next to|near|behind|around|with) me\b"
     r"|\b(?:me|myself) (?:and|plus) \d+\b"
+    r"|\d+ (?:\w+ )?(?:besides|other than|apart from|aside from|not including|not counting"
+    r"|excluding|as well as|on top of|in addition to) (?:me|myself)\b"
     r"|\d+ (?:(?:people|persons?|users?|staff|others?|colleagues?) )?(?:and|plus) (?:me|myself)\b"
 )
 # Everyone, the caller included. Any other number may be a floor, a time or a day.
@@ -55,26 +62,61 @@ _BESIDE_THE_HOUR = re.compile(
 _MINUTES = {"half past": 30, "quarter past": 15, "quarter to": -15}
 _NOON = re.compile(r"\b(?:noon|midday)\b")
 # "Two or three pm", "after three pm" and "not three pm" do not give one time.
-_UNSETTLED_BEFORE = re.compile(r"\b(?:past|to|or|and|between|after|not|not by|not at|not before) $")
+_UNSETTLED_BEFORE = re.compile(
+    r"\b(?:past|to|or|and|between|after|until|till|since|from|not|not by|not at|not before)"
+    r"(?: (?:about|around|roughly|maybe|like|at))? $"
+)
 _UNSETTLED_AFTER = re.compile(r"^ (?:or|to) \d")
 _NO_DEADLINE = re.compile(r"\bno (?:deadline|rush|hurry)\b|\bnot urgent\b")
+# The whole reply, so "no, that is wrong" is not taken for "no deadline".
+_NONE = (
+    r"(?:no|nope|nah|none|not really|whenever|any ?time"
+    r"|(?:there isnt|theres not|i dont have|i havent got)(?: one| any)?)"
+)
+_NONE_AT_ALL = re.compile(
+    rf"(?:(?:um|uh|er|oh|ah|well) )*{_NONE}(?: (?:{_NONE}|sorry|thanks|thank you|is fine))*"
+)
 _SOME_TIME = re.compile(
-    r"\b(?:am|pm|noon|midday|midnight|morning|afternoon|evening|tonight|tomorrow|\w+day)\b(?<!today)"
+    r"\b(?:am|pm|noon|midday|midnight|morning|afternoon|evening|tonight|tomorrow|\w+day"
+    r"|weeks?|months?|year|soon|asap|meeting|before|until|but|by)\b(?<!today)"
 )
 
-_WORKED = r"(?:worked|was working|was fine|used to|had it|had access)\b"
+_WORKED = r"(?:worked|was working|was fine|had it|had access)\b"
 _DID_NOT = r"(?:didnt|havent|hasnt|hadnt|wasnt|isnt|not|never|no longer)"
 _DID_NOT_WORK = re.compile(rf"\b{_DID_NOT} (?:\w+ )?{_WORKED}")
 _DID_WORK = re.compile(rf"\b{_WORKED}")
+# "I used to get errors" is not about whether it worked.
+_DID_USE = re.compile(r"\bused to(?= (?:work|have|use|open|be able|be fine|get in|log in)\b|$)")
 # "It has never happened before" is about the fault, not about whether it worked.
-_FAULT = r"(?:happened|seen|this|problems?|issues?|trouble|faults?|errors?)\b"
-_SAME_CLAUSE = rf"(?:(?!(?:but|and|now|was)\b|{_FAULT})\w+ ){{0,4}}"
+_FAULT = r"(?:happened|seen|this|any|problems?|issues?|trouble|faults?|errors?)\b"
+_USING = r"(?:work|worked|had|have|used?|got|get|opened|open|been able|needed|asked|requested)\b"
 _NOT_BEFORE = re.compile(
-    rf"\bnever\b(?! mind)(?! (?:\w+ ){{0,2}}{_FAULT})|\bnew to me\b|\bmy first time\b"
+    rf"\bnever (?:\w+ )?{_USING}(?! (?:\w+ )?{_FAULT})|\bnever$|\bnew to me\b|\bmy first time\b"
     r"|\bfirst time (?:im |ive |i have )?(?:using|used|asking|asked|trying|tried|needing|needed)\b"
-    rf"|\b(?:didnt|havent|hasnt|hadnt|wasnt|not) {_SAME_CLAUSE}(?:before|ever|previously)\b"
+    rf"|\b(?:didnt|havent|hasnt|hadnt|wasnt|not) (?:{_USING} (?!(?:\w+ )?{_FAULT})(?:\w+ ){{0,2}})?"
+    r"(?:before|ever|previously)\b"
 )
+_LATELY = re.compile(r"\b(?:since|now|today|lately|recently|anymore|any more|this \w+)\b")
 _ABOUT_BEFORE = frozenset({"worked", "working", "before"})
+
+# "Can you do that for me" and "a friend of mine" do not say whose request it is.
+_OWN = re.compile(
+    r"(?<!not )(?<!isnt )(?<!not for )(?<!isnt for )(?:\bmy own\b|(?<!of )\bmine\b"
+    r"|\b(?:just|its) myself\b"
+    r"|(?:^|\b(?:its|is|thats|no|yes|yeah|just|only|this|request|ticket|access|need it|want it) )"
+    r"(?:just |only )?for (?:me|myself)\b)" + _NOBODY_ADDED
+)
+_SOMEBODY = re.compile(
+    r"\b(?:friend|colleague|coworker|teammate|manager|boss|assistant|team|wife|husband|partner"
+    r"|someone|somebody|he|she|they|him|her|them|his|their|behalf)s?\b"
+    r"|(?<!not )\bfor (?!(?:me|my|myself|mine|now|today|the|this|that|it|a)\b)[a-z]+"
+)
+# The whole reply, because "me" is in many others.
+_JUST_ME = re.compile(
+    r"(?:(?:um|uh|oh|well|no|yes|yeah|its|it is|thats|theres|so|for) )*"
+    r"(?:(?:just|only) )?(?:me|nobody else|noone else|no one else)"
+    r"(?: (?:only|please|thanks|thank you|sorry|nobody else|noone else|no one else))*"
+)
 
 _YES = frozenset({"yes", "yeah", "yep", "yup"})
 _NO = frozenset({"no", "nope", "nah"})
@@ -87,6 +129,8 @@ def affected_count(text: str) -> int | None:
     """How many people are affected, counting the caller."""
     said = " ".join(pieces(text))
     alone = _ALONE.search(said) is not None
+    if alone and in_doubt(said):
+        return None
     figures = with_figures(_ONE_AS_A_WORD.sub("", said))
     if figures is None:
         return None
@@ -102,6 +146,10 @@ def affected_count(text: str) -> int | None:
         return numbers[0] + 1 if _CALLER.search(figures) else None
     stated = _EVERYONE.search(figures) or _ONLY_A_NUMBER.fullmatch(figures)
     return numbers[0] if stated else None
+
+
+def in_doubt(said: str) -> bool:
+    return _DOUBT.search(said) is not None
 
 
 def clock_time(text: str) -> str | None:
@@ -122,7 +170,12 @@ def clock_time(text: str) -> str | None:
 
 def _settled(found: re.Match[str]) -> bool:
     before, after = found.string[: found.start()], found.string[found.end() :]
-    return not _UNSETTLED_BEFORE.search(before) and not _UNSETTLED_AFTER.search(after)
+    return leads_to_one_time(before) and not _UNSETTLED_AFTER.search(after)
+
+
+def leads_to_one_time(before: str) -> bool:
+    """Whether the words in front of a time, ending in a space, leave it as one exact time."""
+    return not _UNSETTLED_BEFORE.search(before)
 
 
 def _beside_the_hour(distance: str, hour: str, half: str) -> str | None:
@@ -141,9 +194,16 @@ def _as_24_hour(hour: str, minutes: str, half: str) -> str | None:
     return f"{int(hour) % 12 + afternoon:02}:{minutes.replace(' ', '') or '00'}"
 
 
+def says_none(text: str) -> bool:
+    """A whole reply such as "no" or "there isn't one"."""
+    return _NONE_AT_ALL.fullmatch(" ".join(pieces(text))) is not None
+
+
 def says_no_deadline(text: str) -> bool:
     """Not when a time was named as well, as in "no rush but by three"."""
     said = " ".join(pieces(text))
+    if says_none(said):
+        return True
     named = mentions_number(said) or _SOME_TIME.search(said)
     return _NO_DEADLINE.search(said) is not None and not named
 
@@ -164,14 +224,27 @@ def yes_or_no(text: str) -> bool | None:
 def worked_before(text: str) -> bool | None:
     """Unclear when the parts disagree, as in "no, it worked yesterday"."""
     said = " ".join(pieces(text))
+    if in_doubt(said):
+        return None
     answers = {yes_or_no(text)} - {None}
     if _NOT_BEFORE.search(said):
         answers.add(False)
-    if _DID_WORK.search(_DID_NOT_WORK.sub("", said)):
+    rest = _DID_NOT_WORK.sub("", said)
+    if _DID_WORK.search(rest) or _DID_USE.search(rest):
         answers.add(True)
     elif not _NOT_BEFORE.search(said) and _DID_NOT_WORK.search(said):
-        return None  # "it hasn't worked since yesterday" does not say whether it did before
+        # "It hasn't worked since yesterday" does not say whether it did before.
+        return False if answers == {False} and not _LATELY.search(said) else None
     return answers.pop() if len(answers) == 1 else None
+
+
+def own_request(text: str) -> str | None:
+    """The words that say the request is the caller's own, unless somebody else is mentioned."""
+    said = " ".join(pieces(text))
+    found = _JUST_ME.fullmatch(said)
+    if found is None and not _SOMEBODY.search(said):
+        found = _OWN.search(said)
+    return found.group() if found else None
 
 
 def speaks_to(slot: Slot, text: str) -> bool:

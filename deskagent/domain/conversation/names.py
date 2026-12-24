@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 
 from deskagent.contracts import HeardText, RedactedText
+from deskagent.domain.conversation.config import NameSearch
 from deskagent.domain.conversation.wording import denied_from, undecided, without_apostrophes
 
 # The recognizer may split one word in two ("lark spur"), so look at a few words more than
@@ -83,39 +84,58 @@ def rank(
 
 
 def meant(
-    guesses: Sequence[HeardText], matches: Sequence[Match], minimum: float
+    guesses: Sequence[HeardText], matches: Sequence[Match], search: NameSearch, *, place: bool
 ) -> tuple[Match, ...]:
     """The matches without the names the caller ruled out. None at all if the choice is open."""
+    minimum = search.minimum_similarity
     left, ranked = list(guesses), tuple(matches)
     while ranked:
         top = ranked[0]
         likeliest = max(left, key=lambda guess: similarity(guess.text, top.name) * guess.confidence)
         spoken = words(likeliest.text)
-        start, end, _ = closest_span(spoken, top.name)
+        start, end, alike = closest_span(spoken, top.name)
         if undecided(spoken, start, end):
             return ()
-        if denied_from(spoken, start) is None:
-            return () if _another_in_full(spoken, start, end, ranked[1:]) else ranked
+        if denied_from(spoken, start, place=place) is None:
+            shared = alike < 1 and _only_shared_words(left, top, ranked[1:], search)
+            unclear = shared or _another_in_full(spoken, start, end, ranked[1:], place)
+            return () if unclear else ranked
         # Words that were ruled out must not count towards a name that sounds like them.
-        left = [_without(guess, top.name, minimum) for guess in left]
+        left = [_without(guess, top.name, minimum, place) for guess in left]
         ranked = rank(left, [Candidate(m.key, m.name) for m in ranked[1:]], minimum)
     return ()
 
 
-def _another_in_full(spoken: Sequence[str], start: int, end: int, others: Sequence[Match]) -> bool:
+def _only_shared_words(
+    guesses: Sequence[HeardText], top: Match, others: Sequence[Match], search: NameSearch
+) -> bool:
+    """Whether every guess has only words that several names share: "the Aster one"."""
+    for guess in guesses:
+        run, alike = closest_run(guess.text, top.name)
+        said = set(run) - search.filler_words
+        if alike >= search.minimum_similarity and not any(
+            said <= set(words(top.name)) & set(words(other.name)) for other in others
+        ):
+            return False
+    return True
+
+
+def _another_in_full(
+    spoken: Sequence[str], start: int, end: int, others: Sequence[Match], place: bool
+) -> bool:
     for other in others:
         first, last, alike = closest_span(spoken, other.name)
         apart = last <= start or first >= end
-        if apart and alike == 1 and denied_from(spoken, first) is None:
+        if apart and alike == 1 and denied_from(spoken, first, place=place) is None:
             return True
     return False
 
 
-def _without(guess: HeardText, name: str, minimum: float) -> HeardText:
+def _without(guess: HeardText, name: str, minimum: float, place: bool) -> HeardText:
     spoken = words(guess.text)
     start, end, alike = closest_span(spoken, name)
     if alike < minimum:
         return guess
-    denied = denied_from(spoken, start)
+    denied = denied_from(spoken, start, place=place)
     kept = (*spoken[: start if denied is None else denied], *spoken[end:])
     return guess.model_copy(update={"text": RedactedText(" ".join(kept))})

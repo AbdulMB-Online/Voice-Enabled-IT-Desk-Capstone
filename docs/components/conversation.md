@@ -25,6 +25,8 @@ Both return an `Understood`: the new `facts` and an `answer`. Only the orchestra
 | `UNRESOLVED` | A device. `said` holds the caller's words, for an agent that may read devices |
 | `NOT_SPOKEN` | Silence, keypad or hangup. Nothing was counted |
 
+`conflicts` lists every agreed detail the reply spoke against, also when the question itself was answered: "just me, on Larkspur Glen" is `RECORDED` with a conflict on `resource`.
+
 A failed lookup raises a `PortError` and changes nothing. A model that is down, declines or answers in the wrong shape does not raise: whatever part of the opening it missed is kept, word for word, as one need, and replies are read by code.
 
 ## Who reads what
@@ -38,7 +40,7 @@ A failed lookup raises a `PortError` and changes nothing. A model that is down, 
 | `resource`, `service`, `location`, `principal` | The closest name in the catalog or directory. Two records with the same name are unclear |
 | `service` when the caller names a workspace | Both are recorded, or neither, with `CONFLICTS`, if the caller already agreed to a different one. Its runners-up are under `resource` |
 | `employee_id`, `principal` by number | A number the directory knows |
-| `ticket_ref` | The digits with `ticket_prefix`, at least `minimum_ticket_digits` of them. Conversation cannot check that the ticket exists |
+| `ticket_ref` | The digits with `ticket_prefix`, from `minimum_ticket_digits` to `maximum_ticket_digits` of them. A year is not a reference. Conversation cannot check that the ticket exists |
 | `scope` | People affected, counting the caller. A number that is not about people, such as a floor, is unclear |
 | `deadline` | A time with am, pm or noon. A range, or "after three pm", is unclear |
 | `worked_before` | Yes or no, or words such as "it worked yesterday". Unclear if the two disagree |
@@ -54,6 +56,8 @@ When the caller says there is none ("it's my own", "no deadline"), a value that 
 
 Words the caller ruled out ("not Larkspur Glen") or left open ("this one or that one") are not recorded. This also holds for words the model copied out: "three pm" from "some time after three pm" is dropped. The model never changes what code read for the detail we asked about.
 
+A new workspace also replaces a heard service it does not belong to, and a new service drops a heard workspace of another one. If the caller had agreed to the other, it is a conflict.
+
 A whole problem with a different service or workspace, raised in reply to a question, becomes its own need. A different name alone may be a correction, so it stays with the need.
 
 A detail the caller confirmed or keyed in is never replaced by speech.
@@ -62,7 +66,10 @@ A detail the caller confirmed or keyed in is never replaced by speech.
 
 ## Known limits
 
+Words that show doubt ("I don't think it's just me") are unclear, never an answer. So is a request that is "for me" when somebody else is mentioned, or a name of which only a shared word was said.
+
 - One request split by a pause in the opening becomes two needs. The fix changes what the model is given, so it waits for the real-model test.
+- A name search stops after `maximum_searches` lookups for one reply (40). Build-set answers need 16 at most.
 - Extra details inside a symptom, or a head count beside a deadline, are not picked up, so the caller is asked again.
 - A misheard building replaces the site the caller named. The read-back has to catch it.
 - A cut-off search is not narrowed when its first word was misheard and shortened.

@@ -91,8 +91,14 @@ class NameFinder:
     async def _matches(
         self, kind: str, search: _Search, guesses: Sequence[HeardText]
     ) -> tuple[Match, ...]:
+        left = self._settings.maximum_searches
+
         async def kept(piece: str) -> _Found:
+            nonlocal left
             if (kind, piece) not in self._kept:
+                if left == 0:
+                    return _Found(frozenset(), False)
+                left -= 1
                 try:
                     self._kept[kind, piece] = await search(piece)
                 except Blocked as blocked:

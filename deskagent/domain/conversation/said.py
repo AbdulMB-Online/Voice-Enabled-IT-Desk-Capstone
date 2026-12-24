@@ -3,9 +3,14 @@
 from collections.abc import Collection, Mapping, Sequence
 
 from deskagent.contracts import AccessLevel, HeardText, RedactedText, Slot
-from deskagent.domain.conversation.details import affected_count
-from deskagent.domain.conversation.names import closest_run, words
-from deskagent.domain.conversation.numbers import NUMBER_WORDS, pieces
+from deskagent.domain.conversation.details import (
+    affected_count,
+    in_doubt,
+    leads_to_one_time,
+    own_request,
+)
+from deskagent.domain.conversation.names import closest_span, words
+from deskagent.domain.conversation.numbers import MISSING_DIGIT, NUMBER_WORDS, pieces
 from deskagent.domain.conversation.wording import denied_from, undecided
 
 # Words that belong to an answer about one detail. About any other detail they are news.
@@ -38,7 +43,11 @@ _NEGATIVE = frozenset(
     {"not", "never", "isnt", "wasnt", "arent", "hasnt", "havent", "hadnt", "didnt", "doesnt"}
     | {"dont", "cant", "cannot", "wont"}
 )
-_NOT_ONE_TIME = frozenset({"after", "between", "and", "past", "to"})
+# "No sound" has none, but "no, it freezes" answers something else first.
+_STARTS_AGAIN = frozenset(
+    {"it", "its", "the", "my", "i", "im", "ive", "they", "that", "thats", "this", "we", "there"}
+    | {"theres", "just"}
+)
 _REFERENCES = frozenset({Slot.EMPLOYEE_ID, Slot.PRINCIPAL, Slot.TICKET_REF})
 _NUMERIC = frozenset({Slot.EMPLOYEE_ID, Slot.PRINCIPAL, Slot.TICKET_REF, Slot.SCOPE, Slot.DEADLINE})
 
@@ -56,31 +65,50 @@ def _position(wanted: tuple[str, ...], spoken: tuple[str, ...]) -> int | None:
     return next((at for at in starts if spoken[at : at + len(wanted)] == wanted), None)
 
 
-def means_the_same_alone(slot: Slot, phrase: str, guesses: Sequence[HeardText]) -> bool:
+def means_the_same_alone(
+    slot: Slot, phrase: str, guesses: Sequence[HeardText], minimum: float
+) -> bool:
     """Whether the words around a phrase leave its meaning as it is.
 
-    The model may copy "three pm" out of "some time after three pm".
+    The model may copy "three pm" out of "some time after three pm", or copy from a guess that
+    lacks the "not" a likelier one has.
     """
     wanted = words(phrase)
+    holder = next((g for g in guesses if _position(wanted, words(g.text)) is not None), None)
+    if holder is None:
+        return False
     for guess in guesses:
         spoken = words(guess.text)
-        start = _position(wanted, spoken)
-        if start is not None:
-            return _unchanged(slot, spoken, start, start + len(wanted))
-    return False
-
-
-def _unchanged(slot: Slot, spoken: tuple[str, ...], start: int, end: int) -> bool:
-    before = spoken[start - 1] if start else ""
-    if denied_from(spoken, start) is not None or (slot in _DESCRIBED and before in _NEGATIVE):
+        start, end, alike = closest_span(spoken, phrase)
+        likelier = guess.confidence >= holder.confidence and alike >= minimum
+        if guess is not holder and likelier and _ruled_out(slot, spoken, start, end):
+            return False
+    spoken = words(holder.text)
+    start = _position(wanted, spoken) or 0
+    end = start + len(wanted)
+    if _ruled_out(slot, spoken, start, end):
         return False
-    if slot is not Slot.SYMPTOM and undecided(spoken, start, end):
+    if slot is Slot.PRINCIPAL and own_request(phrase) and not own_request(holder.text):
         return False
-    if slot is Slot.DEADLINE:
-        return before not in _NOT_ONE_TIME
     if slot is Slot.SCOPE:
         return _same_count(spoken, start, end)
     return slot not in _REFERENCES or not _cut_short(spoken, start, end)
+
+
+def _ruled_out(slot: Slot, spoken: tuple[str, ...], start: int, end: int) -> bool:
+    """Whether the caller denied the words, left them open, or gave no exact time."""
+    before = spoken[start - 1] if start else ""
+    if denied_from(spoken, start, place=slot is Slot.LOCATION) is not None or (
+        slot in _DESCRIBED and before in _NEGATIVE
+    ):
+        return True
+    if slot in {Slot.SCOPE, Slot.WORKED_BEFORE} and in_doubt(" ".join(spoken[:start])):
+        return True
+    if slot is Slot.SYMPTOM:
+        return before in {"no", "without"} and spoken[start] not in _STARTS_AGAIN
+    if slot is Slot.DEADLINE and not leads_to_one_time(" ".join((*spoken[:start], ""))):
+        return True
+    return undecided(spoken, start, end)
 
 
 def _same_count(spoken: tuple[str, ...], start: int, end: int) -> bool:
@@ -93,7 +121,9 @@ def _same_count(spoken: tuple[str, ...], start: int, end: int) -> bool:
 
 
 def _cut_short(spoken: tuple[str, ...], start: int, end: int) -> bool:
-    """Whether the phrase is only part of a longer number."""
+    """Whether the phrase is only part of a longer number, or a digit beside it is missing."""
+    if MISSING_DIGIT & {*spoken[max(0, start - 1) : start], *spoken[end : end + 1]}:
+        return True
     before = start > 0 and _is_number(spoken[start - 1]) and _is_number(spoken[start])
     after = end < len(spoken) and _is_number(spoken[end]) and _is_number(spoken[end - 1])
     return before or after
@@ -105,12 +135,24 @@ def _is_number(word: str) -> bool:
 
 def aligned(phrase: str, guesses: Sequence[HeardText], minimum: float) -> tuple[HeardText, ...]:
     """What each guess has in the place of the phrase, so a later guess can still be right."""
-    fits = [(guess, *closest_run(guess.text, phrase)) for guess in guesses]
+    places = [(guess, *_place(phrase, words(guess.text))) for guess in guesses]
     return tuple(
         HeardText(text=RedactedText(" ".join(run)), confidence=guess.confidence)
-        for guess, run, alike in fits
+        for guess, run, alike in places
         if alike >= minimum
     )
+
+
+def _place(phrase: str, spoken: tuple[str, ...]) -> tuple[tuple[str, ...], float]:
+    """If only the first or last words of the phrase match, the rest was heard otherwise."""
+    wanted = words(phrase)
+    start, end, alike = closest_span(spoken, phrase)
+    run, missing = spoken[start:end], len(wanted) - (end - start)
+    if missing > 0 and run == wanted[: len(run)]:
+        end += missing
+    elif missing > 0 and run == wanted[-len(run) :]:
+        start = max(0, start - missing)
+    return spoken[start:end], alike
 
 
 def leftover(

@@ -15,6 +15,8 @@ GOOD = {
     "reask_limit": 2,
     "ticket_prefix": "IT-",
     "minimum_ticket_digits": 4,
+    "maximum_ticket_digits": 6,
+    "maximum_searches": 60,
     "filler_words": ["The"],
     "reply_words": ["Sat"],
 }
@@ -28,12 +30,13 @@ def write(path: Path, content: object) -> Path:
 
 def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -> None:
     assert load_settings(write(tmp_path, GOOD)) == ConversationSettings(
-        names=NameSearch(0.7, frozenset({"the"})),
+        names=NameSearch(0.7, frozenset({"the"}), 60),
         minimum_level_similarity=0.85,
         minimum_alignment=0.5,
         reask_limit=2,
         ticket_prefix="IT-",
         minimum_ticket_digits=4,
+        maximum_ticket_digits=6,
         reply_words=frozenset({"the", "sat"}),
     )
 
@@ -50,6 +53,8 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         {"reask_limit": -1},
         {"ticket_prefix": " "},
         {"minimum_ticket_digits": 0},
+        {"maximum_ticket_digits": 3},
+        {"maximum_searches": 0},
         {"unknown": 1},
     ],
 )

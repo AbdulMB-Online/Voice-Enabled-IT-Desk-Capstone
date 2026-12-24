@@ -18,7 +18,9 @@ from deskagent.domain.conversation.config import NameSearch
 from deskagent.ports import Blocked, CatalogReader, ServiceUnreachable
 
 CONTEXT = CallContext(call_id=CallId("CALL-1"), client=Agent.CONVERSATION)
-SEARCH = NameSearch(minimum_similarity=0.7, filler_words=frozenset({"the", "called", "its"}))
+SEARCH = NameSearch(
+    minimum_similarity=0.7, filler_words=frozenset({"the", "called", "its"}), maximum_searches=60
+)
 
 
 def heard(text: str, confidence: float = 0.9) -> HeardText:
@@ -202,3 +204,12 @@ async def test_name_finder_any_other_refusal_reaches_the_caller() -> None:
 
     with pytest.raises(Blocked):
         await names(catalog, heard("tulips court"))
+
+
+async def test_name_finder_long_reply_stops_at_the_most_searches_allowed() -> None:
+    catalog = Counting(catalog_of("Tulipa Court"))
+    text = " ".join(f"{letter}nrelated" for letter in "abcdefghijklmnopqrstuvwxyz")
+
+    await names(catalog, heard(text))
+
+    assert len(catalog.asked) == SEARCH.maximum_searches

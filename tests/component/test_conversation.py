@@ -408,7 +408,7 @@ async def test_conversation_answer_against_an_agreed_detail_is_reported(
 
     understood = await conversation(ScriptedLLM()).hear(CONTEXT, before, slot, 1, reply(text))
 
-    assert understood == Understood(before, Answer.CONFLICTS, RedactedText(text))
+    assert understood == Understood(before, Answer.CONFLICTS, RedactedText(text), (slot,))
 
 
 async def test_conversation_rejected_name_does_not_replace_the_runners_up() -> None:
@@ -527,6 +527,126 @@ async def test_conversation_runners_up_for_the_call_do_not_depend_on_the_need() 
     await talk.hear(CONTEXT, facts_with_one_need(), Slot.LOCATION, 1, reply("potter house"))
 
     assert [match.key for match in talk.runners_up(Slot.LOCATION, None)] == ["BLD-2"]
+
+
+async def test_conversation_new_problem_beside_the_answer_is_its_own_need() -> None:
+    llm = model_says(need("also staff mail is down", service="staff mail", symptom="is down"))
+
+    understood = await conversation(llm).hear(
+        CONTEXT,
+        facts_with_one_need(),
+        Slot.RESOURCE,
+        1,
+        reply("larkspur glen and also staff mail is down"),
+    )
+
+    assert (values(understood.facts), values(understood.facts, 2)) == (
+        {"resource": "RES-1"},
+        {"service": "SVC-2", "symptom": "is down"},
+    )
+
+
+async def test_conversation_symptom_of_a_rejected_name_is_not_a_new_need() -> None:
+    text = "larkspur glen freezes"
+    llm = model_says(need(text, resource="larkspur glen", symptom="freezes"))
+
+    understood = await conversation(llm).hear(
+        CONTEXT, with_agreed(Slot.RESOURCE, "RES-2"), Slot.RESOURCE, 1, reply(text)
+    )
+
+    assert len(understood.facts.needs) == 1
+
+
+async def test_conversation_request_beside_an_employee_number_is_added() -> None:
+    request = "i also want to check on my request"
+
+    understood = await conversation(model_says(need(request))).hear(
+        CONTEXT,
+        facts_with_one_need(),
+        Slot.EMPLOYEE_ID,
+        None,
+        reply(f"e one zero zero zero one and {request}"),
+    )
+
+    assert [each.statement for each in understood.facts.needs][1:] == [request]
+
+
+async def test_conversation_model_cannot_use_a_less_likely_guess_against_a_likelier_one() -> None:
+    guesses = reply(heard("not red only", 0.8), heard("got read only", 0.5))
+
+    understood = await conversation(
+        model_says(need("got read only", access_level="read only"))
+    ).hear(CONTEXT, facts_with_one_need(), Slot.ACCESS_LEVEL, 1, guesses)
+
+    assert (understood.answer, values(understood.facts)) == (Answer.ASK_AGAIN, {})
+
+
+async def test_conversation_new_workspace_replaces_a_heard_service_that_does_not_fit() -> None:
+    before = put(facts_with_one_need(), Slot.SERVICE, "SVC-2", turn=1, need_number=1)
+
+    understood = await conversation(ScriptedLLM()).hear(
+        CONTEXT, before, Slot.RESOURCE, 1, reply("larkspur glen")
+    )
+
+    assert values(understood.facts) == {"resource": "RES-1", "service": "SVC-1"}
+
+
+async def test_conversation_new_workspace_against_an_agreed_service_is_reported() -> None:
+    before = with_agreed(Slot.SERVICE, "SVC-2")
+
+    understood = await conversation(ScriptedLLM()).hear(
+        CONTEXT, before, Slot.RESOURCE, 1, reply("larkspur glen")
+    )
+
+    assert understood == Understood(
+        before, Answer.CONFLICTS, RedactedText("larkspur glen"), (Slot.SERVICE,)
+    )
+
+
+async def test_conversation_conflict_with_another_detail_is_reported_beside_the_answer() -> None:
+    text = "just me on larkspur glen"
+
+    understood = await conversation(model_says(need(text, resource="larkspur glen"))).hear(
+        CONTEXT, with_agreed(Slot.RESOURCE, "RES-2"), Slot.SCOPE, 1, reply(text)
+    )
+
+    assert (understood.answer, understood.conflicts, understood.said) == (
+        Answer.RECORDED,
+        (Slot.RESOURCE,),
+        text,
+    )
+
+
+async def test_conversation_request_in_the_same_sentence_as_the_number_is_kept() -> None:
+    text = "one zero zero zero one and i want to know whats happening with my request"
+
+    understood = await conversation(model_says(need(text))).hear(
+        CONTEXT, facts_with_one_need(), Slot.EMPLOYEE_ID, None, reply(text)
+    )
+
+    assert len(understood.facts.needs) == 2
+
+
+async def test_conversation_service_against_the_agreed_workspace_is_reported() -> None:
+    before = with_agreed(Slot.RESOURCE, "RES-1")
+
+    understood = await conversation(ScriptedLLM()).hear(
+        CONTEXT, before, Slot.SERVICE, 1, reply("staff mail")
+    )
+
+    assert understood == Understood(
+        before, Answer.CONFLICTS, RedactedText("staff mail"), (Slot.RESOURCE,)
+    )
+
+
+async def test_conversation_new_service_drops_a_heard_workspace_that_does_not_fit() -> None:
+    before = put(facts_with_one_need(), Slot.RESOURCE, "RES-1", turn=1, need_number=1)
+
+    understood = await conversation(ScriptedLLM()).hear(
+        CONTEXT, before, Slot.SERVICE, 1, reply("staff mail")
+    )
+
+    assert values(understood.facts) == {"service": "SVC-2"}
 
 
 # Asking again

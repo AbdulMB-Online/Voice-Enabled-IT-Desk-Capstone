@@ -118,3 +118,46 @@ def test_keeps_another_the_site_of_an_agreed_building_agrees_with_it() -> None:
     site = Location.model_validate({"site_id": "SITE-1"})
 
     assert not keeps_another(facts, Slot.LOCATION, site, need_number=None)
+
+
+SITE = Location.model_validate({"site_id": "SITE-1"})
+BUILDING = Location.model_validate({"site_id": "SITE-1", "building_id": "BLD-1"})
+
+
+def located(place: Location, status: DetailStatus) -> CallFacts:
+    facts = put(ONE_NEED, Slot.LOCATION, place, turn=1, need_number=None)
+    assert facts.location is not None
+    return facts.model_copy(
+        update={"location": facts.location.model_copy(update={"status": status})}
+    )
+
+
+@pytest.mark.parametrize(
+    ("known", "status", "said"),
+    [
+        (SITE, DetailStatus.CONFIRMED, BUILDING),
+        (SITE, DetailStatus.HEARD, BUILDING),
+        (BUILDING, DetailStatus.HEARD, SITE),
+        (BUILDING, DetailStatus.CONFIRMED, SITE),
+    ],
+)
+def test_put_building_and_its_site_are_kept_together(
+    known: Location, status: DetailStatus, said: Location
+) -> None:
+    facts = put(located(known, status), Slot.LOCATION, said, turn=2, need_number=None)
+
+    assert facts.location is not None and facts.location.value == BUILDING
+
+
+def test_keeps_another_building_in_the_agreed_site_agrees_with_it() -> None:
+    facts = located(SITE, DetailStatus.CONFIRMED)
+
+    assert not keeps_another(facts, Slot.LOCATION, BUILDING, need_number=None)
+
+
+def test_put_building_added_to_an_agreed_site_is_only_heard() -> None:
+    facts = put(
+        located(SITE, DetailStatus.CONFIRMED), Slot.LOCATION, BUILDING, turn=2, need_number=None
+    )
+
+    assert facts.location is not None and facts.location.status is DetailStatus.HEARD

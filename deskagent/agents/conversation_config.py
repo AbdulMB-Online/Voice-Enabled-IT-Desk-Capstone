@@ -2,8 +2,9 @@
 
 import json
 from pathlib import Path
+from typing import Self
 
-from pydantic import ConfigDict, Field, ValidationError, field_validator
+from pydantic import ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from deskagent.contracts import Contract
 from deskagent.domain.conversation.config import ConversationSettings, NameSearch
@@ -24,6 +25,8 @@ class _File(Contract):
     reask_limit: int = Field(ge=0)
     ticket_prefix: str
     minimum_ticket_digits: int = Field(ge=1)
+    maximum_ticket_digits: int
+    maximum_searches: int = Field(ge=1)
     filler_words: frozenset[str]
     reply_words: frozenset[str]
 
@@ -41,6 +44,12 @@ class _File(Contract):
             raise ValueError("blank")
         return values
 
+    @model_validator(mode="after")
+    def _digits_in_order(self) -> Self:
+        if self.maximum_ticket_digits < self.minimum_ticket_digits:
+            raise ValueError("more digits at least than at most")
+        return self
+
 
 def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
     try:
@@ -53,11 +62,16 @@ def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
         ) from None
     filler = frozenset(word.lower() for word in file.filler_words)
     return ConversationSettings(
-        names=NameSearch(minimum_similarity=file.minimum_similarity, filler_words=filler),
+        names=NameSearch(
+            minimum_similarity=file.minimum_similarity,
+            filler_words=filler,
+            maximum_searches=file.maximum_searches,
+        ),
         minimum_level_similarity=file.minimum_level_similarity,
         minimum_alignment=file.minimum_alignment,
         reask_limit=file.reask_limit,
         ticket_prefix=file.ticket_prefix,
         minimum_ticket_digits=file.minimum_ticket_digits,
+        maximum_ticket_digits=file.maximum_ticket_digits,
         reply_words=filler | {word.lower() for word in file.reply_words},
     )

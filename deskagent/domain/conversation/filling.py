@@ -41,9 +41,14 @@ def put(
 def keeps_another(facts: CallFacts, slot: Slot, value: object, *, need_number: int | None) -> bool:
     """Whether the caller already agreed to, or keyed in, a different value."""
     agreed = _agreed(facts, slot, need_number)
-    if isinstance(agreed, Location) and isinstance(value, Location) and value.building_id is None:
-        return agreed.site_id != value.site_id  # the site alone does not deny the building
-    return agreed is not None and agreed != value
+    return agreed is not None and agreed != value and not _same_place(agreed, value)
+
+
+def _same_place(one: object, other: object) -> bool:
+    """Whether one is only the site and the other is a building in it, or the same site."""
+    if not isinstance(one, Location) or not isinstance(other, Location):
+        return False
+    return one.site_id == other.site_id and None in (one.building_id, other.building_id)
 
 
 def has_agreed(facts: CallFacts, slot: Slot, *, need_number: int | None) -> bool:
@@ -70,10 +75,18 @@ def cleared(facts: CallFacts, slot: Slot, *, need_number: int) -> CallFacts:
     return facts.model_copy(update={"needs": needs})
 
 
+def _adds_the_building(known: object, value: object) -> bool:
+    return (
+        _same_place(known, value) and isinstance(value, Location) and value.building_id is not None
+    )
+
+
 def _with_detail(holder: HolderT, field: str, value: object, turn: int) -> HolderT:
     current = getattr(holder, field)
-    if current is not None and (current.status in _KEPT or current.value == value):
-        return holder
+    if current is not None and not _adds_the_building(current.value, value):
+        same = current.value == value or _same_place(current.value, value)
+        if same or current.status in _KEPT:
+            return holder
     detail = {"value": value, "status": DetailStatus.HEARD, "turn": turn}
     # Validated again, because a copy with an update skips the contract's own checks.
     fields = {name: getattr(holder, name) for name in type(holder).model_fields}

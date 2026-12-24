@@ -7,6 +7,7 @@ from deskagent.domain.conversation.details import (
     access_level,
     affected_count,
     clock_time,
+    own_request,
     says_no_deadline,
     worked_before,
     yes_or_no,
@@ -33,6 +34,9 @@ from deskagent.domain.conversation.details import (
         ("just twelve", 12),
         ("oh just me", 1),
         ("three people and me", 4),
+        ("three people besides me", 4),
+        ("three people not including me", 4),
+        ("five people excluding me", 6),
         ("two others plus myself", 3),
         ("just me and two others", 3),
         ("hold on, the two people beside me have the same thing", 3),
@@ -57,6 +61,11 @@ def test_affected_count_clear_answer_includes_the_caller(text: str, count: int) 
         "zero",
         "since nine it's been just me",
         "only my team",
+        "I don't think it's just me",
+        "not sure if it's just me",
+        "it can't be just me",
+        "just me or my team",
+        "nobody else but Priya",
         "just me and my manager",
         "everyone on floor three",
         "it's been down since nine",
@@ -109,6 +118,9 @@ def test_clock_time_time_with_morning_or_afternoon_is_read(text: str, time: str)
         "some time after three pm",
         "not three pm",
         "half past thirteen pm",
+        "some time after about three pm",
+        "not until three pm",
+        "since three pm",
         "a hundred people by three pm",
     ],
 )
@@ -116,12 +128,37 @@ def test_clock_time_unclear_time_is_not_guessed(text: str) -> None:
     assert clock_time(text) is None
 
 
-@pytest.mark.parametrize("text", ["no deadline", "there's no rush", "it is not urgent"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "no deadline",
+        "there's no rush",
+        "it is not urgent",
+        "no",
+        "um no not really",
+        "none",
+        "no there isn't one",
+        "whenever",
+    ],
+)
 def test_says_no_deadline_caller_without_one_is_recognized(text: str) -> None:
     assert says_no_deadline(text)
 
 
-@pytest.mark.parametrize("text", ["by three pm", "no that is wrong", "", "no rush but by three"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "by three pm",
+        "no that is wrong",
+        "",
+        "no rush but by three",
+        "no tomorrow",
+        "yes",
+        "no rush but by next week",
+        "no rush, before the end of the week",
+        "not urgent but soon",
+    ],
+)
 def test_says_no_deadline_other_answer_is_not(text: str) -> None:
     assert not says_no_deadline(text)
 
@@ -183,6 +220,12 @@ def test_yes_or_no_unclear_answer_is_not_guessed(text: str) -> None:
         ("I have never had it", False),
         ("I haven't had it before", False),
         ("nope", False),
+        ("no I haven't had access", False),
+        ("it never worked", False),
+        ("never", False),
+        ("it didn't work before", False),
+        ("it used to work", True),
+        ("it used to", True),
     ],
 )
 def test_worked_before_clear_answer_is_read(text: str, answer: bool) -> None:
@@ -197,6 +240,17 @@ def test_worked_before_clear_answer_is_read(text: str, answer: bool) -> None:
         "no it was working fine yesterday",
         "yes it has never worked",
         "it hasn't worked since yesterday",
+        "no it hasn't worked since yesterday",
+        "yes I haven't had access",
+        "it never crashed before",
+        "it has never failed before",
+        "it has not been broken before",
+        "I don't think it worked before",
+        "I don't know if it worked before",
+        "nothing worked",
+        "it hardly ever worked",
+        "it used to not work",
+        "I used to get errors",
         "this is the first time it's happened",
         "I've never had a problem before",
         "never worked at home but it worked in the office",
@@ -204,3 +258,41 @@ def test_worked_before_clear_answer_is_read(text: str, answer: bool) -> None:
 )
 def test_worked_before_unclear_answer_is_not_guessed(text: str) -> None:
     assert worked_before(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "it's my own",
+        "for me",
+        "just me",
+        "no it's me",
+        "me please",
+        "nobody else",
+        "it's mine",
+        "I need it for myself",
+    ],
+)
+def test_own_request_everyday_words_are_understood(text: str) -> None:
+    assert own_request(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "it's not just me",
+        "it's not mine",
+        "just me and my manager",
+        "for me and my manager",
+        "it's me calling for a colleague",
+        "can you tell me",
+        "it's for Priya, can you do that for me",
+        "it's for Priya and for me",
+        "a friend of mine",
+        "my own manager Priya",
+        "I filled it in myself",
+    ],
+)
+def test_own_request_other_words_are_not(text: str) -> None:
+    assert own_request(text) is None

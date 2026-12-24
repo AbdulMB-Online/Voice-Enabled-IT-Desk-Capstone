@@ -25,18 +25,22 @@ from deskagent.domain.conversation.details import (
     access_level,
     affected_count,
     clock_time,
+    own_request,
     says_no_deadline,
+    says_none,
     speaks_to,
     worked_before,
 )
 from deskagent.domain.conversation.names import Match, closest_run, meant, words
-from deskagent.domain.conversation.numbers import digits_said, pieces
+from deskagent.domain.conversation.numbers import NUMBER_WORDS, digits_said, pieces
 from deskagent.ports import Blocked, CatalogReader, DirectoryReader
 
-_OWN = re.compile(
-    r"(?<!not )(?<!isnt )(?<!not for )(?<!isnt for )\b(?:my own|myself|mine|for me)\b"
+_NO_NUMBER = re.compile(
+    r"\b(?:dont|do not|havent|have not) (?:have|got|know)\b|\b(?:cant|can not|cannot) find\b"
+    r"|\bno (?:ticket |reference )?(?:number|reference|ticket)\b|\b(?:never|didnt) (?:got|get)\b"
 )
-_NO_NUMBER = re.compile(r"\b(?:dont|do not|havent|have not) (?:have|got|know)\b")
+_MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december"
+_A_YEAR = re.compile(rf"\b(?:in|since|during|from|until|{_MONTHS}) (?:19|20)\d\d\b")
 _ALREADY_SAID = re.compile(r"\b(?:like|as) i said\b|\bjust told you\b|\balready (?:said|told)\b")
 _UNKNOWN = re.compile(
     r"\bnot (?:really )?sure\b|\b(?:dont|do not) (?:really )?know\b|\bno (?:idea|clue)\b"
@@ -53,6 +57,7 @@ class Reading:
     used: frozenset[str] = frozenset()  # the spoken words the answer accounts for
     runners_up: tuple[Match, ...] = ()
     named: Slot | None = None  # which detail the runners-up are for
+    unfit: tuple[Slot, ...] = ()  # details of the need that this answer does not go with
     none: bool = False  # the caller said there is none, so one heard earlier was wrong
 
 
@@ -111,10 +116,17 @@ class DetailReader:
         return None
 
     def _ticket(self, text: str) -> Reading | None:
-        digits = digits_said(text)
-        if digits is not None and len(digits) >= self._settings.minimum_ticket_digits:
+        said = " ".join(pieces(text))
+        digits = digits_said(_A_YEAR.sub("", said))
+        shortest, longest = (
+            self._settings.minimum_ticket_digits,
+            self._settings.maximum_ticket_digits,
+        )
+        if digits is not None and shortest <= len(digits) <= longest:
             return _reading(Slot.TICKET_REF, f"{self._settings.ticket_prefix}{digits}")
-        without = _NO_NUMBER.search(" ".join(pieces(text)))
+        if says_none(text):
+            return Reading(used=frozenset(pieces(text)))
+        without = _NO_NUMBER.search(said)
         return Reading(used=frozenset(without.group().split())) if without else None
 
     def _symptom(self, text: str) -> Reading | None:
@@ -173,14 +185,14 @@ class DetailReader:
                         raise
                     continue  # digits that look like a secret are nobody's number
                 if found is not None:
-                    return Reading(((slot, found.employee_number),))
+                    return Reading(((slot, found.employee_number),), _digits_of(guess.text))
         return None
 
     async def _principal(
         self, context: RequestContext, guesses: Sequence[HeardText]
     ) -> Reading | None:
         """Unclear when the caller says it is their own and names somebody too."""
-        own = _OWN.search(" ".join(pieces(guesses[0].text))) if guesses else None
+        own = own_request(guesses[0].text) if guesses else None
         other = await self._employee(context, Slot.PRINCIPAL, guesses)
         if other is None:
             other = self._named(
@@ -188,13 +200,18 @@ class DetailReader:
             )
         if own is None:
             return other
-        return Reading(used=frozenset(own.group().split()), none=True) if other is None else None
+        return Reading(used=frozenset(own.split()), none=True) if other is None else None
 
     def _named(
         self, slot: Slot, guesses: Sequence[HeardText], found: Sequence[Match]
     ) -> Reading | None:
         """The best match, unless another record has the same name and nothing tells them apart."""
-        matches = meant(guesses, found, self._settings.names.minimum_similarity)
+        matches = meant(
+            guesses,
+            found,
+            self._settings.names,
+            place=slot is Slot.LOCATION,
+        )
         if not matches or any(words(m.name) == words(matches[0].name) for m in matches[1:]):
             return None
         used = frozenset[str]().union(*(_words_of(g.text, matches[0].name) for g in guesses))
@@ -221,3 +238,7 @@ def _first(
 
 def _words_of(text: str, name: object) -> frozenset[str]:
     return frozenset(closest_run(text, str(name))[0])
+
+
+def _digits_of(text: str) -> frozenset[str]:
+    return frozenset(piece for piece in pieces(text) if piece.isdecimal() or piece in NUMBER_WORDS)

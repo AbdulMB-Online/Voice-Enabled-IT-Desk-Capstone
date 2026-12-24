@@ -83,6 +83,20 @@ def test_aligned_long_phrase_still_finds_its_place_in_another_guess() -> None:
     assert len(aligned(phrase, guesses, minimum=0.7)) == 2
 
 
+@pytest.mark.parametrize(
+    ("phrase", "text", "place"),
+    [
+        ("juniper something", "the juniper lane access", "juniper lane"),
+        ("some lane", "the juniper lane access", "juniper lane"),
+        ("juniper something", "i said juniper", "juniper"),
+    ],
+)
+def test_aligned_word_heard_otherwise_is_part_of_the_place(
+    phrase: str, text: str, place: str
+) -> None:
+    assert [each.text for each in aligned(phrase, (heard(text),), minimum=0.5)] == [place]
+
+
 def test_was_said_curly_apostrophe_is_the_same_word() -> None:
     assert was_said("it\u2019s freezing", (heard("it's freezing"),))
 
@@ -100,7 +114,14 @@ def test_was_said_curly_apostrophe_is_the_same_word() -> None:
         (Slot.SCOPE, "three", "me and three others by noon"),
         (Slot.SCOPE, "three", "everyone on floor three"),
         (Slot.SCOPE, "just me", "it's not just me"),
+        (Slot.SCOPE, "just me", "i don't think it's just me"),
+        (Slot.WORKED_BEFORE, "it worked before", "i don't know if it worked before"),
+        (Slot.LOCATION, "potter house", "i'm not in potter house"),
+        (Slot.PRINCIPAL, "for me", "it's for priya can you do that for me"),
         (Slot.SYMPTOM, "open", "it doesn't open"),
+        (Slot.SYMPTOM, "sound in meetings", "there is no sound in meetings"),
+        (Slot.DEADLINE, "three pm", "not until about three pm"),
+        (Slot.TICKET_REF, "four nine six three", "four nine six three something"),
         (Slot.WORKED_BEFORE, "worked before", "it hasn't worked before"),
         (Slot.TICKET_REF, "nine six three five", "four nine six three five"),
     ],
@@ -108,7 +129,7 @@ def test_was_said_curly_apostrophe_is_the_same_word() -> None:
 def test_means_the_same_alone_words_the_rest_would_change_do_not(
     slot: Slot, phrase: str, text: str
 ) -> None:
-    assert not means_the_same_alone(slot, phrase, (heard(text),))
+    assert not means_the_same_alone(slot, phrase, (heard(text),), minimum=0.5)
 
 
 @pytest.mark.parametrize(
@@ -118,10 +139,20 @@ def test_means_the_same_alone_words_the_rest_would_change_do_not(
         (Slot.RESOURCE, "larkspur glen", "i can not get into larkspur glen"),
         (Slot.RESOURCE, "larkspur glen", "i don't have larkspur glen"),
         (Slot.RESOURCE, "larkspur glen", "larkspur glen or something"),
+        (Slot.RESOURCE, "larkspur glen", "i'm not in the larkspur glen workspace"),
         (Slot.SCOPE, "me and three others", "me and three others since nine"),
         (Slot.SYMPTOM, "crashes", "it freezes or crashes"),
+        (Slot.SYMPTOM, "it freezes", "no it freezes"),
+        (Slot.RESOURCE, "larkspur glen", "no it's not it's larkspur glen"),
         (Slot.TICKET_REF, "four nine six three", "oh four nine six three"),
     ],
 )
 def test_means_the_same_alone_plain_words_do(slot: Slot, phrase: str, text: str) -> None:
-    assert means_the_same_alone(slot, phrase, (heard(text),))
+    assert means_the_same_alone(slot, phrase, (heard(text),), minimum=0.5)
+
+
+@pytest.mark.parametrize(("likelier", "same"), [("not red only", False), ("got red only", True)])
+def test_means_the_same_alone_a_likelier_guess_can_rule_it_out(likelier: str, same: bool) -> None:
+    guesses = (heard(likelier, 0.8), heard("got read only", 0.5))
+
+    assert means_the_same_alone(Slot.ACCESS_LEVEL, "read only", guesses, minimum=0.5) is same

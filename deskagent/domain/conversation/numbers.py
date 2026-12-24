@@ -28,13 +28,17 @@ _REPEAT = {"double": 2, "triple": 3}
 _TOO_LARGE = frozenset({"hundred", "thousand", "million", "dozen"})
 _NOT_A_DIGIT = frozenset(_TEENS + _TENS) | _TOO_LARGE
 # "five one something", or a part the secret filter took out
-_MISSING_DIGIT = frozenset({"something", "somethings", "whatever", "withheld"})
+MISSING_DIGIT = frozenset({"something", "somethings", "whatever", "withheld"})
 NUMBER_WORDS = frozenset(_VALUE) | frozenset(_REPEAT) | _TOO_LARGE
 _ORDINARY_ALONE = frozenset({"one", "oh"})  # "that one", "oh, I see"
 # "Oh, four four seven one": an "oh" after nothing but these is not a zero.
 _OPENERS = frozenset(
     {"oh", "ah", "um", "uh", "er", "well", "yes", "yeah", "no", "ok", "okay", "sorry"}
 )
+_ONE_NOT_A_DIGIT = re.compile(
+    r"\b(?:this|that|which) one\b|\bone (?:more|last|second|sec|moment|minute)\b"
+)
+_LONGEST_SPOKEN_ONCE = 7  # "2310 2310" is one number said twice
 _ORDINARY_ONE = re.compile(r"\b(?:this|that|which|no) one\b")
 
 
@@ -48,10 +52,10 @@ def digits_said(text: str) -> str | None:
 
     A number the caller ruled out, as in "not one two", does not count.
     """
-    said = pieces(text)
+    said = pieces(_ONE_NOT_A_DIGIT.sub(" that ", " ".join(pieces(text))))
     while "oh" in said and set(said[: said.index("oh")]) <= _OPENERS:
         said.remove("oh")
-    if (_NOT_A_DIGIT | _MISSING_DIGIT) & set(said):
+    if (_NOT_A_DIGIT | MISSING_DIGIT) & set(said):
         return None
     runs: list[str] = [""]
     ordinary: list[bool] = [False]
@@ -78,7 +82,11 @@ def digits_said(text: str) -> str | None:
         for run, alone, denied in zip(runs, ordinary, ruled_out, strict=True)
         if run and not alone and not denied
     ]
-    return numbers[0] if len(numbers) == 1 and repeat == 1 else None
+    if len(numbers) != 1 or repeat > 1:
+        return None
+    number, half = numbers[0], len(numbers[0]) // 2
+    said_twice = len(number) > _LONGEST_SPOKEN_ONCE and number[:half] == number[half:]
+    return number[:half] if said_twice else number
 
 
 def mentions_number(text: str) -> bool:
