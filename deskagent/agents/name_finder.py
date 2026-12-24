@@ -13,9 +13,11 @@ from deskagent.contracts import (
     Building,
     BuildingId,
     HeardText,
+    Location,
     RequestContext,
     ResourceId,
     ServiceId,
+    SiteId,
 )
 from deskagent.contracts.enums import BlockReason
 from deskagent.domain.conversation.config import NameSearch
@@ -63,6 +65,13 @@ class NameFinder:
     def building(self, key: BuildingId) -> Building:
         """Only for a building this finder found."""
         return self._buildings[key]
+
+    def place_of(self, key: str) -> Location:
+        """For the key of a building or a site that this finder found."""
+        building = self._buildings.get(key)
+        if building is None:
+            return Location(site_id=SiteId(key))
+        return Location(site_id=building.site_id, building_id=building.building_id)
 
     async def resources(
         self, context: RequestContext, guesses: Sequence[HeardText]

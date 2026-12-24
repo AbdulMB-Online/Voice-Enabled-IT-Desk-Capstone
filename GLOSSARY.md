@@ -21,8 +21,16 @@ A detail taken from speech that the caller has not yet agreed to.
 _Avoid_: unverified value
 
 **Confirmed detail**:
-A detail the caller has agreed to after it was read back.
+A detail the caller has agreed to after it was read back. A later **Correction** can still replace it, except for the **Employee number**.
 _Avoid_: verified value, since verification is about who the caller is
+
+**Keyed detail**:
+A number the caller entered on the phone's keypad. It counts as agreed, with no **Read-back**.
+_Avoid_: typed value, DTMF
+
+**Correction**:
+A new value for a detail the caller gave earlier, even one they had agreed to. It replaces the old value at once, cancels any yes that relied on it, and is a **Heard detail** until it is read back.
+_Avoid_: update, conflict
 
 **Hypothesis**:
 One version of what the recognizer thinks the caller said, with how sure it is. The most confident one can be wrong.

@@ -22,7 +22,6 @@ class _File(Contract):
     minimum_similarity: float = Field(gt=0, le=1)
     minimum_level_similarity: float = Field(gt=0, le=1)
     minimum_alignment: float = Field(gt=0, le=1)
-    reask_limit: int = Field(ge=0)
     ticket_prefix: str
     minimum_ticket_digits: int = Field(ge=1)
     maximum_ticket_digits: int
@@ -70,7 +69,6 @@ def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
         ),
         minimum_level_similarity=file.minimum_level_similarity,
         minimum_alignment=file.minimum_alignment,
-        reask_limit=file.reask_limit,
         ticket_prefix=file.ticket_prefix,
         minimum_ticket_digits=file.minimum_ticket_digits,
         maximum_ticket_digits=file.maximum_ticket_digits,

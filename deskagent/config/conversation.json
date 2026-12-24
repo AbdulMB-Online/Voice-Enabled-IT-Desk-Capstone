@@ -2,7 +2,6 @@
   "minimum_similarity": 0.7,
   "minimum_level_similarity": 0.85,
   "minimum_alignment": 0.5,
-  "reask_limit": 2,
   "ticket_prefix": "IT-",
   "minimum_ticket_digits": 4,
   "maximum_ticket_digits": 6,

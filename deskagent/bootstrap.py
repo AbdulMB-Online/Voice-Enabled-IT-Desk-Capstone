@@ -18,11 +18,15 @@ from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
 from deskagent.adapters.no_model import NoModel
 from deskagent.adapters.redaction import make_redactor
+from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
-from deskagent.agents.stand_ins import StandInConversation, StandInCritic
+from deskagent.agents.spoken_config import Spoken, load_spoken
+from deskagent.agents.stand_ins import StandInCritic
+from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import Agent, QueueId, RunInfo
+from deskagent.domain.conversation.config import ConversationSettings
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
@@ -68,18 +72,28 @@ async def open_backing(settings: Settings) -> AsyncIterator[Backing]:
 
 
 class DeskTeam:
-    """The agents built so far. VOI-10 and VOI-14 replace the ones standing in."""
+    """The agents built so far. VOI-10 replaces the one standing in."""
 
-    stand_ins = frozenset({Agent.CONVERSATION, Agent.CRITIC})
+    stand_ins = frozenset({Agent.CRITIC})
 
-    def __init__(self, triage: TriageConfig, llm: LLMPort) -> None:
+    def __init__(
+        self,
+        triage: TriageConfig,
+        conversation: ConversationSettings,
+        spoken: Spoken,
+        llm: LLMPort,
+    ) -> None:
         self._triage = triage
+        self._conversation = conversation
+        self._spoken = spoken
         self._llm = llm
 
     def for_call(self, setup: CallSetup) -> CallAgents:
         ports_for, book = setup.ports_for, setup.book
         return CallAgents(
-            conversation=StandInConversation(ports_for(Agent.CONVERSATION)),
+            conversation=TalkingConversation(
+                ports_for(Agent.CONVERSATION), self._llm, self._conversation, self._spoken
+            ),
             identity=Identity(ports_for(Agent.IDENTITY)),
             triage=PluggedInTriage(ports_for(Agent.TRIAGE), self._llm, self._triage, book),
             ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, book),
@@ -89,7 +103,7 @@ class DeskTeam:
 
 async def work_queue(settings: Settings, folder: Path, *, recover: bool) -> tuple[RunReport, Path]:
     """Works every call and writes the submission. Gives the report and the submission's path."""
-    team = DeskTeam(load_triage_config(), NoModel())
+    team = DeskTeam(load_triage_config(), load_settings(), load_spoken(), NoModel())
     info = RunInfo(
         service_url=str(settings.service.url),
         mode=settings.mode.value,

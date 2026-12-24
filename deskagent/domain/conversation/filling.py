@@ -1,10 +1,10 @@
-"""Puts details into a call's facts. What the caller agreed to or keyed in is never replaced."""
+"""Puts details into a call's facts. A correction replaces what was agreed (VOI-14)."""
 
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import TypeVar
+from typing import Any, TypeVar
 
-from deskagent.contracts import CallFacts, Contract, Location, Need, RedactedText, Slot
+from deskagent.contracts import CallFacts, Contract, Detail, Location, Need, RedactedText, Slot
 from deskagent.contracts.enums import DetailStatus
 
 HolderT = TypeVar("HolderT", bound=Contract)
@@ -41,24 +41,26 @@ def asks_something_else(need: Need, said: Mapping[Slot, object]) -> bool:
 
 
 def put(
-    facts: CallFacts, slot: Slot, value: object, *, turn: int, need_number: int | None
+    facts: CallFacts,
+    slot: Slot,
+    value: object,
+    *,
+    turn: int,
+    need_number: int | None,
+    status: DetailStatus = DetailStatus.HEARD,
 ) -> CallFacts:
-    """Records what was heard. The need number is ignored for a detail of the whole call."""
+    """Records a detail. The need number is ignored for one of the whole call."""
+    if slot is Slot.EMPLOYEE_ID and has_agreed(facts, slot, need_number=None):
+        return facts  # a push may have gone to it, and no other number may be tried
     if slot in _OF_THE_CALL:
-        return _with_detail(facts, _OF_THE_CALL[slot], value, turn)
+        return _with_detail(facts, _OF_THE_CALL[slot], value, turn, status)
     if all(need.number != need_number for need in facts.needs):
         raise LookupError("the facts hold no such need")
     needs = tuple(
-        _with_detail(need, slot.value, value, turn) if need.number == need_number else need
+        _with_detail(need, slot.value, value, turn, status) if need.number == need_number else need
         for need in facts.needs
     )
     return facts.model_copy(update={"needs": needs})
-
-
-def keeps_another(facts: CallFacts, slot: Slot, value: object, *, need_number: int | None) -> bool:
-    """Whether the caller already agreed to, or keyed in, a different value."""
-    agreed = _agreed(facts, slot, need_number)
-    return agreed is not None and agreed != value and not _same_place(agreed, value)
 
 
 def _same_place(one: object, other: object) -> bool:
@@ -73,20 +75,41 @@ def has_agreed(facts: CallFacts, slot: Slot, *, need_number: int | None) -> bool
 
 
 def _agreed(facts: CallFacts, slot: Slot, need_number: int | None) -> object:
-    if slot in _OF_THE_CALL:
-        current = getattr(facts, _OF_THE_CALL[slot])
-    else:
-        need = next((need for need in facts.needs if need.number == need_number), None)
-        current = getattr(need, slot.value, None)
+    current = detail_of(facts, slot, need_number=need_number)
     return current.value if current is not None and current.status in _KEPT else None
 
 
-def cleared(facts: CallFacts, slot: Slot, *, need_number: int) -> CallFacts:
-    """Without a detail of one need that was only heard. The caller says there is none."""
-    if has_agreed(facts, slot, need_number=need_number):
+def detail_of(facts: CallFacts, slot: Slot, *, need_number: int | None) -> Detail[Any] | None:
+    if slot in _OF_THE_CALL:
+        found: Detail[Any] | None = getattr(facts, _OF_THE_CALL[slot])
+        return found
+    need = next((need for need in facts.needs if need.number == need_number), None)
+    return getattr(need, slot.value, None)
+
+
+def confirmed(facts: CallFacts, slot: Slot, *, need_number: int | None) -> CallFacts:
+    """The caller agreed to what was read back."""
+    detail = detail_of(facts, slot, need_number=need_number)
+    if detail is None:
+        raise LookupError("there is no such detail to confirm")
+    agreed = detail.model_copy(update={"status": DetailStatus.CONFIRMED})
+    return _replaced(facts, slot, agreed, need_number)
+
+
+def cleared(facts: CallFacts, slot: Slot, *, need_number: int | None) -> CallFacts:
+    """Without a detail of one need. The caller says there is none, or that it is wrong."""
+    if slot is Slot.EMPLOYEE_ID and has_agreed(facts, slot, need_number=None):
         return facts
+    return _replaced(facts, slot, None, need_number)
+
+
+def _replaced(
+    facts: CallFacts, slot: Slot, detail: Detail[Any] | None, need_number: int | None
+) -> CallFacts:
+    if slot in _OF_THE_CALL:
+        return facts.model_copy(update={_OF_THE_CALL[slot]: detail})
     needs = tuple(
-        need.model_copy(update={slot.value: None}) if need.number == need_number else need
+        need.model_copy(update={slot.value: detail}) if need.number == need_number else need
         for need in facts.needs
     )
     return facts.model_copy(update={"needs": needs})
@@ -98,13 +121,15 @@ def _adds_the_building(known: object, value: object) -> bool:
     )
 
 
-def _with_detail(holder: HolderT, field: str, value: object, turn: int) -> HolderT:
+def _with_detail(
+    holder: HolderT, field: str, value: object, turn: int, status: DetailStatus
+) -> HolderT:
     current = getattr(holder, field)
-    if current is not None and not _adds_the_building(current.value, value):
-        same = current.value == value or _same_place(current.value, value)
-        if same or current.status in _KEPT:
-            return holder
-    detail = {"value": value, "status": DetailStatus.HEARD, "turn": turn}
+    known = current.value if current is not None else None
+    said_again = known == value and status is DetailStatus.HEARD
+    if said_again or (_same_place(known, value) and not _adds_the_building(known, value)):
+        return holder
+    detail = {"value": value, "status": status, "turn": turn}
     # Validated again, because a copy with an update skips the contract's own checks.
     fields = {name: getattr(holder, name) for name in type(holder).model_fields}
     return type(holder).model_validate({**fields, field: detail})

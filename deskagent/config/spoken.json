@@ -1,0 +1,69 @@
+{
+  "ask": {
+    "employee_id": "What is your employee number?",
+    "ticket_ref": "What is the ticket number?",
+    "resource": "Which workspace is it?",
+    "service": "Which service or workspace is it?",
+    "location": "Which site or building are you in today?",
+    "scope": "How many people are affected, counting you?",
+    "worked_before": "Has it worked for you before?",
+    "deadline": "Do you need this by a certain time today?",
+    "access_level": "Do you need read only access or contributor access?",
+    "symptom": "What happens when you try to use it?",
+    "principal": "Who is the access for?",
+    "device": "Which device are you using?"
+  },
+  "read_back": {
+    "employee_id": "I have employee number {value}. Is that right?",
+    "ticket_ref": "I have ticket {value}. Is that right?",
+    "resource": "I have the {value} workspace. Is that right?",
+    "service": "I have {value}. Is that right?",
+    "location": "I have you at {value} today. Is that right?",
+    "scope": "That is {value}. Is that right?",
+    "deadline": "You need this by {value}. Is that right?",
+    "access_level": "I have {value} access. Is that right?",
+    "principal": "I have this as being for {value}. Is that right?"
+  },
+  "not_caught": "Sorry, I did not catch that.",
+  "yes_or_no": "Please say yes or no.",
+  "did_you_mean": "Did you mean {value}?",
+  "keypad": {
+    "employee_id": "Please key in your employee number on your phone, then wait.",
+    "ticket_ref": "Please key in the ticket number on your phone, then wait."
+  },
+  "write": {
+    "note": "I can add a note to ticket {target}. Shall I do that?",
+    "note_by": "I can add a note to ticket {target}, saying you need this by {time}. Shall I do that?",
+    "request": "I can request {level} access to {target} for you. Shall I do that?",
+    "request_by": "I can request {level} access to {target} for you, needed by {time}. Shall I do that?",
+    "ticket": "I can open a ticket about {target}. Shall I do that?",
+    "ticket_by": "I can open a ticket about {target}, needed by {time}. Shall I do that?",
+    "solved": "I can record that the problem with {target} is solved. Shall I do that?",
+    "incident": "I can report a new problem with {target} at {site}, affecting {people}. Shall I do that?",
+    "report": "I can add your report to incident {target}, affecting {people}. Shall I do that?"
+  },
+  "ticket_status": {
+    "pending_owner": "Ticket {ticket} is waiting for approval. The next step is with {owner}.",
+    "in_fulfillment": "Ticket {ticket} is approved. {owner} is working on it now.",
+    "fulfilled": "Ticket {ticket} is done. {owner} completed it.",
+    "closed": "Ticket {ticket} is closed. {owner} looked after it.",
+    "rejected": "Ticket {ticket} was not approved. {owner} can tell you more.",
+    "other": "Ticket {ticket} is with {owner}."
+  },
+  "unknown_owner": "The support team",
+  "goodbye": "Thank you for calling. Goodbye.",
+  "ending": {
+    "resolved_self_help": "I am glad it works now.",
+    "link_incident": "Your report is on incident {reference}.",
+    "open_incident": "I have reported this as incident {reference}.",
+    "new_request": "Your request is ticket {reference}.",
+    "update_existing": "Your note is on ticket {reference}.",
+    "route_specialist": "Your ticket is {reference}."
+  },
+  "nothing_changed": "I have not changed anything.",
+  "passed_on": "I have passed this to a person, who will follow up with you.",
+  "passed_to_security": "I have passed this to the security team, who will contact you.",
+  "not_passed_on": "I could not pass this on. Please carry on in the employee support app.",
+  "next_owner": "The next step is with {owner}.",
+  "push_follows": "I will send a push to the device registered to employee number {value}. Is that right?"
+}
