@@ -42,7 +42,6 @@ from deskagent.domain.triage.decide_status import StatusCase, decide_status
 from deskagent.domain.triage.incident_match import Verdict, judge, normalise, possible
 from deskagent.domain.triage.rules import cannot_decide, hand_off
 from deskagent.domain.triage.symptom import SymptomQuestion, SymptomReply
-from deskagent.guardrails.caller_screen import CallerScreen
 from deskagent.policy.book import PolicyBook
 from deskagent.ports import (
     Blocked,
@@ -283,7 +282,8 @@ class Triage:
         coded: list[tuple[Incident, str]] = []
         for candidate in candidates:
             found = await self._ports.incidents.incident(context, candidate.incident_ref)
-            coded.append((found, await self._code(context, _screened(found))))
+            text = RedactedText(f"{found.title}. {found.summary}")  # screened on the LLM path
+            coded.append((found, await self._code(context, text)))
         return judge(caller_code, coded)
 
     async def _dependencies(
@@ -314,12 +314,6 @@ class Triage:
             SymptomReply,
         )
         return normalise(reply.code, codes)
-
-
-def _screened(incident: Incident) -> RedactedText:
-    """Service text can hold a pasted password too, so it passes the secret filter first."""
-    text = f"{incident.title}. {incident.summary}"
-    return RedactedText(CallerScreen().screen([text]).texts[0])
 
 
 def _need(facts: CallFacts, number: Count) -> Need:

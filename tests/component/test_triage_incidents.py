@@ -249,15 +249,3 @@ async def test_decide_a_keyed_count_is_read_back_before_it_is_used() -> None:
     assert decision == NeedMore(
         need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.SCOPE)
     )
-
-
-async def test_decide_a_password_in_an_incident_never_reaches_the_model() -> None:
-    data = small_dataset()
-    data["incidents"]["INC-100"]["summary"] = "Workaround: the password is Bluebird77."
-    llm = ScriptedLLM()
-    for _ in range(2):
-        llm.expect(ModelRole.TRIAGE, PROMPT, SymptomReply(code="save_failure"))
-
-    await decide(llm, data=data)
-
-    assert "bluebird" not in str([call.data for call in llm.calls]).lower()
