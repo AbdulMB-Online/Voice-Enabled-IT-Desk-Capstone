@@ -7,6 +7,10 @@
 | What the caller did | `SpeechEvent`, `NoInputEvent`, `KeypadEvent`, `HangupEvent` | `CALLER_EVENT` |
 | What agents see of it, credentials removed | `HeardSpeech`, `HeardKeypad`, inside `HeardReply` or `CallOpening` | the class |
 | What is known about the call | `CallFacts`, `Need`, `Detail` | `CallFacts` |
+| What Conversation is asked for, and what came of it | `GetDetail`, `TryStep`, `AgreeToWrite`, `GoalResult` | `GOAL` for the goals |
+| How the call ended, for the goodbye | `CallEnding` | the class |
+| What Triage and the Critic are asked | `TriageRequest`, `ReviewRequest` | the class |
+| What Ticket answers | `Written`, `Rebuild`, `HandedOff` | the class |
 | Who the caller is | `IdentityResult` | `IdentityResult` |
 | Triage's answer | `NeedMore`, `Proceed`, `HandOff` | `DECISION` |
 | A write | `NoteAction`, `TicketAction`, `IncidentAction`, `ReportAction`, `HandoffAction`, inside `WriteProposal` | `WRITE_ACTION` |
@@ -17,7 +21,7 @@
 | A trace | `TraceEvent` | `TraceEvent` |
 | One submission entry | `SubmissionEntry`, `Citation` | the class |
 
-One example of each, apart from the stores and traces, is in `deskagent/contracts/examples/`, telling `CALL-B011`. The `section_hash` there is a placeholder. The real one is defined in [policy](policy.md).
+One example of each, apart from the stores, traces and agent requests, is in `deskagent/contracts/examples/`, telling `CALL-B011`. The `section_hash` there is a placeholder. The real one is defined in [policy](policy.md).
 
 ## Things to know when using them
 

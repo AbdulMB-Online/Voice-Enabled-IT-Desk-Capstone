@@ -255,7 +255,7 @@ async def test_send_offers_plain_text_when_the_text_is_blocked() -> None:
     result = await send(world, facts, proposal)
 
     assert result == Rebuild(
-        world.proposal(NOTE, "Added by the voice desk at the caller's request.")
+        proposal=world.proposal(NOTE, "Added by the voice desk at the caller's request.")
     )
 
 
@@ -351,7 +351,7 @@ async def test_hand_off_that_fails_has_no_receipt() -> None:
     result = await agent(world).hand_off(decision())
 
     assert result == HandedOff(
-        QueueId("Q-APP-FOLLOWUP"), HandoffReason.NOT_AUTHORIZED, receipt=None
+        queue=QueueId("Q-APP-FOLLOWUP"), reason=HandoffReason.NOT_AUTHORIZED, receipt=None
     )
 
 

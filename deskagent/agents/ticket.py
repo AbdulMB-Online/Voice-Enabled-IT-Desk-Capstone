@@ -12,6 +12,7 @@ from deskagent.contracts import (
     BlockReason,
     CallContext,
     CallFacts,
+    HandedOff,
     HandOff,
     HandoffAction,
     HandoffReason,
@@ -20,12 +21,16 @@ from deskagent.contracts import (
     NoteAction,
     Proceed,
     QueueId,
+    Rebuild,
     Receipt,
     RedactedText,
     ReportAction,
+    SendResult,
     TicketAction,
+    TicketRef,
     WriteAction,
     WriteProposal,
+    Written,
 )
 from deskagent.domain.ticket.lookup import (
     ABSENT,
@@ -79,31 +84,6 @@ class TicketPorts:
     writes: GuardedWrites
 
 
-@dataclass(frozen=True)
-class Written:
-    receipt: Receipt
-    reference: str
-    """What the call reports: the ticket of a note, the incident of a report, else the new one."""
-
-
-@dataclass(frozen=True)
-class Rebuild:
-    """The text was blocked. This plainer proposal needs a new review."""
-
-    proposal: WriteProposal
-
-
-@dataclass(frozen=True)
-class HandedOff:
-    queue: QueueId
-    reason: HandoffReason
-    receipt: Receipt | None
-    """None when the handoff itself could not be confirmed. It is never sent again."""
-
-
-Result = Written | Rebuild | HandedOff
-
-
 class Ticket:
     """One per call, like its ports."""
 
@@ -131,7 +111,7 @@ class Ticket:
 
     async def send(
         self, context: CallContext, facts: CallFacts, proposal: WriteProposal, book: PolicyBook
-    ) -> Result:
+    ) -> SendResult:
         """Blocked propagates when an approval is missing or stale: nothing was sent.
 
         An action already written is answered with what was written, and nothing is sent.
@@ -146,7 +126,7 @@ class Ticket:
 
     async def _send(
         self, context: CallContext, facts: CallFacts, proposal: WriteProposal, book: PolicyBook
-    ) -> Result:
+    ) -> SendResult:
         followup = QueueId(book.handoff_queue)
         before = await self._matching(context, proposal)
         for attempt in range(1, _SENDS + 1):
@@ -186,12 +166,12 @@ class Ticket:
 
     async def _rebuild(
         self, facts: CallFacts, proposal: WriteProposal, followup: QueueId
-    ) -> Result:
+    ) -> SendResult:
         """Plainer words help only when the words are what was blocked."""
         plain = RedactedText(plain_text(proposal.action))
         if proposal.text == plain or not _told_by_the_caller(facts, proposal):
             return await self._hand_off(followup, HandoffReason.CANNOT_DECIDE)
-        return Rebuild(proposal.model_copy(update={"text": plain}))
+        return Rebuild(proposal=proposal.model_copy(update={"text": plain}))
 
     async def _hand_off(self, queue: QueueId, reason: HandoffReason) -> HandedOff:
         """One handoff per queue per call, so a later one is answered with the first."""
@@ -207,7 +187,7 @@ class Ticket:
                 break
         if receipt is not None:
             self._handed_off[queue] = receipt
-        return HandedOff(queue, reason, receipt)
+        return HandedOff(queue=queue, reason=reason, receipt=receipt)
 
     async def _matching(
         self, context: CallContext, proposal: WriteProposal
@@ -267,10 +247,10 @@ def _written(action: WriteAction, receipt: Receipt) -> Written:
     if isinstance(action, HandoffAction):
         raise ValueError("a handoff is made with hand_off")
     if isinstance(action, NoteAction):
-        return Written(receipt, action.ticket_ref)
+        return Written(receipt=receipt, reference=action.ticket_ref)
     if isinstance(action, ReportAction):
-        return Written(receipt, action.incident_ref)
-    return Written(receipt, receipt.reference)
+        return Written(receipt=receipt, reference=action.incident_ref)
+    return Written(receipt=receipt, reference=TicketRef(receipt.reference))
 
 
 def _told_by_the_caller(facts: CallFacts, proposal: WriteProposal) -> bool:

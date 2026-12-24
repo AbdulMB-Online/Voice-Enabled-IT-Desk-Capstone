@@ -1,5 +1,12 @@
 """The interfaces agents use for everything outside the app. Adapters implement them."""
 
+from deskagent.ports.agents import (
+    ConversationAgent,
+    CriticAgent,
+    IdentityAgent,
+    TicketAgent,
+    TriageAgent,
+)
 from deskagent.ports.caller import (
     CallerChannel,
     CallQueue,
@@ -71,6 +78,8 @@ __all__ = [
     "CallerNotVerified",
     "CatalogReader",
     "Clock",
+    "ConversationAgent",
+    "CriticAgent",
     "DirectoryReader",
     "GraphReader",
     "GraphRecord",
@@ -81,6 +90,7 @@ __all__ = [
     "GuardedStatus",
     "GuardedWrites",
     "HandoffWriter",
+    "IdentityAgent",
     "IdentityUnavailable",
     "IdentityVerifier",
     "IncidentReader",
@@ -103,11 +113,13 @@ __all__ = [
     "StoreConflict",
     "StorePorts",
     "StoreUnavailable",
+    "TicketAgent",
     "TicketReader",
     "TicketWriter",
     "TraceReader",
     "TraceSink",
     "TransportFailure",
+    "TriageAgent",
     "TurnOutcomeUnknown",
     "UnexpectedReply",
     "VerificationOutcomeUnknown",

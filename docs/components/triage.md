@@ -10,6 +10,8 @@ decision = await triage.decide(context, facts, need_number, book, verified_calle
 decision = await triage.decide(context, facts, need_number, book, verified_caller, declined=True)
 ```
 
+`PluggedInTriage` fits Triage to the [orchestrator](orchestrator.md). Its `urgent` finds no compromise until VOI-23.
+
 `decide` returns a `Proceed`, a `NeedMore` or a `HandOff`. It never raises for a record problem. It raises `UnknownNeed` only when asked about a need the facts do not hold.
 
 | Kind of need | How it is told apart | Decision |

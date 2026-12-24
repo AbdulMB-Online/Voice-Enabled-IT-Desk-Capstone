@@ -188,6 +188,21 @@ class AttemptResult(StrEnum):
     NO_ANSWER = "no_answer"
 
 
+class GoalEnd(StrEnum):
+    """Why Conversation came back to the orchestrator."""
+
+    REACHED = "reached"
+    DECLINED = "declined"  # a no to the write
+    # Early returns: the goal may no longer be the right one.
+    CHANGED = "changed"  # the caller interrupted, or changed something else
+    SECURITY_CONCERN = "security_concern"  # Triage decides what it is
+    UNRESOLVED = "unresolved"  # understood, but Conversation may not look it up
+    # The call cannot go on.
+    GAVE_UP = "gave_up"  # every try used
+    SILENT = "silent"  # no answer, after a repeat and the offer of the app
+    HUNG_UP = "hung_up"
+
+
 class RecordKind(StrEnum):
     EMPLOYEE = "employee"
     SITE = "site"
