@@ -1,5 +1,7 @@
 """One detail, read from what the caller said about it (VOI-13)."""
 
+from typing import Any
+
 import pytest
 from support.conversation import CONTEXT, WORLD, heard, reader
 
@@ -7,7 +9,14 @@ from deskagent.adapters.fake import FakeDesk, fake_ports
 from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.detail_reader import DetailReader
 from deskagent.agents.name_finder import NameFinder
-from deskagent.contracts import Employee, EmployeeNumber, Location, RequestContext, Slot
+from deskagent.contracts import (
+    Employee,
+    EmployeeNumber,
+    Location,
+    RequestContext,
+    ResourceId,
+    Slot,
+)
 from deskagent.contracts.enums import AccessLevel, BlockReason
 from deskagent.ports import Blocked
 
@@ -82,6 +91,8 @@ async def test_detail_reader_clear_answer_is_read(
         (Slot.TICKET_REF, "no"),
         (Slot.TICKET_REF, "there isnt one"),
         (Slot.TICKET_REF, "i cant find it"),
+        (Slot.TICKET_REF, "i never got a number"),
+        (Slot.TICKET_REF, "i dont have it on me sorry"),
         (Slot.TICKET_REF, "no ticket number"),
         (Slot.DEADLINE, "no"),
         (Slot.PRINCIPAL, "its for me not for sam osei"),
@@ -115,6 +126,10 @@ async def test_detail_reader_answer_with_nothing_to_record_is_still_an_answer(
         (Slot.RESOURCE, "not larkspur glen"),
         (Slot.RESOURCE, "the juniper one"),
         (Slot.TICKET_REF, "i opened it in 2025"),
+        (Slot.TICKET_REF, "i never got a reply about it"),
+        (Slot.TICKET_REF, "i didnt get an email back"),
+        (Slot.TICKET_REF, "i dont have access yet"),
+        (Slot.TICKET_REF, "whenever you can"),
         (Slot.TICKET_REF, "one two three four five six seven"),
         (Slot.PRINCIPAL, "its for priya can you do that for me"),
         (Slot.RESOURCE, "larkspur glen or juniper lane"),
@@ -196,7 +211,7 @@ def refusing_reader(reason: BlockReason) -> DetailReader:
     directory, settings = RefusingDirectory(reason), load_settings()
     catalog = fake_ports(FakeDesk(WORLD)).catalog
     finder = NameFinder(catalog, directory, settings.names)
-    return DetailReader(finder, catalog, directory, settings)
+    return DetailReader(finder, directory, settings)
 
 
 async def test_detail_reader_number_that_may_be_a_secret_is_nobodys_number() -> None:
@@ -216,3 +231,44 @@ async def test_detail_reader_name_ruled_out_is_not_taken_from_a_less_likely_gues
     guesses = (heard("not larkspur glen", 0.8), heard("got larkspur glen", 0.5))
 
     assert await reader().read(CONTEXT, Slot.RESOURCE, guesses) is None
+
+
+class RefusingRecords:
+    """A guard that takes every record ID for a secret, though names may be searched."""
+
+    def __init__(self) -> None:
+        self._catalog = fake_ports(FakeDesk(WORLD)).catalog
+
+    def __getattr__(self, name: str) -> object:
+        if name in {"resource", "building"}:
+            return self._refuse
+        return getattr(self._catalog, name)
+
+    async def _refuse(self, context: RequestContext, key: str) -> None:
+        raise Blocked(BlockReason.SUSPECTED_SECRET)
+
+
+def reader_without_records() -> DetailReader:
+    ports, settings = fake_ports(FakeDesk(WORLD)), load_settings()
+    catalog: Any = RefusingRecords()
+    finder = NameFinder(catalog, ports.directory, settings.names)
+    return DetailReader(finder, ports.directory, settings)
+
+
+@pytest.mark.parametrize(
+    ("slot", "text", "values"),
+    [
+        (Slot.LOCATION, "potter house", {Slot.LOCATION: HERE}),
+        (Slot.SERVICE, "larkspur glen", {Slot.SERVICE: "SVC-1", Slot.RESOURCE: "RES-1"}),
+    ],
+)
+async def test_detail_reader_record_id_that_looks_like_a_secret_does_not_fail_the_reply(
+    slot: Slot, text: str, values: dict[Slot, object]
+) -> None:
+    reading = await reader_without_records().read(CONTEXT, slot, (heard(text),))
+
+    assert reading is not None and dict(reading.values) == values
+
+
+async def test_detail_reader_service_of_a_record_it_may_not_look_up_is_unknown() -> None:
+    assert await reader_without_records().service_of(CONTEXT, ResourceId("RES-1")) is None

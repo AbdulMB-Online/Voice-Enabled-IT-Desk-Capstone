@@ -21,6 +21,7 @@ from deskagent.contracts import (
     CallFacts,
     HeardKeypad,
     HeardReply,
+    Location,
     ModelRole,
     RedactedText,
     Slot,
@@ -372,6 +373,7 @@ async def test_conversation_unread_answer_about_the_call_is_not_a_new_need() -> 
     [
         (Slot.PRINCIPAL, "E10002", "its my own"),
         (Slot.DEADLINE, "15:00", "no deadline"),
+        (Slot.TICKET_REF, "IT-1048", "no i dont have one"),
     ],
 )
 async def test_conversation_answer_that_there_is_none_clears_what_was_misheard(
@@ -647,6 +649,23 @@ async def test_conversation_new_service_drops_a_heard_workspace_that_does_not_fi
     )
 
     assert values(understood.facts) == {"service": "SVC-2"}
+
+
+async def test_conversation_agreed_site_stays_agreed_after_a_building_in_it_is_heard() -> None:
+    site = Location.model_validate({"site_id": "SITE-1"})
+    facts = put(facts_with_one_need(), Slot.LOCATION, site, turn=1, need_number=None)
+    assert facts.location is not None
+    agreed = facts.location.model_copy(update={"status": DetailStatus.CONFIRMED})
+    facts = facts.model_copy(update={"location": agreed})
+    talk = conversation(ScriptedLLM())
+    building = await talk.hear(CONTEXT, facts, Slot.LOCATION, None, reply("potter house"))
+
+    later = await talk.hear(CONTEXT, building.facts, Slot.LOCATION, None, reply("corrievale"))
+
+    assert (building.answer, later) == (
+        Answer.RECORDED,
+        Understood(building.facts, Answer.CONFLICTS, RedactedText("corrievale"), (Slot.LOCATION,)),
+    )
 
 
 # Asking again

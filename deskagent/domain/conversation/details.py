@@ -5,6 +5,7 @@ again, or the model reads the reply.
 """
 
 import re
+from types import MappingProxyType
 
 from deskagent.contracts import AccessLevel, Slot
 from deskagent.domain.conversation.names import similarity
@@ -59,22 +60,32 @@ _BESIDE_THE_HOUR = re.compile(
     r"\b(?:a )?(half past|quarter past|quarter to|\d{1,2}(?: minutes?)? past)"
     rf" (\d{{1,2}}) {_HALF}"
 )
-_MINUTES = {"half past": 30, "quarter past": 15, "quarter to": -15}
+_MINUTES = MappingProxyType({"half past": 30, "quarter past": 15, "quarter to": -15})
 _NOON = re.compile(r"\b(?:noon|midday)\b")
 # "Two or three pm", "after three pm" and "not three pm" do not give one time.
 _UNSETTLED_BEFORE = re.compile(
-    r"\b(?:past|to|or|and|between|after|until|till|since|from|not|not by|not at|not before)"
+    r"\b(?:past|to|or|and|between|after|since|from"
+    r"|not|not by|not at|not before|not until|not till)"
     r"(?: (?:about|around|roughly|maybe|like|at))? $"
 )
 _UNSETTLED_AFTER = re.compile(r"^ (?:or|to) \d")
-_NO_DEADLINE = re.compile(r"\bno (?:deadline|rush|hurry)\b|\bnot urgent\b")
+_NO_DEADLINE = re.compile(
+    r"\b(?:no|isnt a|isnt any|not a|dont have a) (?:deadline|rush|hurry)\b|\bnot urgent\b"
+)
 # The whole reply, so "no, that is wrong" is not taken for "no deadline".
 _NONE = (
-    r"(?:no|nope|nah|none|not really|whenever|any ?time"
+    r"(?:no|nope|nah|none|not really"
     r"|(?:there isnt|theres not|i dont have|i havent got)(?: one| any)?)"
 )
-_NONE_AT_ALL = re.compile(
-    rf"(?:(?:um|uh|er|oh|ah|well) )*{_NONE}(?: (?:{_NONE}|sorry|thanks|thank you|is fine))*"
+_ANY_TIME = (
+    r"(?:(?:whenever|any ?time|when)(?: you (?:can|like|want|get to it|get a chance|have time))"
+    r"|whenever|any ?time)"
+)
+_OPENERS = r"(?:(?:um|uh|er|oh|ah|well) )*"
+_CLOSERS = r"sorry|thanks|thank you"
+_NONE_AT_ALL = re.compile(rf"{_OPENERS}{_NONE}(?: (?:{_NONE}|{_CLOSERS}))*")
+_AT_ANY_TIME = re.compile(
+    rf"{_OPENERS}(?:{_NONE} )?{_ANY_TIME}(?: (?:is fine|is good|really|{_CLOSERS}))*"
 )
 _SOME_TIME = re.compile(
     r"\b(?:am|pm|noon|midday|midnight|morning|afternoon|evening|tonight|tomorrow|\w+day"
@@ -109,7 +120,15 @@ _OWN = re.compile(
 _SOMEBODY = re.compile(
     r"\b(?:friend|colleague|coworker|teammate|manager|boss|assistant|team|wife|husband|partner"
     r"|someone|somebody|he|she|they|him|her|them|his|their|behalf)s?\b"
-    r"|(?<!not )\bfor (?!(?:me|my|myself|mine|now|today|the|this|that|it|a)\b)[a-z]+"
+)
+# "For Priya", or any other word that could be a name.
+_FOR_A_NAME = re.compile(
+    r"(?<!not )\bfor (?!(?:me|my|myself|mine|now|today|the|this|that|it|a|access|help|support"
+    r"|read|contributor|edit|work)\b)[a-z]+"
+)
+# Says it outright, so a name after "for" is what the request is about.
+_OWN_REQUEST = re.compile(
+    r"(?<!not )(?<!isnt )\bmy own (?:request|ticket|access|account)\b" + _NOBODY_ADDED
 )
 # The whole reply, because "me" is in many others.
 _JUST_ME = re.compile(
@@ -202,7 +221,7 @@ def says_none(text: str) -> bool:
 def says_no_deadline(text: str) -> bool:
     """Not when a time was named as well, as in "no rush but by three"."""
     said = " ".join(pieces(text))
-    if says_none(said):
+    if says_none(said) or _AT_ANY_TIME.fullmatch(said):
         return True
     named = mentions_number(said) or _SOME_TIME.search(said)
     return _NO_DEADLINE.search(said) is not None and not named
@@ -243,7 +262,9 @@ def own_request(text: str) -> str | None:
     said = " ".join(pieces(text))
     found = _JUST_ME.fullmatch(said)
     if found is None and not _SOMEBODY.search(said):
-        found = _OWN.search(said)
+        found = _OWN_REQUEST.search(said)
+        if found is None and not _FOR_A_NAME.search(said):
+            found = _OWN.search(said)
     return found.group() if found else None
 
 

@@ -1,5 +1,6 @@
 """Puts details into a call's facts. What the caller agreed to or keyed in is never replaced."""
 
+from types import MappingProxyType
 from typing import TypeVar
 
 from deskagent.contracts import CallFacts, Contract, Location, Need, RedactedText, Slot
@@ -7,7 +8,7 @@ from deskagent.contracts.enums import DetailStatus
 
 HolderT = TypeVar("HolderT", bound=Contract)
 
-_OF_THE_CALL = {Slot.EMPLOYEE_ID: "employee_number", Slot.LOCATION: "location"}
+_OF_THE_CALL = MappingProxyType({Slot.EMPLOYEE_ID: "employee_number", Slot.LOCATION: "location"})
 _KEPT = frozenset({DetailStatus.CONFIRMED, DetailStatus.KEYED})
 
 

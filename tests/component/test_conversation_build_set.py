@@ -42,6 +42,12 @@ WRONG_ON_PURPOSE = {
 }
 # A misheard name is often another real one, so these are nearly always right, not always.
 SMALLEST_SHARE_RIGHT = {Slot.RESOURCE: 0.98, Slot.SERVICE: 0.98, Slot.LOCATION: 0.98}
+# Misheard as another real name, or two buildings said. The read-back puts these right. Any other
+# miss, or one that is now read correctly, has to be looked at.
+KNOWN_MISSES = {
+    Slot.RESOURCE: {"CALL-B043", "CALL-B224", "CALL-B287", "CALL-B319", "CALL-B343"},
+    Slot.LOCATION: {"CALL-B186"},
+}
 MOST_SENT_TO_THE_MODEL = 0.1
 CHECKED = (
     Slot.EMPLOYEE_ID,
@@ -139,18 +145,31 @@ def forms(slot: Slot, facts: CallFacts) -> set[str]:
     return {plain(str(form)) for form in (found, *ids)}
 
 
+async def missed(world: FakeWorld, slot: Slot) -> dict[tuple[str, int], object]:
+    wrong = {}
+    for answer in answers(slot):
+        facts, _ = await facts_from(world, slot, answer)
+        if not forms(slot, facts) & answer.accepted:
+            wrong[answer.call_id, answer.ask] = (answer.guesses[0].text, forms(slot, facts))
+    return wrong
+
+
 @pytest.mark.parametrize("slot", CHECKED)
 async def test_conversation_spoken_answers_become_the_accepted_facts(
     world: FakeWorld, slot: Slot
 ) -> None:
-    asked = answers(slot)
-    wrong = {}
-    for answer in asked:
-        facts, _ = await facts_from(world, slot, answer)
-        if not forms(slot, facts) & answer.accepted:
-            wrong[answer.call_id, answer.ask] = (answer.guesses[0].text, forms(slot, facts))
+    wrong = await missed(world, slot)
 
-    assert 1 - len(wrong) / len(asked) >= SMALLEST_SHARE_RIGHT.get(slot, 1), wrong
+    assert 1 - len(wrong) / len(answers(slot)) >= SMALLEST_SHARE_RIGHT.get(slot, 1), wrong
+
+
+@pytest.mark.parametrize("slot", CHECKED)
+async def test_conversation_misses_are_exactly_the_known_calls(
+    world: FakeWorld, slot: Slot
+) -> None:
+    wrong = await missed(world, slot)
+
+    assert {call_id for call_id, _ in wrong} == KNOWN_MISSES.get(slot, set()), wrong
 
 
 @pytest.mark.parametrize("slot", CHECKED)

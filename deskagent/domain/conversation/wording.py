@@ -1,6 +1,7 @@
 """Whether the words around an answer change it: "not Larkspur Glen", "this one or that one"."""
 
 from collections.abc import Sequence
+from types import MappingProxyType
 
 # Words that may stand between "not" or "or" and what it applies to. "Its" may not: in
 # "it's not, it's Larkspur Glen" it starts the answer.
@@ -10,7 +11,7 @@ _PLACING = frozenset({"in", "on", "at"})
 _NOT = frozenset({"not", "isnt", "wasnt", "arent"})
 _DO_NOT = frozenset({"dont", "didnt", "doesnt"})
 _WISH = frozenset({"need", "want", "mean", "meant"})
-_IN_PLACE_OF = {"of": "instead", "than": "rather"}
+_IN_PLACE_OF = MappingProxyType({"of": "instead", "than": "rather"})
 _NO_CHOICE = frozenset({"something", "so", "whatever", "anything", "what", "not"})  # "or so"
 
 

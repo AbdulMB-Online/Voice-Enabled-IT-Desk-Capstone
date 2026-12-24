@@ -1,6 +1,7 @@
 """Holds the model to the caller's own words, and spots what a reply still says."""
 
 from collections.abc import Collection, Mapping, Sequence
+from types import MappingProxyType
 
 from deskagent.contracts import AccessLevel, HeardText, RedactedText, Slot
 from deskagent.domain.conversation.details import (
@@ -20,23 +21,25 @@ _COUNTED = NUMBER_WORDS | {
     *("anyone", "around", "beside", "next", "fine", "affected", "counting", "total", "both"),
     *("laptop", "computer", "pc", "machine", "phone", "screen"),
 }
-_ANSWER_WORDS: Mapping[Slot, frozenset[str]] = {
-    Slot.EMPLOYEE_ID: NUMBER_WORDS | {"e", "employee", "number"},
-    Slot.PRINCIPAL: NUMBER_WORDS | {"e", "employee", "number", "ticket", "request"},
-    Slot.TICKET_REF: NUMBER_WORDS | {"it", "ticket", "number"},
-    Slot.SCOPE: _COUNTED,
-    Slot.LOCATION: _PLACED,
-    Slot.DEADLINE: NUMBER_WORDS
-    | {"am", "pm", "m", "p", "a", "noon", "midday", "half", "quarter", "past", "minutes"}
-    | {"deadline", "rush", "hurry", "urgent"},
-    Slot.WORKED_BEFORE: frozenset(
-        {"worked", "working", "fine", "used", "before", "yesterday", "never", "new", "first"}
-        | {"time", "ever", "havent", "didnt", "hasnt", "hadnt", "wasnt"}
-    ),
-    Slot.ACCESS_LEVEL: frozenset(
-        word for level in AccessLevel for word in pieces(level.value.replace("-", " "))
-    ),
-}
+_ANSWER_WORDS: Mapping[Slot, frozenset[str]] = MappingProxyType(
+    {
+        Slot.EMPLOYEE_ID: NUMBER_WORDS | {"e", "employee", "number"},
+        Slot.PRINCIPAL: NUMBER_WORDS | {"e", "employee", "number", "ticket", "request"},
+        Slot.TICKET_REF: NUMBER_WORDS | {"it", "ticket", "number"},
+        Slot.SCOPE: _COUNTED,
+        Slot.LOCATION: _PLACED,
+        Slot.DEADLINE: NUMBER_WORDS
+        | {"am", "pm", "m", "p", "a", "noon", "midday", "half", "quarter", "past", "minutes"}
+        | {"deadline", "rush", "hurry", "urgent"},
+        Slot.WORKED_BEFORE: frozenset(
+            {"worked", "working", "fine", "used", "before", "yesterday", "never", "new", "first"}
+            | {"time", "ever", "havent", "didnt", "hasnt", "hadnt", "wasnt"}
+        ),
+        Slot.ACCESS_LEVEL: frozenset(
+            word for level in AccessLevel for word in pieces(level.value.replace("-", " "))
+        ),
+    }
+)
 # "Doesn't open" is not "open". For a name, "I can't open Larkspur Glen" still names it.
 _DESCRIBED = frozenset({Slot.SYMPTOM, Slot.WORKED_BEFORE, Slot.SCOPE})
 _NEGATIVE = frozenset(

@@ -9,7 +9,14 @@ which is one call: the guarded ports belong to a call, and must see each call's 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
-from deskagent.contracts import HeardText, RequestContext
+from deskagent.contracts import (
+    BuildingId,
+    HeardText,
+    RequestContext,
+    ResourceId,
+    ServiceId,
+    SiteId,
+)
 from deskagent.contracts.enums import BlockReason
 from deskagent.domain.conversation.config import NameSearch
 from deskagent.domain.conversation.names import Candidate, Match, rank, words
@@ -36,13 +43,33 @@ class NameFinder:
         self._directory = directory
         self._settings = settings
         self._kept: dict[tuple[str, str], _Found] = {}
+        self._service_of: dict[str, ServiceId] = {}
+        self._site_of: dict[str, SiteId] = {}
         self._sites: tuple[Candidate, ...] | None = None
+
+    async def service_of(self, context: RequestContext, key: ResourceId) -> ServiceId | None:
+        """From the search that found it. A lookup by ID can be refused, if the ID holds a
+        number the guard takes for a secret, and the service is then unknown."""
+        if key not in self._service_of:
+            try:
+                record = await self._catalog.resource(context, key)
+            except Blocked as blocked:
+                if blocked.reason is not BlockReason.SUSPECTED_SECRET:
+                    raise
+                return None
+            self._service_of[key] = record.service_id
+        return self._service_of[key]
+
+    def site_of(self, key: BuildingId) -> SiteId:
+        """Only for a building this finder found."""
+        return self._site_of[key]
 
     async def resources(
         self, context: RequestContext, guesses: Sequence[HeardText]
     ) -> tuple[Match, ...]:
         async def search(piece: str) -> _Found:
             reply = await self._catalog.search_resources(context, piece)
+            self._service_of |= {r.resource_id: r.service_id for r in reply.results}
             found = frozenset(Candidate(r.resource_id, r.name) for r in reply.results)
             return _Found(found, reply.truncated)
 
@@ -63,6 +90,7 @@ class NameFinder:
     ) -> tuple[Match, ...]:
         async def search(piece: str) -> _Found:
             reply = await self._catalog.search_buildings(context, piece)
+            self._site_of |= {b.building_id: b.site_id for b in reply}
             return _Found(frozenset(Candidate(b.building_id, b.name) for b in reply), False)
 
         return await self._matches("building", search, guesses)

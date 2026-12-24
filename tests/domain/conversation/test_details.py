@@ -88,6 +88,7 @@ def test_affected_count_unclear_answer_is_not_guessed(text: str) -> None:
         ("three oh five p.m.", "15:05"),
         ("I am hoping for nine forty five am", "09:45"),
         ("by noon", "12:00"),
+        ("I've got until three pm", "15:00"),
         ("oh three pm", "15:00"),
         ("half past three pm", "15:30"),
         ("quarter past nine am", "09:15"),
@@ -139,6 +140,9 @@ def test_clock_time_unclear_time_is_not_guessed(text: str) -> None:
         "none",
         "no there isn't one",
         "whenever",
+        "whenever you can",
+        "any time you like",
+        "there isn't a deadline",
     ],
 )
 def test_says_no_deadline_caller_without_one_is_recognized(text: str) -> None:
@@ -271,6 +275,9 @@ def test_worked_before_unclear_answer_is_not_guessed(text: str) -> None:
         "nobody else",
         "it's mine",
         "I need it for myself",
+        "it's my own request for access",
+        "it's my own request for Larkspur Glen",
+        "it's mine, for access",
     ],
 )
 def test_own_request_everyday_words_are_understood(text: str) -> None:
@@ -290,6 +297,8 @@ def test_own_request_everyday_words_are_understood(text: str) -> None:
         "it's for Priya, can you do that for me",
         "it's for Priya and for me",
         "a friend of mine",
+        "it's mine and for Priya",
+        "my own request for a friend",
         "my own manager Priya",
         "I filled it in myself",
     ],

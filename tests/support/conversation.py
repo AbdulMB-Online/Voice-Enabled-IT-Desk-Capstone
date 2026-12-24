@@ -49,7 +49,10 @@ def _person(number: int, name: str) -> dict[str, object]:
 
 WORLD = FakeWorld.model_validate(
     {
-        "sites": [{"site_id": "SITE-1", "name": "Silverdale"}],
+        "sites": [
+            {"site_id": "SITE-1", "name": "Silverdale"},
+            {"site_id": "SITE-2", "name": "Corrievale"},
+        ],
         "buildings": [
             {"building_id": "BLD-1", "name": "Potter House", "site_id": "SITE-1"},
             {"building_id": "BLD-2", "name": "Porter House", "site_id": "SITE-1"},
@@ -112,7 +115,7 @@ def reader() -> DetailReader:
     ports = fake_ports(FakeDesk(WORLD))
     settings = load_settings()
     finder = NameFinder(ports.catalog, ports.directory, settings.names)
-    return DetailReader(finder, ports.catalog, ports.directory, settings)
+    return DetailReader(finder, ports.directory, settings)
 
 
 def conversation(llm: ScriptedLLM) -> Conversation:

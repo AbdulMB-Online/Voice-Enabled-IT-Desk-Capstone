@@ -1,6 +1,7 @@
 """Numbers as callers say them. Anything unclear is None, so it is asked again, never guessed."""
 
 import re
+from types import MappingProxyType
 
 from deskagent.domain.conversation.wording import denied_from, without_apostrophes
 
@@ -18,13 +19,13 @@ _TEENS = (
     "nineteen",
 )
 _TENS = ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
-_DIGIT = {word: str(value) for value, word in enumerate(_ONES)} | {"oh": "0"}
-_VALUE = (
+_DIGIT = MappingProxyType({word: str(value) for value, word in enumerate(_ONES)} | {"oh": "0"})
+_VALUE = MappingProxyType(
     {word: value for value, word in enumerate(_ONES + _TEENS)}
     | {word: 10 * value for value, word in enumerate(_TENS, start=2)}
     | {"oh": 0}
 )
-_REPEAT = {"double": 2, "triple": 3}
+_REPEAT = MappingProxyType({"double": 2, "triple": 3})
 _TOO_LARGE = frozenset({"hundred", "thousand", "million", "dozen"})
 _NOT_A_DIGIT = frozenset(_TEENS + _TENS) | _TOO_LARGE
 # "five one something", or a part the secret filter took out

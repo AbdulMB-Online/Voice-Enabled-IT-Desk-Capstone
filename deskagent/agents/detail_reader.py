@@ -16,6 +16,7 @@ from deskagent.contracts import (
     Location,
     RequestContext,
     ResourceId,
+    ServiceId,
     SiteId,
     Slot,
 )
@@ -33,11 +34,18 @@ from deskagent.domain.conversation.details import (
 )
 from deskagent.domain.conversation.names import Match, closest_run, meant, words
 from deskagent.domain.conversation.numbers import NUMBER_WORDS, digits_said, pieces
-from deskagent.ports import Blocked, CatalogReader, DirectoryReader
+from deskagent.ports import Blocked, DirectoryReader
 
+# "I never got a reply" and "I don't have access yet" are not about the number.
+_A_NUMBER = (
+    r"(?:it|one|that|any|(?:(?:a|an|the|any|my|that) )?(?:(?:ticket|reference|exact) )?"
+    r"(?:number|reference|ticket))\b"
+)
 _NO_NUMBER = re.compile(
-    r"\b(?:dont|do not|havent|have not) (?:have|got|know)\b|\b(?:cant|can not|cannot) find\b"
-    r"|\bno (?:ticket |reference )?(?:number|reference|ticket)\b|\b(?:never|didnt) (?:got|get)\b"
+    rf"\b(?:dont|do not|havent|have not) (?:have|got|know)(?: {_A_NUMBER}|$| sorry\b)"
+    rf"|\b(?:cant|can not|cannot) (?:find|remember)(?: {_A_NUMBER}|$)"
+    rf"|\b(?:never|didnt) (?:got|get|given) {_A_NUMBER}"
+    r"|\bno (?:ticket |reference )?(?:number|reference|ticket)\b"
 )
 _MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december"
 _A_YEAR = re.compile(rf"\b(?:in|since|during|from|until|{_MONTHS}) (?:19|20)\d\d\b")
@@ -65,12 +73,10 @@ class DetailReader:
     def __init__(
         self,
         finder: NameFinder,
-        catalog: CatalogReader,
         directory: DirectoryReader,
         settings: ConversationSettings,
     ) -> None:
         self._finder = finder
-        self._catalog = catalog
         self._directory = directory
         self._settings = settings
 
@@ -125,9 +131,9 @@ class DetailReader:
         if digits is not None and shortest <= len(digits) <= longest:
             return _reading(Slot.TICKET_REF, f"{self._settings.ticket_prefix}{digits}")
         if says_none(text):
-            return Reading(used=frozenset(pieces(text)))
+            return Reading(used=frozenset(pieces(text)), none=True)
         without = _NO_NUMBER.search(said)
-        return Reading(used=frozenset(without.group().split())) if without else None
+        return Reading(used=frozenset(without.group().split()), none=True) if without else None
 
     def _symptom(self, text: str) -> Reading | None:
         """The caller's words, unless they only say that they do not know or already told us."""
@@ -149,8 +155,10 @@ class DetailReader:
         )
         if workspace is None:
             return None
-        record = await self._catalog.resource(context, ResourceId(str(workspace.values[0][1])))
-        values = (*workspace.values, (Slot.SERVICE, record.service_id))
+        service_id = await self.service_of(context, ResourceId(str(workspace.values[0][1])))
+        if service_id is None:
+            return workspace
+        values = (*workspace.values, (Slot.SERVICE, service_id))
         return Reading(values, workspace.used, workspace.runners_up, Slot.RESOURCE)
 
     async def _location(
@@ -162,8 +170,7 @@ class DetailReader:
         )
         if buildings is not None:
             key = BuildingId(str(buildings.values[0][1]))
-            site_id = (await self._catalog.building(context, key)).site_id
-            place = Location(site_id=site_id, building_id=key)
+            place = Location(site_id=self._finder.site_of(key), building_id=key)
             used = buildings.used | (sites.used if sites else frozenset())
             return Reading(((Slot.LOCATION, place),), used, buildings.runners_up, Slot.LOCATION)
         if sites is None:
@@ -217,8 +224,10 @@ class DetailReader:
         used = frozenset[str]().union(*(_words_of(g.text, matches[0].name) for g in guesses))
         return Reading(((slot, matches[0].key),), used, tuple(matches[1:]), slot)
 
-    async def service_of(self, context: RequestContext, resource_id: ResourceId) -> object:
-        return (await self._catalog.resource(context, resource_id)).service_id
+    async def service_of(
+        self, context: RequestContext, resource_id: ResourceId
+    ) -> ServiceId | None:
+        return await self._finder.service_of(context, resource_id)
 
 
 def _reading(slot: Slot, value: object, used: frozenset[str] = frozenset()) -> Reading | None:

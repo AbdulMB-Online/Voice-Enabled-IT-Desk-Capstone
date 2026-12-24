@@ -32,7 +32,7 @@ A failed lookup raises a `PortError` and changes nothing. A model that is down, 
 ## Who reads what
 
 1. Code reads a reply about one detail. If words are left over that are neither the answer nor filler, the model reads it too.
-2. The model reads every opening. It returns words, never an ID, using the prompt `deskagent/prompts/read_caller.md`.
+2. The model reads every opening. It returns words, never an ID, using the prompt `deskagent/prompts/read_caller.v1.md`, pinned in `prompts.lock`.
 3. Code drops anything the model returns that is not in a guess, word for word, then looks it up.
 
 | Detail | Read as |
@@ -60,15 +60,23 @@ A new workspace also replaces a heard service it does not belong to, and a new s
 
 A whole problem with a different service or workspace, raised in reply to a question, becomes its own need. A different name alone may be a correction, so it stays with the need.
 
-A detail the caller confirmed or keyed in is never replaced by speech.
+A detail the caller confirmed or keyed in is never replaced by speech. If they agreed to a site and then name a building in it, the building is only heard, but another site is still a conflict.
 
 `conversation.runners_up(slot, need_number)` gives the other names it could have been, for when the caller says no.
+
+## The agent port
+
+`ports/agents.py` defines `ConversationAgent`, with `open`, `pursue` and `finish`. This class is the reader behind it. VOI-14 adds the piece that implements the port on top.
 
 ## Known limits
 
 Words that show doubt ("I don't think it's just me") are unclear, never an answer. So is a request that is "for me" when somebody else is mentioned, or a name of which only a shared word was said.
 
 - One request split by a pause in the opening becomes two needs. The fix changes what the model is given, so it waits for the real-model test.
+- "The two of us and three others" is counted as 2, and "no, this has never happened before" is read as never having worked.
+- A second problem said along with a location can be lost if the model gives it no details.
+- A workspace and a service can mismatch when both are named and one is ruled out.
+- "As soon as possible" and "tomorrow" are not clock times, so the caller is asked again.
 - A name search stops after `maximum_searches` lookups for one reply (40). Build-set answers need 16 at most.
 - Extra details inside a symptom, or a head count beside a deadline, are not picked up, so the caller is asked again.
 - A misheard building replaces the site the caller named. The read-back has to catch it.
