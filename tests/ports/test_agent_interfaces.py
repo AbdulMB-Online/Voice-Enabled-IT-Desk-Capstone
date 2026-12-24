@@ -18,7 +18,6 @@ from support.call_agents import (
     the_facts,
 )
 from support.gateway import NOTE, GuardedWorld, speech
-from support.limits import IDENTITY, NO_PAUSES
 
 from deskagent.adapters.no_model import NoModel
 from deskagent.agents.identity import Identity
@@ -81,7 +80,7 @@ CONVERSATIONS: dict[str, Callable[[GuardedWorld], ConversationAgent]] = {
     "scripted": lambda world: ScriptedConversation(world.ports(Agent.CONVERSATION), FACTS),
 }
 IDENTITIES: dict[str, Callable[[GuardedWorld], IdentityAgent]] = {
-    "real": lambda world: Identity(world.ports(Agent.IDENTITY), NO_PAUSES, IDENTITY),
+    "real": lambda world: Identity(world.ports(Agent.IDENTITY)),
     "scripted": lambda world: ScriptedIdentity(SIGNED_IN),
 }
 TRIAGES: dict[str, Callable[[GuardedWorld], TriageAgent]] = {

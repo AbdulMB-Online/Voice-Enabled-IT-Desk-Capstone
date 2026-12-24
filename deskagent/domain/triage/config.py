@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from deskagent.contracts import GroupId
+from deskagent.domain.triage.security import SecuritySigns
 
 
 @dataclass(frozen=True)
@@ -14,3 +15,4 @@ class TriageConfig:
     access_words: frozenset[str]  # words that make it a request again, whatever else it says
     access_group: GroupId  # owns a new access request until it is fulfilled
     symptom_codes: frozenset[str]  # the kinds of fault two descriptions are compared by
+    security: SecuritySigns  # what shows a compromise or asks for a reset

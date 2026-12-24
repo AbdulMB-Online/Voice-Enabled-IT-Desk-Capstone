@@ -198,7 +198,8 @@ def _explained_numbers(words: list[str]) -> frozenset[int]:
         while end < len(words) and _is_number(words[end]):
             end += 1
         alone = end - start == 1 and words[start] in ORDINARY_ALONE
-        if alone or _has_label(words[:start]) or _is_a_count(words[end:]):
+        two_factor = words[start:end] == ["two"] and words[end : end + 1] == ["factor"]
+        if alone or two_factor or _has_label(words[:start]) or _is_a_count(words[end:]):
             explained.update(range(start, end))
         start = end + 1
     return frozenset(explained)

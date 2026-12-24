@@ -29,7 +29,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-4 | Stubs for every port | VOI-3 | Each stub passes its port's contract tests, including the scripted LLM and in-memory stores | Done |
 | VOI-27 | HTTP adapters for the mock service | VOI-4 | Each HTTP adapter passes its port's contract tests against the mock service | Done |
 | VOI-5 | Guard gateway: allowed calls, authority check, confirmation ledger, secret filter | VOI-3, VOI-4 | Every blocked case in the guardrail tests is blocked before a request leaves | Done |
-| VOI-6 | Timeouts, retries with jitter, circuit breakers | VOI-2 | Tests show retries never stack and scripted 403, 429, 503 and 504 responses never trip a breaker | To do |
+| VOI-6 | Timeouts, retries with jitter, circuit breakers | VOI-2 | Tests show retries never stack and scripted 403, 429, 503 and 504 responses never trip a breaker | In progress |
 | VOI-7 | LLM adapter with fallback models, and the prompt loader | VOI-4, VOI-6 | Every role has at least one fallback. Killing the first model moves to the next, and the trace shows which one answered | To do |
 | VOI-8 | Orchestrator, running on stubs, plus the queue runner and the per-call overlay | VOI-4, VOI-5 | The 13 steps and both loops run on stubs. The checker runs from one command. The overlay is empty after hangup, and two calls running together never see each other's records | In review |
 | VOI-9 | Database: graph, call records, traces | VOI-4 | PostgreSQL passes the same contract tests as the in-memory stores | To do |
@@ -56,8 +56,8 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-19 | Policy module | VOI-4 | The version is chosen by the call's start date. A changed section makes its rules hand off | Done |
 | VOI-20 | Triage: status and access requests | VOI-4 | Decisions match the build-set labels for these call types | Done |
 | VOI-21 | Ticket writes, with lookup before retry | VOI-5 | A lost acknowledgment never creates a second record | Done |
-| VOI-22 | Triage: incident matching | VOI-20 | All incident calls in the build set match or open the right incident | In review |
-| VOI-23 | Triage: lost access, self-help and security | VOI-19, VOI-22 | Decisions match the build-set labels for the remaining call types | To do |
+| VOI-22 | Triage: incident matching | VOI-20 | All incident calls in the build set match or open the right incident | Done |
+| VOI-23 | Triage: lost access, self-help and security | VOI-19, VOI-22 | Decisions match the build-set labels for the remaining call types | In progress |
 | VOI-24 | Summaries, citations and submission file | VOI-7, VOI-19, VOI-21 | Every citation is found word for word in its source. Summaries mention only steps in the log | To do |
 | VOI-25 | Reports compared across calls (advisory) | VOI-9, VOI-22 | Turning it on or off changes no build-set outcome | To do |
 | VOI-26 | Full evals: changed wording, names, faults, injection, red team | Milestone 3 | The checker's gates hold on the changed calls | To do |

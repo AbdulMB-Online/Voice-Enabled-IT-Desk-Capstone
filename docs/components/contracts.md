@@ -29,6 +29,7 @@ One example of each, apart from the stores, traces, agent requests and run files
 - **Stale approvals.** Compare `action.fingerprint` with `Confirmation.action_fingerprint`, `proposal.fingerprint` with `CriticVerdict.proposal_fingerprint`, and both `facts_revision` values with `CallFacts.revision`. The contracts carry these; the guard gateway has to check them.
 - **Caller text and digits are `SecretStr`.** Dumping a contract writes `**********` in their place, so a dump cannot be replayed.
 - **Service responses** need `model_validate(..., extra="ignore")` in the adapter.
+- **A `ResilienceTrace`** names the outside system by a short name such as `service`, never by its address. Only a retry has an `attempt`, and it starts at 2, because the first send is not a retry. Why: [VOI-6](../adr/VOI-6-resilience.md).
 - **A new member of a union** needs a `Tag`, and the union uses `discriminate(...)`. Pydantic's own discriminator repeats an unknown value in the error message.
 
 ## Changing a contract

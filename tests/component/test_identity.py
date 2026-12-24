@@ -3,11 +3,14 @@
 from dataclasses import replace
 
 import pytest
+from support.broken_service import broken_service, hang_up, in_turn
+from support.broken_service import reply as reply_with
 from support.call_agents import detail, the_facts
 from support.gateway import GuardedWorld
+from support.service import connected
 from support.world import ANA, CLEO
 
-from deskagent.agents.identity import Identity, Pauses
+from deskagent.agents.identity import Identity
 from deskagent.contracts import (
     Agent,
     CallContext,
@@ -17,6 +20,7 @@ from deskagent.contracts import (
     DetailStatus,
     Employee,
     EmployeeId,
+    EmployeeMatches,
     EmployeeNumber,
     IdentityMethod,
     IdentityResult,
@@ -26,18 +30,15 @@ from deskagent.contracts import (
 )
 from deskagent.ports import (
     AttemptLimitReached,
+    CircuitOpen,
     IdentityUnavailable,
     NotFound,
     PortError,
     ServiceUnreachable,
     VerificationOutcomeUnknown,
 )
-from deskagent.settings import IdentitySettings
 
 NUMBER = "E10001"  # Ana's
-LIMITS = IdentitySettings(
-    retry_wait_seconds=2.5, tries_when_unreachable=3, unreachable_wait_seconds=0.5
-)
 
 
 def reply(result: PushResult) -> VerificationReply:
@@ -73,23 +74,6 @@ class ScriptedPushes:
         return answer
 
 
-class Waits:
-    """Notes each wait, and whether it was exact or at most that long."""
-
-    def __init__(self) -> None:
-        self.noted: list[tuple[str, float]] = []
-
-    @property
-    def pauses(self) -> Pauses:
-        return Pauses(exactly=self._exactly, up_to=self._up_to)
-
-    async def _exactly(self, seconds: float) -> None:
-        self.noted.append(("exactly", seconds))
-
-    async def _up_to(self, seconds: float) -> None:
-        self.noted.append(("up to", seconds))
-
-
 def facts(number: str = NUMBER, status: DetailStatus = DetailStatus.CONFIRMED) -> CallFacts:
     said = {**detail(number), "status": status}
     return the_facts({"statement": "check my ticket"}, employee_number=said).model_copy(
@@ -102,28 +86,25 @@ class Check:
 
     def __init__(self, *answers: VerificationReply | Exception) -> None:
         self.world = GuardedWorld("CALL-PUSH")
-        self.pushes, self.waits = ScriptedPushes(*answers), Waits()
+        self.pushes = ScriptedPushes(*answers)
         self.world.service = replace(self.world.service, identity=self.pushes)
         self.world.connect()
 
-    def directory_fails(self, times: int) -> None:
-        """The first reads fail, and later ones work."""
-        directory = self.world.service.directory
-        works, left = directory.find_by_number, [ServiceUnreachable()] * times
+    def directory_fails(self) -> list[EmployeeNumber]:
+        """Every read fails. Gives the numbers looked up."""
+        looked_up: list[EmployeeNumber] = []
 
         async def find(context: CallContext, number: EmployeeNumber) -> Employee | None:
-            if left:
-                raise left.pop()
-            return await works(context, number)
+            looked_up.append(number)
+            raise ServiceUnreachable
 
-        directory.find_by_number = find  # type: ignore[method-assign]
+        self.world.service.directory.find_by_number = find  # type: ignore[method-assign]
+        return looked_up
 
-    def status_is(self, *answers: str | Exception | None) -> None:
-        """Who the service says is verified, or the error it gives, for each read in turn."""
-        left = list(answers)
+    def status_is(self, answer: str | Exception | None) -> None:
+        """Who the service says is verified, or the error it gives."""
 
         async def status(context: CallContext) -> CallStatus:
-            answer = left.pop(0)
             if isinstance(answer, Exception):
                 raise answer
             info = self.world.desk.calls[self.world.call_id]
@@ -140,7 +121,7 @@ class Check:
 
     async def identify(self, given: CallFacts | None = None) -> IdentityResult:
         call_facts = (given or facts()).model_copy(update={"call_id": self.world.call_id})
-        identity = Identity(self.world.ports(Agent.IDENTITY), self.waits.pauses, LIMITS)
+        identity = Identity(self.world.ports(Agent.IDENTITY))
         return await identity.identify(call_facts)
 
 
@@ -155,9 +136,11 @@ class Check:
         ((ServiceUnreachable(), APPROVED), verified(1)),
         ((ServiceUnreachable(), IdentityUnavailable(), APPROVED), verified(2)),
         ((IdentityUnavailable(), ServiceUnreachable(), APPROVED), verified(2)),
-        ((UNSENT, UNSENT, IdentityUnavailable(), APPROVED), verified(2)),
-        ((UNSENT, UNSENT, UNSENT), failed(Verification.UNAVAILABLE, 0)),
-        ((IdentityUnavailable(), UNSENT, UNSENT, UNSENT), failed(Verification.UNAVAILABLE, 1)),
+        ((UNSENT, UNSENT), failed(Verification.UNAVAILABLE, 0)),
+        ((IdentityUnavailable(), UNSENT, UNSENT), failed(Verification.UNAVAILABLE, 1)),
+        ((UNSENT, IdentityUnavailable(), UNSENT), failed(Verification.UNAVAILABLE, 1)),
+        ((CircuitOpen(),), failed(Verification.UNAVAILABLE, 0)),
+        ((IdentityUnavailable(), CircuitOpen()), failed(Verification.UNAVAILABLE, 1)),
         ((AttemptLimitReached(),), failed(Verification.UNAVAILABLE, 1)),
         ((NotFound(),), failed(Verification.NOT_VERIFIED, 1)),
     ],
@@ -177,7 +160,8 @@ async def test_identity_each_answer_gives_its_result(
         ((AttemptLimitReached(),), 1),
         ((NotFound(),), 1),
         ((IdentityUnavailable(), IdentityUnavailable()), 2),
-        ((UNSENT, UNSENT, UNSENT), 3),
+        ((UNSENT, UNSENT), 2),
+        ((CircuitOpen(),), 1),
         ((UNSENT, DENIED), 2),
         ((UNSENT, IdentityUnavailable(), IdentityUnavailable()), 3),
     ],
@@ -198,20 +182,19 @@ async def test_identity_stops_asking_once_the_answer_is_final(
     [
         ((APPROVED,), []),
         ((DENIED,), []),
-        ((IdentityUnavailable(), APPROVED), [("exactly", 2.5)]),
-        ((IdentityUnavailable(), IdentityUnavailable()), [("exactly", 2.5)]),
-        ((UNSENT, APPROVED), [("up to", 0.5)]),
-        ((UNSENT, UNSENT, UNSENT), [("up to", 0.5), ("up to", 1.0)]),
+        ((IdentityUnavailable(), APPROVED), [0.25]),
+        ((UNSENT, APPROVED), [0.25]),
+        ((CircuitOpen(),), []),
     ],
 )
-async def test_identity_waits_only_before_asking_again(
-    answers: tuple[VerificationReply | Exception, ...], waits: list[tuple[str, float]]
+async def test_identity_adds_no_wait_to_the_gateways(
+    answers: tuple[VerificationReply | Exception, ...], waits: list[float]
 ) -> None:
     check = Check(*answers)
 
     await check.identify()
 
-    assert check.waits.noted == waits
+    assert check.world.timer.waits == waits
 
 
 @pytest.mark.parametrize(
@@ -221,6 +204,7 @@ async def test_identity_waits_only_before_asking_again(
         (None, failed(Verification.UNAVAILABLE, 1)),
         (CLEO, failed(Verification.UNAVAILABLE, 1)),
         (NotFound(), failed(Verification.UNAVAILABLE, 1)),
+        (ServiceUnreachable(), failed(Verification.UNAVAILABLE, 1)),
     ],
 )
 async def test_identity_lost_answer_is_settled_by_the_calls_status(
@@ -232,42 +216,35 @@ async def test_identity_lost_answer_is_settled_by_the_calls_status(
     assert await check.identify() == result
 
 
-async def test_identity_approval_is_found_when_the_status_is_read_again() -> None:
-    check = Check(VerificationOutcomeUnknown())
-    check.status_is(ServiceUnreachable(), ServiceUnreachable(), ANA)
-
-    assert await check.identify() == verified(1)
-
-
-async def test_identity_status_that_stays_unreachable_is_unavailable() -> None:
-    check = Check(VerificationOutcomeUnknown())
-    check.status_is(*[ServiceUnreachable()] * 3)
-
-    assert await check.identify() == failed(Verification.UNAVAILABLE, 1)
-
-
-async def test_identity_directory_that_fails_briefly_is_read_again() -> None:
-    check = Check(APPROVED)
-    check.directory_fails(times=2)
-
-    assert await check.identify() == verified(1)
-
-
-async def test_identity_directory_reads_wait_longer_each_time() -> None:
-    check = Check(APPROVED)
-    check.directory_fails(times=2)
-
-    await check.identify()
-
-    assert check.waits.noted == [("up to", 0.5), ("up to", 1.0)]
-
-
-async def test_identity_directory_that_stays_down_is_raised() -> None:
+async def test_identity_directory_that_is_down_is_raised() -> None:
     check = Check()
-    check.directory_fails(times=3)
+    check.directory_fails()
 
     with pytest.raises(PortError):
         await check.identify()
+
+
+async def test_identity_leaves_retrying_the_directory_to_the_adapter() -> None:
+    check = Check()
+    looked_up = check.directory_fails()
+
+    with pytest.raises(PortError):
+        await check.identify()
+
+    assert looked_up == [NUMBER]
+
+
+async def test_identity_directory_that_fails_briefly_still_ends_in_a_push() -> None:
+    """Over the real adapter, whose retries this relies on."""
+    check = Check(APPROVED)
+    ana = check.world.desk.employees[EmployeeId(ANA)]
+    found = reply_with(200, EmployeeMatches(results=(ana,)).model_dump_json())
+    with broken_service(in_turn(hang_up, hang_up, found)) as service:
+        async with connected(service.url) as real:
+            check.world.service = replace(check.world.service, directory=real.directory)
+            check.world.connect()
+
+            assert await check.identify() == verified(1)
 
 
 async def test_identity_answer_lost_on_the_second_try_counts_both_attempts() -> None:
@@ -300,7 +277,7 @@ async def test_identity_number_keyed_in_is_used() -> None:
 @pytest.mark.parametrize("call", ["CALL-PUSH", "CALL-DENY", "CALL-OUTAGE", "CALL-TRANSIENT"])
 async def test_identity_breaks_no_rule_of_the_service(call: str) -> None:
     world = await GuardedWorld(call).started()
-    identity = Identity(world.ports(Agent.IDENTITY), Waits().pauses, LIMITS)
+    identity = Identity(world.ports(Agent.IDENTITY))
 
     await identity.identify(facts().model_copy(update={"call_id": world.call_id}))
 

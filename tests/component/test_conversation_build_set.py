@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 import pytest
 from support.loader import load_build_set
+from support.resilience import no_wait
 from support.spoken_answers import DATASET, SpokenAnswer, plain, spoken_answers
 
 from deskagent.adapters.caller_text import screen_events
@@ -102,6 +103,7 @@ async def behind_the_gateway(world: FakeWorld, call_id: CallId) -> AgentPorts:
         clock=FixedClock(started),
         screen_events=screen_events,
         templates={},
+        resend=no_wait(),
     )
     call = gateway.open(call_id)
     await call.ports_for(Agent.ORCHESTRATOR).line.start()

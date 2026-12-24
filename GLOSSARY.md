@@ -135,3 +135,43 @@ _Avoid_: code, notification
 **Verification attempt**:
 A **Push** request the identity service received, even if it answered that it was unavailable. A call has at most two.
 _Avoid_: try, which also covers a request that never left
+
+**Suspected compromise**:
+A sign that someone else may be able to use the caller's account: a shared password or code, a sign-in prompt the caller did not start, or a contact claiming to be from IT. It goes to Security Operations at once.
+_Avoid_: security issue, breach
+
+**Credential reset**:
+A request for a new password or second factor with no sign of a **Suspected compromise**. The desk never does it and sends the caller to identity recovery.
+_Avoid_: password issue, account recovery
+
+**Isolated problem**:
+A fault that is not a **Shared problem**, worked through with the caller using a knowledge article.
+_Avoid_: single-user incident, self-help case
+
+**Migration wave**:
+The numbered group a resource was moved in during the platform cutover.
+_Avoid_: batch, phase
+
+**Transport failure**:
+A request to an outside system that got no usable answer: it never connected, it timed out, or the answer could not be read. A refusal the system documents, such as "identity unavailable", is an answer and not one of these.
+_Avoid_: error, outage
+
+**Breaker**:
+The desk's watch on one outside system. After repeated **Transport failures** it stops sending to that system for a while, then tests it again. While it is open, only a handoff and a call's closing turn are still sent.
+_Avoid_: fuse, kill switch
+
+**Probe**:
+The one read let through after a **Breaker** has been open for its set time, to see whether the system answers again. It is never a push, a write or the start of a call.
+_Avoid_: health check, ping
+
+**Retry**:
+Sending a read again after a **Transport failure**. Only reads are retried.
+_Avoid_: resend, which is for pushes, writes and handoffs
+
+**Resend**:
+The one second send of a push, a write or a handoff that a safety rule allows. It is counted, and there is never a third.
+_Avoid_: retry
+
+**Waiting call**:
+A call not yet started because the desk is waiting for the service to answer again. The service has not received its start.
+_Avoid_: queued call, and **Interrupted call**, which was under way

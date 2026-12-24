@@ -251,3 +251,13 @@ class ModelRole(StrEnum):
     TRIAGE = "triage"
     CRITIC = "critic"
     SUMMARY = "summary"
+
+
+class ResilienceEvent(StrEnum):
+    """What a retry or a breaker did about one outside system."""
+
+    RETRY = "retry"  # a read is being sent again
+    OPENED = "opened"  # the breaker stopped sending
+    PROBING = "probing"  # one read is let through to test the system
+    CLOSED = "closed"  # the probe was answered, so sending goes on
+    REFUSED = "refused"  # a request was not sent because the breaker is open

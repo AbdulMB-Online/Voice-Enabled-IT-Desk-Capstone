@@ -70,6 +70,7 @@ from deskagent.orchestration.step_log import StepLog
 from deskagent.orchestration.team import CallAgents
 from deskagent.ports import (
     AgentPorts,
+    AuthorityNotChecked,
     CallNotActive,
     IdentityUnavailable,
     ModelRefused,
@@ -86,6 +87,7 @@ _REFUSALS_ALLOWED = 1  # by the Critic, on the whole call. The next one hands of
 _USABLE = frozenset({DetailStatus.CONFIRMED, DetailStatus.KEYED})
 _GONE = frozenset({GoalEnd.SILENT, GoalEnd.HUNG_UP})
 _DEPENDENCY = (
+    AuthorityNotChecked,
     IdentityUnavailable,
     ModelRefused,
     ModelUnavailable,

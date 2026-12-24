@@ -281,6 +281,15 @@ def compromise() -> HandOff:
     )
 
 
+def reset() -> HandOff:
+    return handoff(
+        HandoffReason.CREDENTIAL_RESET,
+        QueueId("Q-IDENTITY-RECOVERY"),
+        Outcome.SECURE_HANDOFF,
+        CaseType.SECURITY,
+    )
+
+
 def wants(slot: Slot) -> NeedMore:
     return NeedMore(need_number=1, facts_revision=1, wanted=DetailWanted(slot=slot))
 

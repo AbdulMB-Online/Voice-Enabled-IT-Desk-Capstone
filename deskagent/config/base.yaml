@@ -4,6 +4,21 @@ logging:
 service:
   connect_timeout_seconds: 2
   read_timeout_seconds: 10
+  reads:
+    attempts: 3
+    deadline_seconds: 12
+    backoff:
+      base_seconds: 0.1
+      cap_seconds: 1
+  resend:
+    base_seconds: 0.25
+    cap_seconds: 2
+  breaker:
+    failures_in_a_row: 5
+    window: 20
+    failure_rate: 0.5
+    open_seconds: 30
+    wait_for_recovery_seconds: 300
 calls:
   at_once: 4
   tries_per_detail: 3
@@ -11,7 +26,3 @@ calls:
   turns_to_finish: 3
   steps: 60
   rounds_without_progress: 3
-identity:
-  retry_wait_seconds: 2
-  tries_when_unreachable: 3
-  unreachable_wait_seconds: 0.5

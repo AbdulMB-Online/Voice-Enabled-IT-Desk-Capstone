@@ -50,8 +50,9 @@ class PluggedInTriage:
         self._book = book
 
     async def urgent(self, facts: CallFacts) -> HandOff | None:
-        """Nothing yet: VOI-23 adds the security rules."""
-        return None
+        return await self._triage.urgent(
+            CallContext(call_id=facts.call_id, client=Agent.TRIAGE), facts, self._book
+        )
 
     async def decide(self, request: TriageRequest) -> Decision:
         decision = await self._triage.decide(

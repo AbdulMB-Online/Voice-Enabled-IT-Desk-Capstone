@@ -5,6 +5,11 @@ from typing import Any
 
 from deskagent.contracts import CallContext, CallFacts, Contract, ModelRole
 from deskagent.contracts.enums import DetailStatus
+from deskagent.domain.triage.security_question import (
+    SecurityQuestion,
+    SecurityReply,
+    Suspicion,
+)
 from deskagent.domain.triage.symptom import (
     Likeness,
     SameSymptomReply,
@@ -66,6 +71,8 @@ class AnswerKey:
         data: Contract,
         reply: type[ReplyT],
     ) -> ReplyT:
+        if isinstance(data, SecurityQuestion):  # no shared-problem call is a compromise
+            return reply.model_validate(SecurityReply(answer=Suspicion.NO))
         if isinstance(data, SymptomPair):
             same = self._codes[data.caller] == self._codes[data.incident]
             answer = Likeness.SAME if same else Likeness.DIFFERENT

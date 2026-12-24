@@ -18,18 +18,21 @@ from deskagent.adapters.mock_service.reference import (
 )
 from deskagent.adapters.mock_service.tickets import ServiceHandoffs, ServiceTickets
 from deskagent.ports import ServicePorts
+from deskagent.resilience.service import ServiceResilience
 from deskagent.settings import ServiceSettings
 
 
 @asynccontextmanager
-async def service_ports(settings: ServiceSettings) -> AsyncIterator[ServicePorts]:
+async def service_ports(
+    settings: ServiceSettings, resilience: ServiceResilience
+) -> AsyncIterator[ServicePorts]:
     """Every port the service backs. Connections close when the block ends."""
     timeout = httpx.Timeout(settings.read_timeout_seconds, connect=settings.connect_timeout_seconds)
     # trust_env off: a proxy named in the environment must not see private records.
     async with httpx.AsyncClient(
         base_url=str(settings.url), timeout=timeout, trust_env=False
     ) as http:
-        client = ServiceClient(http)
+        client = ServiceClient(http, resilience)
         tickets = ServiceTickets(client)
         incidents = ServiceIncidents(client)
         yield ServicePorts(

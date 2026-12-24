@@ -41,6 +41,7 @@ from deskagent.guardrails.caller_screen import WITHHELD, CallerScreen, ScreenedE
 from deskagent.guardrails.outgoing import OutgoingText
 from deskagent.guardrails.verification import VerificationGuard
 from deskagent.ports import Blocked, Clock, NotFound, PortError, ServicePorts, TraceSink
+from deskagent.resilience.resend import ResendWait
 
 EventScreener = Callable[[Iterable[CallerEvent], CallerScreen], ScreenedEvents]
 
@@ -85,9 +86,11 @@ class CallGuard:
         clock: Clock,
         screen_events: EventScreener,
         templates: Mapping[str, str],
+        resend: ResendWait,
     ) -> None:
         self.call_id = call_id
         self.service = service
+        self.resend = resend  # the pause before a counted second send
         self.verification = VerificationGuard()
         self.approvals = ApprovalLedger(call_id)
         self.outgoing = OutgoingText()

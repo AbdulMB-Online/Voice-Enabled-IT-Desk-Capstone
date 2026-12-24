@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from support.book import real_book
 from support.loader import load_build_set
+from support.resilience import no_wait
 from support.triage_facts import LABELS, Scripted, scripted_call
 
 from deskagent.adapters.caller_text import screen_events
@@ -46,6 +47,7 @@ async def behind_the_gateway(desk: FakeDesk, scripted: Scripted, call_id: CallId
         traces=memory.traces,
         clock=FixedClock(scripted.facts.started_at),
         screen_events=screen_events,
+        resend=no_wait(),
         templates={},
     )
     call = gateway.open(call_id)

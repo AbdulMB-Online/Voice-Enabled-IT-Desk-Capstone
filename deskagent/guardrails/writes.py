@@ -30,8 +30,10 @@ from deskagent.guardrails.call_guard import CallGuard, values_in
 from deskagent.guardrails.handoff_texts import HANDOFF_TEXTS
 from deskagent.ports import (
     ActionNotPermitted,
+    AuthorityNotChecked,
     Blocked,
     CallNotActive,
+    CircuitOpen,
     InvalidRequest,
     NotAuthorized,
     NotFound,
@@ -81,13 +83,15 @@ class CallWrites:
         self._journal = journal
         self._states: dict[str, JournalState] = {}
         self._texts_blocked: dict[str, list[BlockReason]] = {}
+        self._resend_due: set[str] = set()  # sent and not recorded, so the next send is a resend
 
     async def write(self, agent: Agent, proposal: WriteProposal, template: str | None) -> Receipt:
         action = _confirmable(proposal)
         guard, key = self._guard, write_key(action)
         async with guard.allow(agent, _OPERATIONS[action.kind]):
+            await self._wait_before_a_resend(key)
             context = guard.context(agent)
-            await guard.require_write(context, action)
+            await self._require_authority(context, action)
             # Nothing waits from here until the write is reserved, so it can be reserved once.
             self._refuse_a_second(key)
             self._check_text(key, proposal, action, template)
@@ -114,8 +118,10 @@ class CallWrites:
     async def not_found(self, agent: Agent, proposal: WriteProposal) -> None:
         action = _confirmable(proposal)
         async with self._guard.allow(agent, _OPERATIONS[action.kind]):
-            await self._settle_unknown(write_key(action), JournalState.NOT_RECORDED)
+            key = write_key(action)
+            await self._settle_unknown(key, JournalState.NOT_RECORDED)
             self._guard.approvals.release(proposal)
+            self._resend_due.add(key)
 
     async def hand_off(
         self,
@@ -128,6 +134,7 @@ class CallWrites:
         action = HandoffAction(queue=queue)
         guard, key = self._guard, write_key(action)
         async with guard.allow(agent, Operation.HAND_OFF):
+            await self._wait_before_a_resend(key)
             context = guard.context(agent)
             wording = guard.template(template)
             guard.outgoing.refuse_secrets([queue])
@@ -144,6 +151,19 @@ class CallWrites:
             return await self._send(key, action, lambda: service.hand_off(context, action, text))
 
     # Before sending
+
+    async def _wait_before_a_resend(self, key: str) -> None:
+        """Only waits. Every check comes after it, so none is passed on what was true before."""
+        if key in self._resend_due:
+            await self._guard.resend.wait()
+            self._resend_due.discard(key)  # only now, so a wait cut short is still owed
+
+    async def _require_authority(self, context: CallContext, action: ConfirmableWrite) -> None:
+        """The check reads records. If it gets no answer, no write was tried, so none is resent."""
+        try:
+            await self._guard.require_write(context, action)
+        except ServiceUnreachable:
+            raise AuthorityNotChecked from None
 
     def _refuse_a_second(self, key: str) -> None:
         if self._states.get(key, JournalState.NOT_RECORDED) is not JournalState.NOT_RECORDED:
@@ -233,8 +253,10 @@ class CallWrites:
     ) -> Receipt:
         try:
             receipt = await send()
-        except _NOT_MADE:
+        except _NOT_MADE as error:
             self._states[key] = JournalState.NOT_RECORDED
+            if isinstance(error, ServiceUnreachable) and not isinstance(error, CircuitOpen):
+                self._resend_due.add(key)  # it was tried and never left: not so when held back
             await self._note_in_journal(key, JournalState.NOT_RECORDED)
             raise
         except PortError:

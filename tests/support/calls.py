@@ -53,6 +53,8 @@ from support.call_agents import (
 )
 from support.gateway import STARTED, GuardedWorld, speech
 from support.limits import limits
+from support.resilience import no_wait
+from support.service import resilience_for, service_settings
 
 
 class WillingCaller(FakeCaller):
@@ -72,8 +74,11 @@ class WillingCaller(FakeCaller):
 
 
 def with_security_queue(desk: FakeDesk) -> None:
-    security = Queue(queue_id=QueueId("Q-SECOPS"), name="Security Operations")
-    desk.world = desk.world.model_copy(update={"queues": (*desk.world.queues, security)})
+    added = (
+        Queue(queue_id=QueueId("Q-SECOPS"), name="Security Operations"),
+        Queue(queue_id=QueueId("Q-IDENTITY-RECOVERY"), name="Identity Recovery"),
+    )
+    desk.world = desk.world.model_copy(update={"queues": (*desk.world.queues, *added)})
 
 
 @dataclass
@@ -133,6 +138,7 @@ class CallTest:
                 traces=self.world.stores.traces,
                 clock=FixedClock(STARTED),
                 screen_events=screen_events,
+                resend=no_wait(),
             ),
             team=self.team,
             overlays=self.overlays,
@@ -141,6 +147,7 @@ class CallTest:
             clock=FixedClock(STARTED),
             book_for=real_book,
             settings=self.settings,
+            outage=resilience_for(service_settings("http://127.0.0.1:8770")).outage,
         )
 
     @property

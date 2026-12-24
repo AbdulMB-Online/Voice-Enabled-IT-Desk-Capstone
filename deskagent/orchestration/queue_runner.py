@@ -1,4 +1,8 @@
-"""Works every call in the queue, a few at a time. No call can stop another."""
+"""Works every call in the queue, a few at a time. No call can stop another.
+
+A call is not started while the service has stopped answering. It waits, on a budget every
+waiting call shares, and is left unfinished for recovery when that runs out.
+"""
 
 import asyncio
 import logging
@@ -20,6 +24,7 @@ from deskagent.domain.call.report import unworked_entry
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.recovery import InterruptedCalls
 from deskagent.ports import CallQueue, Checkpoints
+from deskagent.resilience.outage import OutageWait
 
 ItemT = TypeVar("ItemT")
 ResultT = TypeVar("ResultT")
@@ -47,8 +52,10 @@ class QueueRunner:
         interrupted: InterruptedCalls,
         checkpoints: Checkpoints,
         at_once: int,
+        outage: OutageWait,
     ) -> None:
         self._queue = queue
+        self._outage = outage
         self._orchestrator = orchestrator
         self._interrupted = interrupted
         self._checkpoints = checkpoints
@@ -84,14 +91,24 @@ class QueueRunner:
         try:
             if status.started or _entry(held) is not None:
                 await self._interrupted.finish(status, held)
-            else:
+            elif await self._service_answers(status.call_id):
                 await self._orchestrator.work(status)
+            else:
+                _logger.warning(
+                    "the service did not come back in time, so the call was not started",
+                    extra={"call_id": status.call_id},
+                )
         except Exception as error:  # noqa: BLE001 - the other calls still have to be worked
             _logger.error(
                 "a call was not finished: %s",
                 type(error).__name__,
                 extra={"call_id": status.call_id},
             )
+
+    async def _service_answers(self, call_id: CallId) -> bool:
+        """Waits out an outage. The only thing sent to find out is this call's status read."""
+        context = CallContext(call_id=call_id, client=Agent.ORCHESTRATOR)
+        return await self._outage.over(lambda: self._queue.status(context))
 
     async def _report(self, calls: Iterable[CallInfo], cut_short: list[CallId]) -> RunReport:
         """Read back from what was kept, so the submission never says more than the checkpoints."""

@@ -43,12 +43,16 @@ from deskagent.contracts import (
 )
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.ports import AgentPorts, Blocked, ServicePorts, StorePorts
+from deskagent.resilience.resend import ResendWait
+from deskagent.settings import BackoffSettings
 from support.loader import load_world
+from support.timing import ManualTimer, ScriptedChance
 from support.world import ANA, small_dataset
 
 STARTED = datetime(2026, 9, 3, 13, 4)
 NOTE = NoteAction(ticket_ref=TicketRef("IT-1001"))
 TEMPLATES = {"two_days": "Approval takes 2 working days."}
+RESEND = BackoffSettings(base_seconds=0.25, cap_seconds=2)
 
 
 def speech(text: str, *others: str, barge_in: bool = False) -> SpeechEvent:
@@ -108,6 +112,8 @@ class GuardedWorld:
         self.memory = MemoryStores()
         self.stores: StorePorts = self.memory.ports()
         self.service: ServicePorts = fake_ports(self.desk, self.caller)
+        self.timer = ManualTimer()  # its waits are the pauses before a resend
+        self.chance = ScriptedChance()
         self.connect()
 
     def connect(self) -> None:
@@ -118,6 +124,7 @@ class GuardedWorld:
             traces=self.stores.traces,
             clock=FixedClock(STARTED),
             screen_events=screen_events,
+            resend=ResendWait(RESEND, self.timer, self.chance),
             templates=TEMPLATES,
         )
         self.call = self.gateway.open(self.call_id)

@@ -3,7 +3,7 @@
 Sends the push that verifies a phone caller. Why it works this way: [VOI-15](../adr/VOI-15-identity.md). App callers are already signed in and never reach it.
 
 ```python
-identity = Identity(ports_for(Agent.IDENTITY), pauses, settings.identity)  # one per call
+identity = Identity(ports_for(Agent.IDENTITY))  # one per call
 result = await identity.identify(facts)  # called once, by the orchestrator
 ```
 
@@ -17,9 +17,11 @@ result = await identity.identify(facts)  # called once, by the orchestrator
 | The service said there were too many attempts (429) | `unavailable` | 1 or 2 |
 | The number is only heard, missing or not in the directory. No push is sent | `not_verified` | 0 |
 
-`attempts` counts the pushes the service received. A push that never left, the directory lookup and the status read are repeated when the service cannot be reached, and use no attempt.
+`attempts` counts the pushes the service received. A push that never left uses none, and is sent once more. One that the breaker refused uses none either, and is not sent again.
 
-It raises a `PortError` only when the directory still cannot be read or a guard refuses the push. The orchestrator then treats the caller as unverified.
+Identity never waits and never repeats a read. The guard gateway waits before a second push, and the service adapter retries reads ([resilience](resilience.md)).
+
+It raises a `PortError` only when the directory cannot be read or a guard refuses the push. The orchestrator then treats the caller as unverified.
 
 ## What it does not do
 
@@ -30,13 +32,7 @@ It raises a `PortError` only when the directory still cannot be read or a guard 
 
 ## Settings
 
-| Under `identity` | Default | What it does |
-|---|---|---|
-| `retry_wait_seconds` | 2, and 0 offline | The wait before the second attempt, after an outage |
-| `tries_when_unreachable` | 3 | How often a request that did not reach the service is sent |
-| `unreachable_wait_seconds` | 0.5 | The longest wait before the next of those. It doubles, and the real wait is random |
-
-The limit of two attempts is policy, so it is in code.
+None of its own. The wait before a second push is `service.resend`, and the read retries are `service.reads` ([configuration](config.md)). The limit of two attempts is policy, so it is in code.
 
 ## Tests
 
