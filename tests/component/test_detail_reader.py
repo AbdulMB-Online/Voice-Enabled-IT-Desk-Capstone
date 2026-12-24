@@ -1,0 +1,100 @@
+"""One detail, read from what the caller said about it (VOI-13)."""
+
+import pytest
+from support.conversation import CONTEXT, heard, reader
+
+from deskagent.contracts import Location, Slot
+from deskagent.contracts.enums import AccessLevel
+
+HERE = Location.model_validate({"site_id": "SITE-1", "building_id": "BLD-1"})
+THIS_SITE = Location.model_validate({"site_id": "SITE-1"})
+
+
+@pytest.mark.parametrize(
+    ("slot", "text", "values"),
+    [
+        (Slot.RESOURCE, "its lark spare glen", {Slot.RESOURCE: "RES-1"}),
+        (Slot.SERVICE, "staff male", {Slot.SERVICE: "SVC-2"}),
+        (
+            Slot.SERVICE,
+            "the larkspur glen workspace",
+            {Slot.SERVICE: "SVC-1", Slot.RESOURCE: "RES-1"},
+        ),
+        (Slot.LOCATION, "im at potter house", {Slot.LOCATION: HERE}),
+        (Slot.LOCATION, "potter house in silverdale", {Slot.LOCATION: HERE}),
+        (Slot.LOCATION, "somewhere in silverdale", {Slot.LOCATION: THIS_SITE}),
+        (Slot.EMPLOYEE_ID, "e one double zero zero one", {Slot.EMPLOYEE_ID: "E10001"}),
+        (Slot.PRINCIPAL, "its for lila calloway", {Slot.PRINCIPAL: "E10001"}),
+        (Slot.PRINCIPAL, "one zero zero zero two", {Slot.PRINCIPAL: "E10002"}),
+        (Slot.TICKET_REF, "it four nine six three", {Slot.TICKET_REF: "IT-4963"}),
+        (Slot.SCOPE, "me and two others", {Slot.SCOPE: 3}),
+        (Slot.DEADLINE, "by three pm", {Slot.DEADLINE: "15:00"}),
+        (Slot.ACCESS_LEVEL, "red only", {Slot.ACCESS_LEVEL: AccessLevel.READ_ONLY}),
+        (Slot.WORKED_BEFORE, "no its new to me", {Slot.WORKED_BEFORE: False}),
+        (Slot.SYMPTOM, "it will not open", {Slot.SYMPTOM: "it will not open"}),
+    ],
+)
+async def test_detail_reader_clear_answer_is_read(
+    slot: Slot, text: str, values: dict[Slot, object]
+) -> None:
+    reading = await reader().read(CONTEXT, slot, (heard(text),))
+
+    assert reading is not None and dict(reading.values) == values
+
+
+@pytest.mark.parametrize(
+    ("slot", "text"),
+    [
+        (Slot.DEADLINE, "theres no rush"),
+        (Slot.PRINCIPAL, "its my own"),
+        (Slot.TICKET_REF, "i dont have the number"),
+        (Slot.SYMPTOM, "like i said"),
+    ],
+)
+async def test_detail_reader_answer_with_nothing_to_record_is_still_an_answer(
+    slot: Slot, text: str
+) -> None:
+    reading = await reader().read(CONTEXT, slot, (heard(text),))
+
+    assert reading is not None and reading.values == ()
+
+
+@pytest.mark.parametrize(
+    ("slot", "text"),
+    [
+        (Slot.RESOURCE, "the printer is broken"),
+        (Slot.RESOURCE, "twin peak"),  # two workspaces share the name, so neither is picked
+        (Slot.SERVICE, "nothing like that"),
+        (Slot.LOCATION, "at home"),
+        (Slot.EMPLOYEE_ID, "nine nine nine nine nine"),  # nobody has this number
+        (Slot.EMPLOYEE_ID, "i do not know"),
+        (Slot.PRINCIPAL, "its for zebedee quux"),
+        (Slot.TICKET_REF, "four nine or five nine"),
+        (Slot.SCOPE, "a few of us"),
+        (Slot.DEADLINE, "by three"),
+        (Slot.WORKED_BEFORE, "hard to say"),
+        (Slot.DEVICE, "its the northbay fifteen"),  # Conversation may not read devices
+    ],
+)
+async def test_detail_reader_unclear_answer_is_not_guessed(slot: Slot, text: str) -> None:
+    assert await reader().read(CONTEXT, slot, (heard(text),)) is None
+
+
+async def test_detail_reader_unreadable_first_guess_falls_to_the_next() -> None:
+    guesses = (heard("by free pea em", 0.8), heard("by three pm", 0.5))
+
+    reading = await reader().read(CONTEXT, Slot.DEADLINE, guesses)
+
+    assert reading is not None and dict(reading.values) == {Slot.DEADLINE: "15:00"}
+
+
+async def test_detail_reader_other_close_names_are_kept_as_runners_up() -> None:
+    reading = await reader().read(CONTEXT, Slot.RESOURCE, (heard("juniper plane"),))
+
+    assert reading is not None and [match.key for match in reading.runners_up] == ["RES-2"]
+
+
+async def test_detail_reader_words_of_the_name_are_marked_as_used() -> None:
+    reading = await reader().read(CONTEXT, Slot.RESOURCE, (heard("its lark spare glen thanks"),))
+
+    assert reading is not None and {"lark", "spare", "glen"} <= reading.used
