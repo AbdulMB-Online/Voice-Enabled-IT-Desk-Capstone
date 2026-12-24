@@ -37,9 +37,9 @@ Answer = Found | Missing
 
 
 def look_for_note(notes: Iterable[TicketNote], text: str, before: frozenset[str]) -> Answer:
-    """A note has only its text to tell it apart."""
-    matches = [n.note_id for n in notes if n.note_id not in before and _same(n.text, text)]
-    return _answer(matches, matches)
+    """A note has only its text, which the service may change, so any new one could be ours."""
+    new = [n for n in notes if n.note_id not in before]
+    return _one_of([n.note_id for n in new], [n.note_id for n in new if _same(n.text, text)])
 
 
 def look_for_ticket(
@@ -93,15 +93,22 @@ def look_for_incident(
 def look_for_report(
     reports: Iterable[IncidentReport], action: ReportAction, note: str, before: frozenset[str]
 ) -> Answer:
-    """The count and the site are what make a new report resemble ours."""
-    alike = [
-        r
-        for r in reports
-        if r.report_id not in before
-        and (r.affected_count, r.site_id) == (action.affected_count, action.site_id)
+    """The service may change any field of a report, so any new one could be ours."""
+    new = [r for r in reports if r.report_id not in before]
+    exact = [
+        r.report_id
+        for r in new
+        if (r.affected_count, r.site_id) == (action.affected_count, action.site_id)
+        and _same(r.note, note)
     ]
-    exact = [r for r in alike if _same(r.note, note)]
-    return _answer([r.report_id for r in alike], [r.report_id for r in exact])
+    return _one_of([r.report_id for r in new], exact)
+
+
+def _one_of(new: Sequence[str], exact: Sequence[str]) -> Answer:
+    """For records on one ticket or incident: an exact match is ours whatever is beside it."""
+    if len(exact) == 1:
+        return Found(exact[0])
+    return UNKNOWN if new else ABSENT
 
 
 def _answer(alike: Sequence[str], exact: Sequence[str]) -> Answer:

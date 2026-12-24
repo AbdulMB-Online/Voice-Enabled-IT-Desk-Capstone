@@ -38,12 +38,22 @@ def note(ref: str = "NOTE-1", text: str = TEXT) -> TicketNote:
         ((note(),), NOTHING, Found("NOTE-1")),
         ((note(text="Voice  desk note\non IT-1001. "),), NOTHING, Found("NOTE-1")),
         ((), NOTHING, ABSENT),
-        ((note(text="Another note entirely."),), NOTHING, ABSENT),
+        ((note(text="Another note entirely."),), NOTHING, UNKNOWN),
         ((note("NOTE-0"),), frozenset({"NOTE-0"}), ABSENT),
         ((note("NOTE-0"), note("NOTE-1")), frozenset({"NOTE-0"}), Found("NOTE-1")),
         ((note("NOTE-1"), note("NOTE-2")), NOTHING, UNKNOWN),
+        ((note("NOTE-1"), note("NOTE-2", "Someone else.")), NOTHING, Found("NOTE-1")),
     ],
-    ids=["same", "spacing", "none", "other_text", "earlier", "beside_earlier", "two"],
+    ids=[
+        "same",
+        "spacing",
+        "none",
+        "other_text",
+        "earlier",
+        "beside_earlier",
+        "two",
+        "beside_another",
+    ],
 )
 def test_look_for_note(
     notes: tuple[TicketNote, ...], before: frozenset[str], expected: object
@@ -180,7 +190,7 @@ def report(ref: str = "RPT-1", count: int = 3, text: str = REPORTED) -> dict[str
     [
         ((report(),), NOTHING, Found("RPT-1")),
         ((), NOTHING, ABSENT),
-        ((report(count=5),), NOTHING, ABSENT),
+        ((report(count=5),), NOTHING, UNKNOWN),
         ((report("RPT-0"),), frozenset({"RPT-0"}), ABSENT),
         ((report(text="Someone else's report."),), NOTHING, UNKNOWN),
         ((report("RPT-1"), report("RPT-2")), NOTHING, UNKNOWN),

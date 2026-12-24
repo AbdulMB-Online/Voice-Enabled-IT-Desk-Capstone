@@ -18,6 +18,7 @@ from deskagent.agents.ticket import (
 from deskagent.contracts import (
     Agent,
     BlockReason,
+    CallContext,
     CallFacts,
     CaseType,
     ConfirmableWrite,
@@ -27,9 +28,11 @@ from deskagent.contracts import (
     HandoffReason,
     IncidentAction,
     IncidentRef,
+    NoteAction,
     Outcome,
     Proceed,
     QueueId,
+    RedactedText,
     ReportAction,
     ResourceId,
     RuleRef,
@@ -509,3 +512,25 @@ async def test_sending_a_written_proposal_again_gives_the_same_result() -> None:
     second = await ticket.send(context, facts, proposal, book)
 
     assert (second, made(world, WriteKind.HANDOFF)) == (first, 0)
+
+
+class Rewording:
+    """Stores the note with its text changed, and then loses the answer."""
+
+    def __init__(self, world: GuardedWorld) -> None:
+        self._world = world
+
+    async def add_note(self, context: CallContext, action: NoteAction, text: str) -> None:
+        self._world.desk.commit(context, action, RedactedText(f"{text} (via voice)"))
+        raise WriteOutcomeUnknown
+
+
+async def test_send_does_not_resend_a_note_the_service_reworded() -> None:
+    world = GuardedWorld()
+    world.service = replace(world.service, ticket_writes=Rewording(world))
+    world.connect()
+    await world.started()
+
+    result = await send(world, *await ready(world))
+
+    assert (handed(result), made(world)) == (HandoffReason.DEPENDENCY_DOWN, 1)
