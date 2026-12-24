@@ -4,7 +4,8 @@ The one way to the service. Agents get their ports from the gateway, and it appl
 
 ```python
 gateway = GuardGateway(service, journal=stores.journal, traces=stores.traces,
-                       clock=SystemClock(), screen_events=screen_events)
+                       clock=SystemClock(), screen_events=screen_events,
+                       resend=resilience.resend)
 call = gateway.open(call_id)             # once per call
 ports = call.ports_for(Agent.TRIAGE)     # give each agent only its own
 ```
@@ -37,7 +38,7 @@ When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReas
 
 ## For Identity (VOI-15)
 
-- Call `identity.verify`. The gateway counts the pushes. A second is allowed only after `IdentityUnavailable`, for the same employee.
+- Call `identity.verify`. The gateway counts the pushes. A second is allowed only after `IdentityUnavailable`, for the same employee, and the gateway waits a moment before sending it.
 - After `VerificationOutcomeUnknown`, call `status.status()`. If it names the employee you asked about, they are verified.
 - Do not write your own delegate check. Read the ticket and handle `Blocked`.
 
@@ -64,9 +65,14 @@ When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReas
 - `Blocked(ALREADY_SENT)` means this record already had a write of this kind on this call.
 - A block for `unknown_number` or `suspected_secret` allows one rebuild, which the Critic must review again. After a second block, hand off.
 
-## For resilience (VOI-6)
+## Resends ([resilience](resilience.md))
 
-Retries go underneath the gateway, and only around reads. A retried push or write would not be counted.
+- Reads are retried underneath the gateway, in the service adapter. Nothing else is: a retried push or write would not be counted.
+- The gateway waits a moment, with jitter, before a counted second send: a push after an outage, a write that never left or was proved not recorded, and a handoff that never left. It sends nothing again by itself. Call `verify`, `write` or `hand_off` again as before, and the wait happens inside.
+- Every check runs again after the wait, so an approval cancelled meanwhile stops the resend.
+- After `CircuitOpen` there is no wait and nothing to send again. Hand off.
+- `write` raises `AuthorityNotChecked` when the read of who may write got no answer. It was already retried, so hand off.
+- In a test, `GuardedWorld.timer.waits` lists the waits, and `no_wait()` in `tests/support/resilience.py` is a wait that takes no time.
 
 ## Limits
 

@@ -20,11 +20,10 @@ from support.stores import INFO
 from support.triage_facts import DATASET, LABELS, Scripted, scripted_call
 
 from deskagent.adapters.files import create_run
-from deskagent.adapters.mock_service import service_ports
 from deskagent.adapters.no_model import NoModel
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.triage_config import load_triage_config
-from deskagent.bootstrap import make_runner
+from deskagent.bootstrap import make_runner, open_backing
 from deskagent.contracts import (
     Agent,
     CallContext,
@@ -161,8 +160,8 @@ def scored(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 async def work_all(url: str, folder: Path) -> list[dict[str, Any]]:
     settings = load_settings(mode="offline", service_url=url)
     kept = create_run(folder, INFO)
-    async with service_ports(settings.service) as service:
-        runner = await make_runner(settings, service, ScriptedTeam(build_set_agents), kept)
+    async with open_backing(settings) as backing:
+        runner = await make_runner(settings, backing, ScriptedTeam(build_set_agents), kept)
         report = await runner.run(recover=False)
     return [entry.model_dump(mode="json") for entry in report.entries]
 

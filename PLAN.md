@@ -29,7 +29,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-4 | Stubs for every port | VOI-3 | Each stub passes its port's contract tests, including the scripted LLM and in-memory stores | Done |
 | VOI-27 | HTTP adapters for the mock service | VOI-4 | Each HTTP adapter passes its port's contract tests against the mock service | Done |
 | VOI-5 | Guard gateway: allowed calls, authority check, confirmation ledger, secret filter | VOI-3, VOI-4 | Every blocked case in the guardrail tests is blocked before a request leaves | Done |
-| VOI-6 | Timeouts, retries with jitter, circuit breakers | VOI-2 | Tests show retries never stack and scripted 403, 429, 503 and 504 responses never trip a breaker | To do |
+| VOI-6 | Timeouts, retries with jitter, circuit breakers | VOI-2 | Tests show retries never stack and scripted 403, 429, 503 and 504 responses never trip a breaker | In progress |
 | VOI-7 | LLM adapter with fallback models, and the prompt loader | VOI-4, VOI-6 | Every role has at least one fallback. Killing the first model moves to the next, and the trace shows which one answered | To do |
 | VOI-8 | Orchestrator, running on stubs, plus the queue runner and the per-call overlay | VOI-4, VOI-5 | The 13 steps and both loops run on stubs. The checker runs from one command. The overlay is empty after hangup, and two calls running together never see each other's records | In review |
 | VOI-9 | Database: graph, call records, traces | VOI-4 | PostgreSQL passes the same contract tests as the in-memory stores | To do |
@@ -42,7 +42,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 
 | ID | Ticket | Blocked by | Done when | Status |
 |---|---|---|---|---|
-| VOI-13 | Turn caller speech into facts | VOI-4 to start, VOI-7 to finish | Extracted facts match the accepted answers in the build-set call scripts | To do |
+| VOI-13 | Turn caller speech into facts | VOI-4 to start, VOI-7 to finish | Extracted facts match the accepted answers in the build-set call scripts | In progress |
 | VOI-14 | Read-backs, corrections and keypad entry | VOI-13 | A corrected detail replaces the old one and is confirmed | To do |
 | VOI-15 | Identity: verification and authority checks | VOI-5 | Two attempts at most. The third is never sent. A denial is final | To do |
 | VOI-16 | Silence, interruptions and injection screening | VOI-14 | The silence and interruption calls in the build set behave as the voice policy says | To do |

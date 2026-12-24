@@ -17,12 +17,12 @@ import pytest
 from guardrails.test_build_set_screening import WITH_A_SECRET, utterances
 from support.gateway import confirmed, question
 from support.loader import BUILD_SET
-from support.service import VIOLATIONS, mock_service, service_settings
+from support.resilience import no_wait
+from support.service import VIOLATIONS, connected, mock_service
 
 from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import SystemClock
 from deskagent.adapters.memory import MemoryStores
-from deskagent.adapters.mock_service import service_ports
 from deskagent.contracts import (
     WRITE_ACTION,
     Agent,
@@ -82,7 +82,7 @@ class Desk:
 async def desk(tmp_path: Path) -> AsyncIterator[Desk]:
     state = tmp_path / "state.sqlite"
     with mock_service(BUILD_SET.parent, state) as url:
-        async with service_ports(service_settings(url)) as service:
+        async with connected(url) as service:
             stores = MemoryStores().ports()
             gateway = GuardGateway(
                 service,
@@ -90,6 +90,7 @@ async def desk(tmp_path: Path) -> AsyncIterator[Desk]:
                 traces=stores.traces,
                 clock=SystemClock(),
                 screen_events=screen_events,
+                resend=no_wait(),
             )
             yield Desk(gateway, state)
 

@@ -40,6 +40,23 @@ It exits 0 when the configuration is valid and 2 with a `config error:` line whe
 
 Reaching one hands the call off.
 
+## Retries and the breaker
+
+All under `service`. What they do: [resilience](resilience.md).
+
+| Setting | Default | What it sets |
+|---|---|---|
+| `reads.attempts` | 3 | Sends of one read, the first included |
+| `reads.deadline_seconds` | 12 | Time for all attempts of one read and the waits between |
+| `reads.backoff.base_seconds`, `cap_seconds` | 0.1, 1 | The longest wait before a retry starts at the base, doubles, and stops at the cap |
+| `resend.base_seconds`, `cap_seconds` | 0.25, 2 | The same, before a second push, write or handoff, or before trying again a call start that never left |
+| `breaker.failures_in_a_row` | 5 | Requests in a row with no answer that open the breaker. A read counts once, after its retries |
+| `breaker.window`, `failure_rate` | 20, 0.5 | Or this share of the last requests, once that many were counted |
+| `breaker.open_seconds` | 30 | How long it stays open before one read probes |
+| `breaker.wait_for_recovery_seconds` | 300 | How long calls not yet started wait, in all, for one outage |
+
+How many times a push, a write or a handoff may be sent is not a setting. Those limits are safety rules and stay in code.
+
 ## Logging
 
 `bootstrap` makes one JSON handler the only log handler. It removes known secret values from the message, traceback and stack, and also catches uncaught errors. Pass `extra={"call_id": ...}` to tag a line with its call.

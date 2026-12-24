@@ -43,6 +43,15 @@ class InvalidRequest(PortError):
     message = "the request is missing something or names something unknown"
 
 
+class AuthorityNotChecked(PortError):
+    """The read that says who may write got no answer, and it was already retried.
+
+    Not a ServiceUnreachable: that would look like a write that never left, which may be resent.
+    """
+
+    message = "who may make this write could not be checked, so nothing was sent"
+
+
 class CallNotActive(PortError):
     message = "the call has not started or has ended"
 
@@ -80,7 +89,10 @@ class StoreUnavailable(PortError):
 
 
 class TransportFailure(PortError):
-    """The service gave no usable answer. Only these count towards a circuit breaker."""
+    """The service gave no usable answer. Only these count towards a circuit breaker.
+
+    The one exception is CircuitOpen, which the breaker raises itself and never counts.
+    """
 
     message = "the service gave no usable answer"
 
@@ -89,6 +101,12 @@ class ServiceUnreachable(TransportFailure):
     """A read failed, or the request never left."""
 
     message = "the service could not be reached"
+
+
+class CircuitOpen(ServiceUnreachable):
+    """A breaker refused the request, so nothing was sent. Do not send it again or wait on it."""
+
+    message = "the request was not sent, because the service has stopped answering"
 
 
 class WriteAnswerLost(WriteOutcomeUnknown, TransportFailure):

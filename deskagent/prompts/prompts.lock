@@ -13,5 +13,10 @@
     "version": 1,
     "file": "compromise.v1.md",
     "sha256": "2738ecae30a16efb3c995b774ae6832d449eba685e72226dd3da1a0b25bdc64c"
+  },
+  "read_caller": {
+    "version": 1,
+    "file": "read_caller.v1.md",
+    "sha256": "916fd9810341da64aac1ed57a5a8c49a0077504e7e511683370bc5659bcbe11e"
   }
 }

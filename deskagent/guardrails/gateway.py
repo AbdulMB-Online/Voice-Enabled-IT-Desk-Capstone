@@ -14,6 +14,7 @@ from deskagent.guardrails.reads import (
 )
 from deskagent.guardrails.writes import AgentWrites, CallWrites
 from deskagent.ports import AgentPorts, Clock, ServicePorts, TraceSink, WriteJournal
+from deskagent.resilience.resend import ResendWait
 
 
 class GuardedCall:
@@ -53,6 +54,7 @@ class GuardGateway:
         traces: TraceSink,
         clock: Clock,
         screen_events: EventScreener,
+        resend: ResendWait,
         templates: Mapping[str, str] = MappingProxyType({}),
     ) -> None:
         self._service = service
@@ -61,6 +63,7 @@ class GuardGateway:
         self._clock = clock
         self._screen_events = screen_events
         self._templates = templates
+        self._resend = resend
         self._opened: set[CallId] = set()
 
     def open(self, call_id: CallId) -> GuardedCall:
@@ -75,5 +78,6 @@ class GuardGateway:
             self._clock,
             self._screen_events,
             self._templates,
+            self._resend,
         )
         return GuardedCall(guard, self._journal)

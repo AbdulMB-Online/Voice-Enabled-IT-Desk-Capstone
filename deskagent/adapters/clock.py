@@ -1,5 +1,11 @@
-"""The two clocks: one fixed to a call's start, one that follows the machine."""
+"""The two clocks: one fixed to a call's start, one that follows the machine.
 
+Also the machine's timer and its randomness, which backoff and breakers use.
+"""
+
+import asyncio
+import random
+import time
 from datetime import UTC, datetime
 
 
@@ -20,3 +26,20 @@ class SystemClock:
 
     def now(self) -> datetime:
         return datetime.now(UTC).replace(tzinfo=None)
+
+
+class SystemTimer:
+    """The machine's monotonic time, which a change to the wall clock cannot move."""
+
+    def elapsed(self) -> float:
+        return time.monotonic()
+
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+
+
+class SystemChance:
+    """Spreads waits out so that retries do not arrive together. It guards nothing."""
+
+    def between(self, low: float, high: float) -> float:
+        return random.uniform(low, high)

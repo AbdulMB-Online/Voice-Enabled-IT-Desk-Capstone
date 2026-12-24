@@ -7,10 +7,9 @@ from typing import Any
 
 import pytest
 from support.loader import BUILD_SET, load_build_set
-from support.service import mock_service, service_settings
+from support.service import connected, mock_service
 
 from deskagent.adapters.fake import FakeDesk, fake_ports
-from deskagent.adapters.mock_service import service_ports
 from deskagent.contracts import Agent, CallContext, CallId, IncidentFilter, RequestContext
 from deskagent.ports import ServicePorts
 
@@ -32,7 +31,7 @@ def url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 
 @pytest.fixture
 async def service(url: str) -> AsyncIterator[ServicePorts]:
-    async with service_ports(service_settings(url)) as ports:
+    async with connected(url) as ports:
         yield ports
 
 

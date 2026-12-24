@@ -6,6 +6,7 @@ from deskagent.contracts import (
     CallInfo,
     CallStart,
     CallStatus,
+    CloseTurn,
     RequestContext,
 )
 from deskagent.contracts.service_records import Record
@@ -38,6 +39,7 @@ class ServiceCaller:
             "turns",
             body=turn.model_dump(mode="json", exclude_none=True),
             lost=TurnOutcomeUnknown,
+            fallback=isinstance(turn, CloseTurn),  # the breaker never holds a goodbye back
         )
         return reaction.events
 

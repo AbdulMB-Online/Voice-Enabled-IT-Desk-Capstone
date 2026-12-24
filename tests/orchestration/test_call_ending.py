@@ -200,9 +200,11 @@ async def test_call_a_broken_agent_team_is_still_handed_off() -> None:
 
 async def test_call_that_never_started_keeps_no_result() -> None:
     test = CallTest()
-    test.service = type(test.service)(
-        **{**vars(test.service), "caller": Faulty(test.caller, start=[ServiceUnreachable()])}
-    )
+
+    async def never_leaves(context: object) -> None:
+        raise ServiceUnreachable
+
+    test.caller.start = never_leaves  # type: ignore[assignment, method-assign]
 
     with pytest.raises(ServiceUnreachable):
         await test.work()

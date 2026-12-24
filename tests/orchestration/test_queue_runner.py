@@ -11,10 +11,20 @@ from support.queue import CALLS, QueueTest
 from support.stores import INFO
 
 from deskagent.adapters.files import create_run
-from deskagent.contracts import CallCheckpoint, CallId, CaseType, Outcome
+from deskagent.contracts import (
+    Agent,
+    CallCheckpoint,
+    CallContext,
+    CallId,
+    CallStart,
+    CallStatus,
+    CaseType,
+    Outcome,
+)
 from deskagent.orchestration.queue_runner import QueueAlreadyWorked
 from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import ServiceUnreachable, TurnOutcomeUnknown
+from deskagent.resilience.breaker import Request
 
 
 async def test_queue_gives_one_entry_for_each_call_in_order(tmp_path: Path) -> None:
@@ -89,12 +99,27 @@ async def test_queue_a_call_that_breaks_does_not_stop_the_others(tmp_path: Path)
     assert test.handoffs() == sorted(CALLS)
 
 
+async def test_queue_a_start_that_never_left_is_tried_again(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    caller = Faulty(test.caller, start=[ServiceUnreachable()])
+    test.service = replace(test.service, caller=caller)
+
+    report = await test.run()
+
+    assert (report.unfinished, caller.calls.count("start")) == ((), len(CALLS) + 1)
+
+
 async def test_queue_a_call_that_never_started_is_reported_as_unfinished(tmp_path: Path) -> None:
     test = QueueTest(tmp_path)
     test.at_once = 1
-    test.service = type(test.service)(
-        **{**vars(test.service), "caller": Faulty(test.caller, start=[ServiceUnreachable()])}
-    )
+    start = test.caller.start
+
+    async def refuse_the_first(context: CallContext) -> CallStart:
+        if context.call_id == CALLS[0]:
+            raise ServiceUnreachable
+        return await start(context)
+
+    test.caller.start = refuse_the_first  # type: ignore[method-assign]
 
     report = await test.run()
 
@@ -360,3 +385,179 @@ async def test_recovery_a_call_already_sent_to_identity_recovery_is_a_security_c
         Outcome.SECURE_HANDOFF,
         "Q-IDENTITY-RECOVERY",
     )
+
+
+# Waiting for the service (VOI-6)
+
+FIRST_LOOK = len(CALLS)  # the run reads every call's status once before it works any
+BUDGET = 300
+
+
+class WatchedQueue:
+    """The fake queue behind the breaker, as the real adapter is, once the run has had its
+    first look. A test says whether the service answers."""
+
+    def __init__(self, test: QueueTest) -> None:
+        self._queue = test.service.queue
+        self._breaker = test.resilience.breaker
+        self._looks_left = FIRST_LOOK
+        self.answering = True
+        self.probes: list[CallId] = []
+        self.calls = self._queue.calls
+
+    async def status(self, context: CallContext) -> CallStatus:
+        if self._looks_left:
+            self._looks_left -= 1
+            return await self._queue.status(context)
+        self.probes.append(context.call_id)
+        return await self._breaker.send(context, Request.READ, lambda: self._read(context))
+
+    async def _read(self, context: CallContext) -> CallStatus:
+        if not self.answering:
+            raise ServiceUnreachable
+        return await self._queue.status(context)
+
+    async def go_down(self) -> None:
+        self.answering = False
+        for _ in range(5):
+            with pytest.raises(ServiceUnreachable):
+                await self._breaker.send(CTX, Request.READ, self._fail)
+
+    async def _fail(self) -> None:
+        raise ServiceUnreachable
+
+
+CTX = CallContext(call_id=CALLS[0], client=Agent.ORCHESTRATOR)
+
+
+def watched(test: QueueTest) -> WatchedQueue:
+    queue = WatchedQueue(test)
+    test.service = replace(test.service, queue=queue)
+    return queue
+
+
+def started(test: QueueTest) -> list[bool]:
+    return [test.desk.state(call).started for call in CALLS]
+
+
+async def test_queue_does_not_wait_while_the_service_answers(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    queue = watched(test)
+
+    await test.run()
+
+    assert (test.timer.waits, queue.probes) == ([], [])
+
+
+async def test_queue_waits_for_the_service_and_then_works_every_call(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    queue = watched(test)
+    await queue.go_down()
+    queue.answering = True
+
+    report = await test.run()
+
+    assert (report.unfinished, test.handoffs(), test.timer.waits) == ((), sorted(CALLS), [30])
+
+
+async def test_queue_finds_out_with_one_status_read_and_no_call_start(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    queue = watched(test)
+    await queue.go_down()
+    seen_at_the_probe: list[list[bool]] = []
+    read = queue._read
+
+    async def look(context: CallContext) -> CallStatus:
+        seen_at_the_probe.append(started(test))
+        queue.answering = True
+        return await read(context)
+
+    queue._read = look  # type: ignore[method-assign]
+
+    await test.run()
+
+    assert (len(queue.probes), seen_at_the_probe) == (1, [[False] * len(CALLS)])
+
+
+async def test_queue_starts_no_call_when_the_service_does_not_come_back(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    await watched(test).go_down()
+
+    await test.run()
+
+    assert started(test) == [False] * len(CALLS)
+
+
+async def test_queue_reports_calls_it_did_not_start_as_unfinished(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    await watched(test).go_down()
+
+    report = await test.run()
+
+    assert report.unfinished == CALLS
+
+
+async def test_queue_shares_one_waiting_budget_between_its_workers(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    test.at_once = 4
+    await watched(test).go_down()
+
+    await test.run()
+
+    assert test.timer.elapsed() == BUDGET
+
+
+async def test_recovery_works_the_calls_an_outage_kept_from_starting(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    await watched(test).go_down()
+    await test.run()
+    test.restart()
+    test.service = replace(test.service, queue=test.desk_queue)
+
+    report = await test.run(recover=True)
+
+    assert (report.unfinished, test.handoffs()) == ((), sorted(CALLS))
+
+
+async def test_recovery_does_not_wait_to_hand_off_an_interrupted_call(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    await crash_in(test, CALLS[1], "open")
+    test.at_once = 1
+    queue = watched(test)
+    queue._looks_left = FIRST_LOOK
+    await queue.go_down()
+
+    await test.run(recover=True)
+
+    assert (CALLS[1] in test.handoffs(), test.desk.state(CALLS[1]).ended) == (True, True)
+
+
+class CallerInAnOutage:
+    """The fake caller behind the breaker. No start leaves until the outage has lasted a while."""
+
+    def __init__(self, test: QueueTest, seconds: float) -> None:
+        self._test, self._seconds = test, seconds
+        self.turn = test.caller.turn
+
+    async def start(self, context: CallContext) -> CallStart:
+        return await self._test.resilience.breaker.send(
+            context, Request.ORDINARY, lambda: self._start(context)
+        )
+
+    async def _start(self, context: CallContext) -> CallStart:
+        if self._test.timer.elapsed() < self._seconds:
+            raise ServiceUnreachable
+        return await self._test.caller.start(context)
+
+
+@pytest.mark.parametrize("seconds", [0.1, 5, 100])
+async def test_queue_works_the_calls_that_ran_into_the_outage_first(
+    tmp_path: Path, seconds: float
+) -> None:
+    test = QueueTest(tmp_path)
+    watched(test)
+    test.service = replace(test.service, caller=CallerInAnOutage(test, seconds))
+
+    report = await test.run()
+
+    assert (report.unfinished, test.handoffs()) == ((), sorted(CALLS))

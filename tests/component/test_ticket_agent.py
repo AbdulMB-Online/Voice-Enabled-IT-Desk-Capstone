@@ -44,6 +44,7 @@ from deskagent.contracts import (
 from deskagent.domain.ticket.text import record_text
 from deskagent.ports import (
     Blocked,
+    CircuitOpen,
     InvalidRequest,
     ServiceUnreachable,
     StoreUnavailable,
@@ -232,6 +233,20 @@ async def test_send_hands_off_when_the_service_stays_unreachable() -> None:
     world, _ = await signed_in(add_note=[ServiceUnreachable()] * 2)
 
     assert handed(await send(world, *await ready(world))) is HandoffReason.DEPENDENCY_DOWN
+
+
+async def test_send_hands_off_a_write_the_breaker_held_back() -> None:
+    world, _ = await signed_in(add_note=[CircuitOpen()])
+
+    assert handed(await send(world, *await ready(world))) is HandoffReason.DEPENDENCY_DOWN
+
+
+async def test_send_never_tries_again_after_the_breaker_held_the_write_back() -> None:
+    world, port = await signed_in(add_note=[CircuitOpen()])
+
+    await send(world, *await ready(world))
+
+    assert port.calls == ["add_note"]
 
 
 async def test_send_hands_off_a_refused_write() -> None:
@@ -547,3 +562,24 @@ async def test_send_does_not_resend_a_note_the_service_reworded() -> None:
     result = await send(world, *await ready(world))
 
     assert (handed(result), made(world)) == (HandoffReason.DEPENDENCY_DOWN, 1)
+
+
+async def send_when_the_check_fails() -> tuple[object, list[str], list[str]]:
+    """The records are read before the write, and then who may write cannot be checked."""
+    world, port = await signed_in()
+    facts, proposal = await ready(world)
+    asked = Faulty(world.service.tickets, routing=[None, *[ServiceUnreachable()] * 5])
+    world.service.tickets.routing = asked.routing  # type: ignore[method-assign]
+    return await send(world, facts, proposal), asked.calls, port.calls
+
+
+async def test_send_hands_off_when_it_cannot_check_who_may_write() -> None:
+    result, _, _ = await send_when_the_check_fails()
+
+    assert handed(result) is HandoffReason.DEPENDENCY_DOWN
+
+
+async def test_send_never_repeats_a_check_that_failed() -> None:
+    _, checks, sent = await send_when_the_check_fails()
+
+    assert (checks, sent) == (["routing"] * 2, [])

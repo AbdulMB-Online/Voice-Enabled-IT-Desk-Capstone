@@ -15,9 +15,8 @@ from support.broken_service import (
     reply,
     stall,
 )
-from support.service import service_settings
+from support.service import connected
 
-from deskagent.adapters.mock_service import service_ports
 from deskagent.contracts import (
     Agent,
     CallContext,
@@ -78,7 +77,7 @@ def start(ports: ServicePorts) -> Awaitable[object]:
 
 
 async def outcome(url: str, request: Request) -> type[BaseException] | None:
-    async with service_ports(service_settings(url, READ_TIMEOUT)) as ports:
+    async with connected(url, READ_TIMEOUT) as ports:
         try:
             await request(ports)
         except PortError as error:
@@ -87,6 +86,7 @@ async def outcome(url: str, request: Request) -> type[BaseException] | None:
 
 
 NO_ANSWER = [hang_up, stall, reply(500, "<html>")]
+NOT_FOUND = reply(404, '{"error": "not_found"}')  # an answer, so the read is sent once
 UNREADABLE = [
     reply(200, "{}"),
     reply(200, "not json"),
@@ -135,8 +135,8 @@ async def test_request_that_never_connected_is_unreachable(request_: Request) ->
     assert await outcome(f"http://127.0.0.1:{port}", request_) is ServiceUnreachable
 
 
-@pytest.mark.parametrize("request_", [read, write, verify, turn, start])
-async def test_adapter_sends_each_request_once(request_: Request) -> None:
+@pytest.mark.parametrize("request_", [write, handoff, verify, turn, start])
+async def test_adapter_sends_anything_but_a_read_once(request_: Request) -> None:
     with broken_service(hang_up) as service:
         await outcome(service.url, request_)
 
@@ -173,7 +173,7 @@ async def test_id_with_address_characters_stays_one_part_of_the_address() -> Non
     async def read_ticket(ports: ServicePorts) -> object:
         return await ports.tickets.ticket(CTX, TicketRef("IT-1/routing?a#b"))
 
-    with broken_service(hang_up) as service:
+    with broken_service(NOT_FOUND) as service:
         await outcome(service.url, read_ticket)
 
     assert service.paths == ["/v1/tickets/IT-1%2Frouting%3Fa%23b"]
@@ -211,7 +211,7 @@ async def test_request_address_never_reaches_a_log(caplog: pytest.LogCaptureFixt
 
 
 async def test_proxy_named_in_the_environment_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
-    with broken_service(hang_up) as proxy, broken_service(hang_up) as service:
+    with broken_service(hang_up) as proxy, broken_service(NOT_FOUND) as service:
         for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
             monkeypatch.setenv(name, proxy.url)
         for name in ("NO_PROXY", "no_proxy"):
@@ -228,7 +228,7 @@ def seen_by(proxy: Broken, service: Broken) -> tuple[int, int]:
 @pytest.mark.parametrize("request_", [read, write, start])
 async def test_unreadable_answer_is_not_quoted_in_the_error(request_: Request) -> None:
     with broken_service(reply(200, '{"resource_id": 7, "name": "planted-8c1f"}')) as service:
-        async with service_ports(service_settings(service.url)) as ports:
+        async with connected(service.url) as ports:
             with pytest.raises(PortError) as caught:
                 await request_(ports)
 

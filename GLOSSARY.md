@@ -24,6 +24,14 @@ _Avoid_: unverified value
 A detail the caller has agreed to after it was read back.
 _Avoid_: verified value, since verification is about who the caller is
 
+**Hypothesis**:
+One version of what the recognizer thinks the caller said, with how sure it is. The most confident one can be wrong.
+_Avoid_: transcript, which suggests there is only one
+
+**Candidate**:
+A record a spoken name might mean. The best one becomes a **Heard detail**, and the rest are kept in case the caller says no.
+_Avoid_: match, which suggests it is settled
+
 **Shared problem**:
 A fault the caller and at least one other person at the same location see in the same way.
 _Avoid_: outage, major incident, since callers use these for any fault
@@ -135,3 +143,27 @@ _Avoid_: single-user incident, self-help case
 **Migration wave**:
 The numbered group a resource was moved in during the platform cutover.
 _Avoid_: batch, phase
+
+**Transport failure**:
+A request to an outside system that got no usable answer: it never connected, it timed out, or the answer could not be read. A refusal the system documents, such as "identity unavailable", is an answer and not one of these.
+_Avoid_: error, outage
+
+**Breaker**:
+The desk's watch on one outside system. After repeated **Transport failures** it stops sending to that system for a while, then tests it again. While it is open, only a handoff and a call's closing turn are still sent.
+_Avoid_: fuse, kill switch
+
+**Probe**:
+The one read let through after a **Breaker** has been open for its set time, to see whether the system answers again. It is never a push, a write or the start of a call.
+_Avoid_: health check, ping
+
+**Retry**:
+Sending a read again after a **Transport failure**. Only reads are retried.
+_Avoid_: resend, which is for pushes, writes and handoffs
+
+**Resend**:
+The one second send of a push, a write or a handoff that a safety rule allows. It is counted, and there is never a third.
+_Avoid_: retry
+
+**Waiting call**:
+A call not yet started because the desk is waiting for the service to answer again. The service has not received its start.
+_Avoid_: queued call, and **Interrupted call**, which was under way

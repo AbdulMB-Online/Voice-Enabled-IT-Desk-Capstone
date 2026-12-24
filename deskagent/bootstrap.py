@@ -3,13 +3,16 @@
 import logging
 import sys
 import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 from typing import TextIO
 
 from deskagent.adapters.caller_text import screen_events
-from deskagent.adapters.clock import SystemClock
+from deskagent.adapters.clock import SystemChance, SystemClock, SystemTimer
 from deskagent.adapters.files import RunFolder, create_run, reopen_run, run_lock
 from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
@@ -23,6 +26,7 @@ from deskagent.domain.triage.config import TriageConfig
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.observability.json_logging import configure_logging
+from deskagent.observability.resilience_report import ResilienceReport
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport, refuse_worked_service
 from deskagent.orchestration.recovery import InterruptedCalls
@@ -30,8 +34,36 @@ from deskagent.orchestration.team import AgentTeam, CallAgents, CallSetup
 from deskagent.policy.book import PolicyBook
 from deskagent.policy.files import load_rule_file
 from deskagent.policy.loader import load_snapshot
-from deskagent.ports import LLMPort, ServicePorts
+from deskagent.ports import Clock, LLMPort, ServicePorts, StorePorts
+from deskagent.resilience.service import ServiceResilience
 from deskagent.settings import Settings, secret_values
+
+SERVICE = "service"  # the mock service's name in logs and traces, never its address
+
+
+@dataclass(frozen=True)
+class Backing:
+    """What every call shares: the service, what guards it, the stores and the clock."""
+
+    service: ServicePorts
+    resilience: ServiceResilience
+    stores: StorePorts
+    clock: Clock
+
+
+@asynccontextmanager
+async def open_backing(settings: Settings) -> AsyncIterator[Backing]:
+    """Connects to the service, with its retries and its breaker. Closes when the block ends."""
+    stores, clock = MemoryStores().ports(), SystemClock()
+    resilience = ServiceResilience.build(
+        SERVICE,
+        settings.service,
+        SystemTimer(),
+        SystemChance(),
+        ResilienceReport(stores.traces, clock),
+    )
+    async with service_ports(settings.service, resilience) as service:
+        yield Backing(service=service, resilience=resilience, stores=stores, clock=clock)
 
 
 class DeskTeam:
@@ -63,21 +95,21 @@ async def work_queue(settings: Settings, folder: Path, *, recover: bool) -> tupl
         stand_ins=tuple(sorted(team.stand_ins)),
     )
     with run_lock(folder, create=not recover):
-        async with service_ports(settings.service) as service:
+        async with open_backing(settings) as backing:
             if not recover:
-                await refuse_worked_service(service.queue, settings.calls.at_once)
+                await refuse_worked_service(backing.service.queue, settings.calls.at_once)
             kept = (reopen_run if recover else create_run)(folder, info)
-            runner = await make_runner(settings, service, team, kept)
+            runner = await make_runner(settings, backing, team, kept)
             report = await runner.run(recover=recover)
         return report, kept.write_submission(report.entries)
 
 
 async def make_runner(
-    settings: Settings, service: ServicePorts, team: AgentTeam, kept: RunFolder
+    settings: Settings, backing: Backing, team: AgentTeam, kept: RunFolder
 ) -> QueueRunner:
+    service, stores, clock = backing.service, backing.stores, backing.clock
     rules = load_rule_file()
     snapshot = await load_snapshot(service.policy, rules)
-    stores, clock = MemoryStores().ports(), SystemClock()
 
     def book_for(started_at: datetime) -> PolicyBook:
         return PolicyBook.for_call(snapshot, rules, started_at)
@@ -88,6 +120,7 @@ async def make_runner(
         traces=stores.traces,
         clock=clock,
         screen_events=screen_events,
+        resend=backing.resilience.resend,
     )
     orchestrator = Orchestrator(
         gateway=gateway,
@@ -98,6 +131,7 @@ async def make_runner(
         clock=clock,
         book_for=book_for,
         settings=settings.calls,
+        outage=backing.resilience.outage,
     )
     interrupted = InterruptedCalls(
         gateway=gateway,
@@ -115,6 +149,7 @@ async def make_runner(
         interrupted=interrupted,
         checkpoints=kept.checkpoints,
         at_once=settings.calls.at_once,
+        outage=backing.resilience.outage,
     )
 
 

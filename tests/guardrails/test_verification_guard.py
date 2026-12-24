@@ -114,3 +114,52 @@ def test_status_changes_nothing_when_the_answer_was_not_lost(outcome: PushOutcom
 def test_answer_without_a_push_is_a_mistake_in_our_code() -> None:
     with pytest.raises(RuntimeError):
         VerificationGuard().settle(PushOutcome.APPROVED)
+
+
+# Whether the next push is a resend, which the gateway waits before (VOI-6)
+
+
+def test_first_push_is_not_a_resend() -> None:
+    assert VerificationGuard().resend_due is False
+
+
+@pytest.mark.parametrize("outcome", [PushOutcome.UNAVAILABLE, PushOutcome.NOT_SENT])
+def test_push_after_one_that_failed_on_the_way_is_a_resend(outcome: PushOutcome) -> None:
+    assert after(outcome).resend_due is True
+
+
+def test_push_after_one_the_breaker_held_back_is_not_a_resend() -> None:
+    assert after(PushOutcome.HELD_BACK).resend_due is False
+
+
+def test_push_the_breaker_held_back_uses_no_attempt() -> None:
+    guard = after(PushOutcome.HELD_BACK, PushOutcome.UNAVAILABLE, PushOutcome.APPROVED)
+
+    assert guard.verified == ANA
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "reason"),
+    [
+        ([PushOutcome.DENIED], BlockReason.VERIFICATION_DENIED),
+        ([PushOutcome.UNAVAILABLE, PushOutcome.UNAVAILABLE], BlockReason.VERIFICATION_LIMIT),
+        ([PushOutcome.APPROVED], BlockReason.ALREADY_VERIFIED),
+    ],
+)
+def test_check_refuses_what_reserve_would_refuse(
+    outcomes: list[PushOutcome], reason: BlockReason
+) -> None:
+    with pytest.raises(Blocked) as caught:
+        after(*outcomes).check(ANA)
+
+    assert caught.value.reason is reason
+
+
+def test_check_reserves_nothing() -> None:
+    guard = after(PushOutcome.UNAVAILABLE)
+    guard.check(ANA)
+    guard.check(ANA)
+    guard.reserve(ANA)
+    guard.settle(PushOutcome.APPROVED)
+
+    assert guard.verified == ANA

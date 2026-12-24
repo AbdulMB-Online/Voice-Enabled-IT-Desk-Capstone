@@ -3,25 +3,81 @@
 import sys
 import threading
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractAsyncContextManager, contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from deskagent.adapters.mock_service import service_ports
+from deskagent.ports import Chance, ServicePorts, Timer
+from deskagent.resilience.events import ResilienceListener
+from deskagent.resilience.service import ServiceResilience
 from deskagent.settings import ServiceSettings
+from support.resilience import Heard
+from support.timing import ManualTimer, ScriptedChance
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from runtime import VIOLATIONS, create_server
 
-__all__ = ["VIOLATIONS", "mock_service", "running", "service_settings"]
+__all__ = [
+    "VIOLATIONS",
+    "connected",
+    "mock_service",
+    "resilience_for",
+    "running",
+    "service_settings",
+]
 
 
 WAITING_CONNECTIONS = 128
 
 
-def service_settings(url: str, read_timeout: float = 10) -> ServiceSettings:
+BREAKER = {
+    "failures_in_a_row": 5,
+    "window": 20,
+    "failure_rate": 0.5,
+    "open_seconds": 30,
+    "wait_for_recovery_seconds": 300,
+}
+# The shipped attempts, with waits too short to slow a test down.
+READS = {
+    "attempts": 3,
+    "deadline_seconds": 12,
+    "backoff": {"base_seconds": 0.01, "cap_seconds": 0.01},
+}
+RESEND = {"base_seconds": 0.01, "cap_seconds": 0.01}
+
+
+def service_settings(url: str, read_timeout: float = 10, **changes: object) -> ServiceSettings:
     return ServiceSettings.model_validate(
-        {"url": url, "connect_timeout_seconds": 2, "read_timeout_seconds": read_timeout}
+        {
+            "url": url,
+            "connect_timeout_seconds": 2,
+            "read_timeout_seconds": read_timeout,
+            "reads": READS,
+            "resend": RESEND,
+            "breaker": BREAKER,
+            **changes,
+        }
     )
+
+
+def resilience_for(
+    settings: ServiceSettings,
+    *,
+    timer: Timer | None = None,
+    chance: Chance | None = None,
+    listener: ResilienceListener | None = None,
+) -> ServiceResilience:
+    """A breaker and retries of its own for one test. Waits take no time unless a timer is given."""
+    return ServiceResilience.build(
+        "service", settings, timer or ManualTimer(), chance or ScriptedChance(), listener or Heard()
+    )
+
+
+def connected(url: str, read_timeout: float = 10) -> AbstractAsyncContextManager[ServicePorts]:
+    """The real adapters for a service at this address, with retries and a breaker of their own."""
+    settings = service_settings(url, read_timeout)
+    return service_ports(settings, resilience_for(settings))
 
 
 @contextmanager

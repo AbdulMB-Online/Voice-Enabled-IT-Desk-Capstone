@@ -31,6 +31,7 @@ from deskagent.guardrails.call_guard import CallGuard, values_in
 from deskagent.guardrails.verification import PushOutcome
 from deskagent.ports import (
     Blocked,
+    CircuitOpen,
     IdentityUnavailable,
     InvalidRequest,
     NotFound,
@@ -155,6 +156,10 @@ class AgentLine:
         guard = self._guard
         async with guard.allow(self._agent, Operation.VERIFY):
             context = guard.context(self._agent, context)
+            if guard.verification.resend_due:
+                guard.verification.check(employee_id)  # no wait for a push that may not go
+                await guard.resend.wait()
+            # Checked again in full: the wait may have changed what is allowed.
             guard.verification.reserve(employee_id)
             # Whatever else happens, a push that may have gone out is never repeated.
             outcome = PushOutcome.UNKNOWN
@@ -167,6 +172,9 @@ class AgentLine:
                 return reply
             except IdentityUnavailable:
                 outcome = PushOutcome.UNAVAILABLE
+                raise
+            except CircuitOpen:
+                outcome = PushOutcome.HELD_BACK
                 raise
             except ServiceUnreachable:
                 outcome = PushOutcome.NOT_SENT
