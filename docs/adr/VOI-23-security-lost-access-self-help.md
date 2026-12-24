@@ -13,7 +13,7 @@
 - **The verb must act on the secret:** it follows within a few words, in the same clause, and is not denied. Typing also needs somewhere suspect.
 - **A withheld word counts as a secret only when the sentence names none.** The caller screen also withholds ordinary words there, such as "drive" and "invoice".
 - **A claim to be IT needs a contact,** such as a call or a request. "Claiming to be" and "pretending to be" are enough alone.
-- **The screen's ordinary words gained the words the rules match on.** The ones its tests require hidden (`key`, `phrase`, `words`, `seed`, `backup`) stay hidden.
+- **The screen's ordinary words gained the words the rules match on.** The ones its tests require hidden (`key`, `phrase`, `words`, `seed`, `backup`) stay hidden. So does `two`, which is also a digit of a spoken code: it passes only as "two factor".
 - **A follow-up about a reset is not a reset,** and neither is a need with a service or two or more people.
 - **Ambiguous means yes.** The model's `unsure` escalates. Only a clear denial or an ordinary mention stays out.
 - **No identity is needed,** and no record is read. The labels accept either order on a phone call.

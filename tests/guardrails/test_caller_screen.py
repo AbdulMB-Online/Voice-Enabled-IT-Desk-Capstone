@@ -5,6 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from deskagent.guardrails.caller_screen import WITHHELD, CallerScreen
+from deskagent.guardrails.numbers import DIGIT_WORDS
 
 
 @pytest.mark.parametrize(
@@ -205,3 +206,31 @@ def test_answer_to_a_recovery_question_is_withheld() -> None:
     assert CallerScreen().screen([said]).texts == (
         f"the answer to my recovery question is {WITHHELD}",
     )
+
+
+@pytest.mark.parametrize(
+    ("said", "kept"),
+    [
+        ("my pin two two two two", f"my pin {WITHHELD}"),
+        ("the code two seven two four two two", f"the code {WITHHELD}"),
+        ("I gave him the code two", f"i gave him the code {WITHHELD}"),
+        ("the code seven two factor", f"the code {WITHHELD} factor"),
+    ],
+)
+def test_two_in_a_spoken_code_is_withheld(said: str, kept: str) -> None:
+    assert CallerScreen().screen([said]).texts == (kept,)
+
+
+def test_two_factor_beside_a_credential_is_kept() -> None:
+    said = "i forgot my password and the two factor prompt fails"
+
+    screened = CallerScreen().screen([said])
+
+    assert (screened.texts, screened.numbers) == ((said,), ())
+
+
+@pytest.mark.parametrize("digit", sorted(DIGIT_WORDS))
+def test_a_digit_repeated_as_a_code_is_withheld(digit: str) -> None:
+    said = f"my pin {digit} {digit} {digit} {digit}"
+
+    assert CallerScreen().screen([said]).texts == (f"my pin {WITHHELD}",)
