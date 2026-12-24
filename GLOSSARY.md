@@ -32,6 +32,14 @@ _Avoid_: transcript, which suggests there is only one
 A record a spoken name might mean. The best one becomes a **Heard detail**, and the rest are kept in case the caller says no.
 _Avoid_: match, which suggests it is settled
 
+**Shared problem**:
+A fault the caller and at least one other person at the same location see in the same way.
+_Avoid_: outage, major incident, since callers use these for any fault
+
+**Symptom code**:
+The kind of fault a description is sorted into, so that two descriptions can be compared.
+_Avoid_: category, fault type
+
 **Incident signal**:
 One call's report of a problem, kept so that calls about the same problem can be compared. It only advises.
 _Avoid_: alert, incident report
@@ -95,3 +103,27 @@ _Avoid_: prior access, caller's recollection
 **Unknown write**:
 A write whose answer was lost, so it may or may not have been recorded. It is looked up before anything else is done about it.
 _Avoid_: failed write, which is one the service did not make
+
+**Goal**:
+One thing the desk is trying to get from the caller: a detail, a tried step, or a yes or no to a write. It can take several turns.
+_Avoid_: question, which is a single turn
+
+**Overlay**:
+The records looked up for one call, kept only while that call lasts and never seen by another.
+_Avoid_: cache, session
+
+**Stand-in**:
+A placeholder for an agent that is not built yet. It hands the call off and never guesses. It is not a **Registered delegate**.
+_Avoid_: stub, mock agent
+
+**Interrupted call**:
+A call that was under way when the desk stopped. It is handed off and closed, never started again.
+_Avoid_: failed call, dropped call, which is a caller hanging up
+
+**Checkpoint**:
+What is kept about a call so a run can be finished after a crash: that it was begun, its result, and that it was closed.
+_Avoid_: call record, backup
+
+**Reported need**:
+The one **Need** whose outcome a call reports: a suspected compromise, then the first that changed a record, then the first raised.
+_Avoid_: main need, primary intent

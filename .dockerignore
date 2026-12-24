@@ -8,6 +8,8 @@
 !uv.lock
 !env.example
 !deskagent
+!harness
+!scripts
 !tests
 !tools
 !evals

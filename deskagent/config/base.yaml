@@ -4,3 +4,10 @@ logging:
 service:
   connect_timeout_seconds: 2
   read_timeout_seconds: 10
+calls:
+  at_once: 4
+  tries_per_detail: 3
+  turns: 30
+  turns_to_finish: 3
+  steps: 60
+  rounds_without_progress: 3

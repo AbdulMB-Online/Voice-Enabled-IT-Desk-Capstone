@@ -1,5 +1,5 @@
 # CI runs `make check`, so a pass here means a pass there.
-.PHONY: check docker-check install hooks format lint types imports test build-set
+.PHONY: check docker-check install hooks format lint types imports test build-set harness-run
 
 check: install lint types imports test build-set
 
@@ -10,12 +10,12 @@ hooks:
 	uv run pre-commit install
 
 format:
-	uv run ruff format deskagent tests scripts
-	uv run ruff check --fix deskagent tests scripts
+	uv run ruff format deskagent harness tests scripts
+	uv run ruff check --fix deskagent harness tests scripts
 
 lint:
-	uv run ruff check deskagent tests scripts
-	uv run ruff format --check deskagent tests scripts
+	uv run ruff check deskagent harness tests scripts
+	uv run ruff format --check deskagent harness tests scripts
 
 types:
 	uv run mypy
@@ -30,6 +30,10 @@ test:
 
 build-set:
 	uv run python evals/policy_set/check_policy_set.py
+
+# Works the whole build set offline and scores it. Gates fail until every agent is built.
+harness-run:
+	uv run python -m harness run --mode offline
 
 # The same checks in a container with no network.
 docker-check:

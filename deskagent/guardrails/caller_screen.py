@@ -9,6 +9,8 @@ words around it say what else it is, such as "ticket IT 1289" or "seven of us".
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
+from types import MappingProxyType
 
 from deskagent.contracts import HeardEvent
 from deskagent.guardrails.numbers import (
@@ -45,13 +47,19 @@ _NOT_A_CREDENTIAL_AFTER = frozenset({"error", "status", "fault", "exit", "stop"}
 # Words that name a secret only after the right word: "pass word", "recovery key". On their own
 # they are ordinary, as in "the enter key".
 _RECOVERY_NOUNS = frozenset(["key", "keys", "phrase", "phrases", "words", "answer", "answers"])
-_SECOND_HALVES = {
-    "pass": frozenset({"word", "words", "phrase"}),
-    "recovery": _RECOVERY_NOUNS,
-    "backup": _RECOVERY_NOUNS,
-    "security": _RECOVERY_NOUNS,
-    "seed": _RECOVERY_NOUNS,
-}
+_SECOND_HALVES = MappingProxyType(
+    {
+        "pass": frozenset({"word", "words", "phrase"}),
+        "recovery": _RECOVERY_NOUNS,
+        "backup": _RECOVERY_NOUNS,
+        "security": _RECOVERY_NOUNS,
+        "seed": _RECOVERY_NOUNS,
+    }
+)
+# "I have a security question" is ordinary. The answer to one is the secret.
+_ANSWERS = frozenset(["answer", "answers"])
+_QUESTION_KINDS = frozenset(["security", "recovery"])
+_QUESTIONS = frozenset(["question", "questions"])
 _GIVES_A_VALUE = frozenset({"is", "was", "are", "were", "equals", "reads", "says", ":", "="})
 _ENDS_THE_THOUGHT = frozenset({"and", "but", "so", "because", "or", "when", "if"})
 # After "my password is", these describe it and give nothing away.
@@ -137,10 +145,19 @@ def _bare(word: str) -> str:
     return word.removesuffix("'s")
 
 
+def _asks_a_secret_question(words: list[str]) -> bool:
+    return any(
+        first in _QUESTION_KINDS and _bare(second) in _QUESTIONS
+        for first, second in pairwise(words)
+    )
+
+
 def _credential_at(words: list[str], place: int) -> bool:
     before = words[place - 1] if place else ""
     word = _bare(words[place])
     if word in _SECOND_HALVES.get(before, frozenset()):
+        return True
+    if word in _ANSWERS and _asks_a_secret_question(words):
         return True
     return word in _CREDENTIALS and before not in _NOT_A_CREDENTIAL_AFTER
 

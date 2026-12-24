@@ -1,0 +1,235 @@
+"""One call from start to close. Whatever goes wrong in between, it ends the same way:
+handoff, result kept, goodbye, closed.
+"""
+
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
+from datetime import datetime
+
+from deskagent.contracts import (
+    HANDOFF_OUTCOMES,
+    Agent,
+    CallEnding,
+    CallId,
+    CallInfo,
+    CallOpening,
+    CloseTurn,
+    GroupId,
+    HandoffReason,
+    IdentityResult,
+    LookupStep,
+    NeedEnding,
+    Outcome,
+    QueueId,
+    RecordKind,
+    StepKind,
+    SubmissionEntry,
+    TicketRef,
+    Verification,
+)
+from deskagent.domain.call.report import (
+    NeedResult,
+    call_record,
+    identity_from,
+    reported,
+    submission_entry,
+)
+from deskagent.graph.overlay import CallOverlay, Overlays
+from deskagent.guardrails.gateway import GuardedCall, GuardGateway
+from deskagent.orchestration.call_work import CallCannotGoOn, CallWork, OpenCall, reason_for
+from deskagent.orchestration.handoffs import Handoffs
+from deskagent.orchestration.limits import CallBudget, CallLimitReached, LimitedLine
+from deskagent.orchestration.step_log import StepLog
+from deskagent.orchestration.team import AgentTeam, CallAgents, CallSetup
+from deskagent.policy.book import PolicyBook
+from deskagent.ports import (
+    AgentPorts,
+    Checkpoints,
+    Clock,
+    PortError,
+    RecordsWriter,
+    TurnOutcomeUnknown,
+)
+from deskagent.settings import CallSettings
+
+GOODBYE = "Thank you for calling the service desk. Goodbye."
+
+_logger = logging.getLogger(__name__)
+
+
+class Orchestrator:
+    def __init__(
+        self,
+        *,
+        gateway: GuardGateway,
+        team: AgentTeam,
+        overlays: Overlays,
+        checkpoints: Checkpoints,
+        records: RecordsWriter,
+        clock: Clock,
+        book_for: Callable[[datetime], PolicyBook],
+        settings: CallSettings,
+    ) -> None:
+        self._gateway = gateway
+        self._team = team
+        self._overlays = overlays
+        self._checkpoints = checkpoints
+        self._records = records
+        self._clock = clock
+        self._book_for = book_for
+        self._settings = settings
+
+    async def work(self, info: CallInfo) -> SubmissionEntry:
+        """Raises a PortError only when the call was never started, or its result was not kept."""
+        await self._checkpoints.begin(info.call_id)
+        log = StepLog(info.call_id, self._records, self._clock)
+
+        async def looked_up(record: RecordKind, record_id: str | None) -> None:
+            step = LookupStep(kind=StepKind.LOOKUP, record=record, record_id=record_id)
+            await log.add(Agent.TRIAGE, step)
+
+        overlay = self._overlays.open(info.call_id, looked_up)
+        try:
+            return await self._work(info, log, overlay)
+        finally:
+            self._overlays.discard(info.call_id)
+
+    async def _work(self, info: CallInfo, log: StepLog, overlay: CallOverlay) -> SubmissionEntry:
+        guarded = self._gateway.open(info.call_id)
+        ports = guarded.ports_for(Agent.ORCHESTRATOR)
+        budget = CallBudget(self._settings)
+        book = self._book_for(info.started_at)
+        call = OpenCall(
+            call_id=info.call_id,
+            ports=ports,
+            line=LimitedLine(ports.line, budget),
+            budget=budget,
+            overlay=overlay,
+            log=log,
+            handoffs=Handoffs(ports.writes, log),
+            follow_up=QueueId(book.handoff_queue),
+            security=QueueId(book.security_queue),
+            tries_per_detail=self._settings.tries_per_detail,
+        )
+        agents = await self._answer(call, guarded, book)
+        result = reported([result for _, result in call.results])
+        entry = submission_entry(info.call_id, call.identity, result)
+        await self._save_history(info, call)
+        await self._checkpoints.settle(info.call_id, entry)
+        await self._finish(call, agents)
+        if call.line.ended:
+            await self._checkpoints.close(info.call_id)
+        return entry
+
+    async def _answer(
+        self, call: OpenCall, guarded: GuardedCall, book: PolicyBook
+    ) -> CallAgents | None:
+        """Leaves at least one result on the call. The agents, if they could be made."""
+        try:
+            opening = await call.line.start()
+        except TurnOutcomeUnknown:
+            # Left for recovery when it is not known to have started, so it is not lost.
+            status = await call.ports.status.status()
+            if not status.started:
+                raise
+            identity = identity_from(status)
+            if identity is not None:
+                await call.identified(identity)
+            await call.give_up(HandoffReason.DEPENDENCY_DOWN)
+            return None
+        agents: CallAgents | None = None
+        reason: HandoffReason | None = None
+        try:
+            if opening.signed_in is not None:
+                await call.identified(
+                    IdentityResult(
+                        verification=Verification.VERIFIED_SESSION,
+                        employee_id=opening.signed_in,
+                        attempts=0,
+                    )
+                )
+            agents = self._team.for_call(self._setup(call, guarded, book))
+            await self._resolve(call, agents, opening)
+        except CallCannotGoOn as stopped:
+            reason = stopped.reason
+        except CallLimitReached as limit:
+            _logger.warning("call limit reached: %s", limit, extra={"call_id": call.call_id})
+            reason = HandoffReason.CANNOT_DECIDE
+        except PortError as error:
+            reason = reason_for(error)
+        except Exception as error:  # noqa: BLE001 - a bug in one call must not stop the queue
+            _log_failure("the call", call.call_id, error)
+            reason = HandoffReason.CANNOT_DECIDE
+        if call.concern:
+            reason = HandoffReason.SUSPECTED_COMPROMISE
+        elif reason is None and not call.results:  # nothing the caller said became a need
+            gone = call.line.ended
+            reason = HandoffReason.NO_RESPONSE if gone else HandoffReason.CANNOT_DECIDE
+        if reason is not None:
+            await call.give_up(reason)
+        return agents
+
+    async def _resolve(self, call: OpenCall, agents: CallAgents, opening: CallOpening) -> None:
+        call.budget.step()
+        facts = await agents.conversation.open(opening)
+        await CallWork(call, agents, facts).run()
+
+    def _setup(self, call: OpenCall, guarded: GuardedCall, book: PolicyBook) -> CallSetup:
+        def ports_for(agent: Agent) -> AgentPorts:
+            ports = guarded.ports_for(agent)
+            if agent is Agent.CONVERSATION:
+                return replace(ports, line=LimitedLine(ports.line, call.budget))
+            return call.overlay.over(ports) if agent is Agent.TRIAGE else ports
+
+        return CallSetup(
+            call_id=call.call_id,
+            ports_for=ports_for,
+            book=book,
+            tries_per_detail=self._settings.tries_per_detail,
+        )
+
+    async def _save_history(self, info: CallInfo, call: OpenCall) -> None:
+        results = [result for _, result in call.results]
+        record = call_record(info.call_id, info.started_at, results)
+        try:
+            await self._records.save_call(record)
+        except PortError:
+            _logger.warning("could not save the call record", extra={"call_id": info.call_id})
+
+    # The goodbye
+
+    async def _finish(self, call: OpenCall, agents: CallAgents | None) -> None:
+        """The result is already kept, so nothing that fails here can change it."""
+        call.budget.leave_room_to_finish()
+        if agents is not None and call.facts is not None and not call.line.ended:
+            ending = CallEnding(needs=tuple(_ending(call, *result) for result in call.results))
+            await _attempt(agents.conversation.finish(ending, call.facts), call.call_id)
+        if not call.line.ended:
+            call.budget.leave_room_to_close()
+            await _attempt(call.line.say(CloseTurn(say=GOODBYE)), call.call_id)
+
+
+def _ending(call: OpenCall, need_number: int | None, result: NeedResult) -> NeedEnding:
+    owner = result.next_owner
+    to_a_queue = result.outcome in HANDOFF_OUTCOMES or result.outcome is Outcome.ROUTE_SPECIALIST
+    return NeedEnding(
+        need_number=need_number,
+        outcome=result.outcome,
+        reference=TicketRef(result.reference) if result.reference else None,
+        next_owner=(QueueId(owner) if to_a_queue else GroupId(owner)) if owner else None,
+        ticket_status=result.ticket_status,
+        handed_off=bool(result.handed_to) and call.handoffs.confirmed(QueueId(result.handed_to)),
+    )
+
+
+async def _attempt(goodbye: Awaitable[object], call_id: CallId) -> None:
+    try:
+        await goodbye
+    except Exception as error:  # noqa: BLE001 - the call must still be closed
+        _log_failure("the goodbye", call_id, error)
+
+
+def _log_failure(what: str, call_id: CallId, error: Exception) -> None:
+    """Only the kind of error, because its message could hold what the caller said."""
+    _logger.error("%s failed: %s", what, type(error).__name__, extra={"call_id": call_id})

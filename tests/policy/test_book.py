@@ -139,6 +139,10 @@ def test_book_hands_off_to_the_queue_in_the_rule_file() -> None:
     assert book_for(AFTER).handoff_queue == "Q-APP-FOLLOWUP"
 
 
+def test_book_sends_a_compromise_to_the_security_queue_in_the_rule_file() -> None:
+    assert book_for(AFTER).security_queue == "Q-SECOPS"
+
+
 def test_rule_policy_with_a_repeated_section_number_is_blocked_policy_unavailable() -> None:
     texts = {**TEXTS, OTHER_ID: TEXTS[OTHER_ID] + "\n## 1. Again\nTwice.\n"}
 

@@ -386,13 +386,23 @@ async def test_only_a_confirmation_question_can_be_about_a_write() -> None:
     assert await blocked(line(world).say(turn, about=NOTE)) == BlockReason.WRONG_QUESTION
 
 
-async def test_a_question_that_names_another_target_is_never_spoken() -> None:
-    world = await GuardedWorld("CALL-DELEGATE").started()
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    [
+        ("CALL-APP", BlockReason.UNKNOWN_NUMBER),
+        # Ben's own ID ends in the same digits as the other ticket, so they are not unknown.
+        ("CALL-DELEGATE", BlockReason.WRONG_QUESTION),
+    ],
+)
+async def test_a_question_that_names_another_target_is_never_spoken(
+    call: str, expected: BlockReason
+) -> None:
+    world = await GuardedWorld(call).started()
     ours = NoteAction(ticket_ref=TicketRef("IT-1001"))
 
     reason = await blocked(line(world).say(question(OTHERS_NOTE), about=ours))
 
-    assert (reason, spoken(world)) == (BlockReason.UNKNOWN_NUMBER, [])
+    assert (reason, spoken(world)) == (expected, [])
 
 
 async def test_the_desk_never_asks_about_a_write_the_caller_may_not_make() -> None:

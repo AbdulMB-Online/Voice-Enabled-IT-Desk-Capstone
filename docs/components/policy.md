@@ -9,7 +9,7 @@ book = PolicyBook.for_call(snapshot, rules, call.started_at)   # once per call
 found = book.rule("triage.3")      # a RuleRef to put in a decision, or BlockedRule(reason)
 ```
 
-A `BlockedRule` means a handoff to `book.handoff_queue` (`Q-APP-FOLLOWUP`) with `HandoffReason.CANNOT_DECIDE`. Never fall back to a default or to another rule.
+A `BlockedRule` means a handoff to `book.handoff_queue` (`Q-APP-FOLLOWUP`) with `HandoffReason.CANNOT_DECIDE`. Never fall back to a default or to another rule. A suspected compromise goes to `book.security_queue` (`Q-SECOPS`, from DESK-SECURITY-2026 section 1).
 
 | Module | Job |
 |---|---|

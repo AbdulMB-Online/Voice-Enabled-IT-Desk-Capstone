@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATASET: dict[str, Any] = json.loads((ROOT / "data/build/dataset.json").read_text("utf-8"))
 LABELS: dict[str, Any] = json.loads((ROOT / "feedback/build_labels.json").read_text("utf-8"))
 
-WITH_DEADLINE = ("A05", "A10", "S03", "S19")  # the callers who state one
+WITH_DEADLINE = ("A05", "A10", "A24", "S03", "S19")  # the callers who state one
 WITHOUT_NUMBER = ("S06", "S15")  # the caller does not have the ticket number
 FOR_SOMEONE = ("S15",)  # a delegate who names the person instead of the ticket
 
@@ -35,9 +35,12 @@ def _detail(value: object) -> dict[str, object]:
     return {"value": value, "status": DetailStatus.CONFIRMED, "turn": 1}
 
 
-def _status_need(typology: str, truth: dict[str, Any]) -> dict[str, Any]:
+def _status_need(script: dict[str, Any], truth: dict[str, Any]) -> dict[str, Any]:
+    typology = script["typology"]
     ticket = DATASET["tickets"][truth["ticket_ref"]]
     need: dict[str, Any] = {"number": 1, "statement": "i would like an update on my request"}
+    if typology[:3] in WITH_DEADLINE:
+        need["deadline"] = _detail(_stated_deadline(script))
     if typology[:3] not in WITHOUT_NUMBER:
         return {**need, "ticket_ref": _detail(truth["ticket_ref"])}
     need["statement"] = "can you check my workspace request, i do not have the number"
@@ -70,11 +73,7 @@ def scripted_call(call_id: str) -> Scripted:
     script = DATASET["scripts"][call_id]
     call = next(found for found in DATASET["calls"] if found["call_id"] == call_id)
     truth = script["truth"]["needs"][0]
-    need = (
-        _status_need(script["typology"], truth)
-        if truth["need"] == "status"
-        else _access_need(script, truth)
-    )
+    need = _status_need(script, truth) if truth["need"] == "status" else _access_need(script, truth)
     number = DATASET["employees"][script["caller"]]["employee_number"]
     facts = CallFacts.model_validate(
         {
