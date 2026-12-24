@@ -6,8 +6,9 @@ from enum import StrEnum
 from typing import TypeVar
 
 from deskagent.contracts import ComponentId, IncidentSummary, SiteId
+from deskagent.domain.triage.symptom import Likeness
 
-OTHER = "other"  # a symptom that fits none of the listed codes, so it cannot be compared
+OTHER = "other"  # a symptom that fits none of the listed codes, so codes cannot compare it
 
 IncidentT = TypeVar("IncidentT", bound=IncidentSummary)
 
@@ -39,11 +40,18 @@ def normalise(code: str, listed: Collection[str]) -> str:
     return code if code in listed else OTHER
 
 
-def judge(caller_code: str, coded: Sequence[tuple[IncidentT, str]]) -> IncidentT | Verdict:
-    """The fourth test, the symptom. Only one definite match is a match. With none, an unlisted
-    symptom on either side might still be the same fault, so no incident is opened beside it."""
-    matching = [found for found, code in coded if code == caller_code and code != OTHER]
-    if len(matching) == 1:
-        return matching[0]
-    unlisted = any(OTHER in (caller_code, code) for _, code in coded)
-    return Verdict.CANNOT_TELL if matching or unlisted else Verdict.NO_MATCH
+def compare_codes(caller_code: str, incident_code: str) -> Likeness | None:
+    """The fourth test, the symptom. None when a code is unlisted, so codes cannot say."""
+    if OTHER in (caller_code, incident_code):
+        return None
+    return Likeness.SAME if caller_code == incident_code else Likeness.DIFFERENT
+
+
+def judge(answers: Sequence[tuple[IncidentT, Likeness]]) -> IncidentT | Verdict:
+    """One incident with the same symptom is the match. With none, one we are unsure of might
+    still be the same fault, so no incident is opened beside it."""
+    same = [found for found, answer in answers if answer is Likeness.SAME]
+    if len(same) == 1:
+        return same[0]
+    unsure = any(answer is Likeness.UNSURE for _, answer in answers)
+    return Verdict.CANNOT_TELL if same or unsure else Verdict.NO_MATCH

@@ -32,7 +32,13 @@ from deskagent.contracts import (
     Slot,
 )
 from deskagent.contracts.enums import DetailStatus
-from deskagent.domain.triage.symptom import SymptomQuestion, SymptomReply
+from deskagent.domain.triage.symptom import (
+    Likeness,
+    SameSymptomReply,
+    SymptomPair,
+    SymptomQuestion,
+    SymptomReply,
+)
 from deskagent.ports import LLMPort, ModelUnavailable
 
 PROMPT = "symptom"
@@ -249,3 +255,41 @@ async def test_decide_a_keyed_count_is_read_back_before_it_is_used() -> None:
     assert decision == NeedMore(
         need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.SCOPE)
     )
+
+
+COMPARE = "same_symptom"
+PAIR = SymptomPair(caller=CALLER_SAID, incident=INCIDENT_SAID)
+
+
+def unlisted(answer: Likeness) -> ScriptedLLM:
+    """The caller's fault fits no code, so the model is asked to compare the two descriptions."""
+    llm = coding((CALLER_SAID, "other"), (INCIDENT_SAID, "save_failure"))
+    llm.expect(ModelRole.TRIAGE, COMPARE, SameSymptomReply(answer=answer), data=PAIR)
+    return llm
+
+
+async def test_decide_an_unlisted_symptom_the_model_calls_the_same_links() -> None:
+    decision, _ = await decide(unlisted(Likeness.SAME))
+
+    assert outcome(decision) == (Outcome.LINK_INCIDENT, "INC-100")
+
+
+async def test_decide_an_unlisted_symptom_the_model_calls_different_opens() -> None:
+    decision, _ = await decide(unlisted(Likeness.DIFFERENT))
+
+    assert outcome(decision) == (Outcome.OPEN_INCIDENT, None)
+
+
+async def test_decide_an_unlisted_symptom_the_model_is_unsure_of_hands_off() -> None:
+    decision, _ = await decide(unlisted(Likeness.UNSURE))
+
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
+
+
+async def test_decide_with_the_comparison_failing_hands_off() -> None:
+    llm = coding((CALLER_SAID, "other"), (INCIDENT_SAID, "save_failure"))
+    llm.expect_failure(ModelRole.TRIAGE, COMPARE, SameSymptomReply, ModelUnavailable())
+
+    decision, _ = await decide(llm)
+
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE

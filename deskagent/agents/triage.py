@@ -2,8 +2,8 @@
 
 It reads in stages through its own guarded ports and hands what it read to the pure decision
 functions in `deskagent.domain.triage`. A model only sorts a symptom into one of the listed
-codes. Authority is checked on the ticket's routing record before the ticket is read, and
-anything doubtful is a handoff.
+codes, or compares two descriptions that the codes cannot. Authority is checked on the ticket's
+routing record before the ticket is read, and anything doubtful is a handoff.
 """
 
 from dataclasses import dataclass
@@ -39,9 +39,21 @@ from deskagent.domain.triage.config import TriageConfig
 from deskagent.domain.triage.decide_access import AccessCase, decide_access
 from deskagent.domain.triage.decide_incident import IncidentCase, decide_incident
 from deskagent.domain.triage.decide_status import StatusCase, decide_status
-from deskagent.domain.triage.incident_match import Verdict, judge, normalise, possible
+from deskagent.domain.triage.incident_match import (
+    Verdict,
+    compare_codes,
+    judge,
+    normalise,
+    possible,
+)
 from deskagent.domain.triage.rules import cannot_decide, hand_off
-from deskagent.domain.triage.symptom import SymptomQuestion, SymptomReply
+from deskagent.domain.triage.symptom import (
+    Likeness,
+    SameSymptomReply,
+    SymptomPair,
+    SymptomQuestion,
+    SymptomReply,
+)
 from deskagent.policy.book import PolicyBook
 from deskagent.ports import (
     Blocked,
@@ -58,6 +70,7 @@ from deskagent.ports import (
 )
 
 SYMPTOM_PROMPT = "symptom"
+COMPARE_PROMPT = "same_symptom"
 
 
 class UnknownNeed(LookupError):
@@ -279,12 +292,15 @@ class Triage:
         if not candidates:  # no model is asked when there is nothing to compare with
             return Verdict.NO_MATCH
         caller_code = await self._code(context, symptom)
-        coded: list[tuple[Incident, str]] = []
+        answers: list[tuple[Incident, Likeness]] = []
         for candidate in candidates:
             found = await self._ports.incidents.incident(context, candidate.incident_ref)
             text = RedactedText(f"{found.title}. {found.summary}")  # screened on the LLM path
-            coded.append((found, await self._code(context, text)))
-        return judge(caller_code, coded)
+            answer = compare_codes(caller_code, await self._code(context, text))
+            if answer is None:
+                answer = await self._compare(context, symptom, text)
+            answers.append((found, answer))
+        return judge(answers)
 
     async def _dependencies(
         self, context: CallContext, service: Service
@@ -314,6 +330,19 @@ class Triage:
             SymptomReply,
         )
         return normalise(reply.code, codes)
+
+    async def _compare(
+        self, context: CallContext, caller: RedactedText, incident: RedactedText
+    ) -> Likeness:
+        """For a fault outside the codes: ask about the two descriptions themselves."""
+        reply = await self._ports.llm.complete(
+            context,
+            ModelRole.TRIAGE,
+            COMPARE_PROMPT,
+            SymptomPair(caller=caller, incident=incident),
+            SameSymptomReply,
+        )
+        return reply.answer
 
 
 def _need(facts: CallFacts, number: Count) -> Need:

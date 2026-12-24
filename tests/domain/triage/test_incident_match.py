@@ -8,10 +8,12 @@ from deskagent.contracts import ComponentId, IncidentSummary, SiteId
 from deskagent.domain.triage.incident_match import (
     OTHER,
     Verdict,
+    compare_codes,
     judge,
     normalise,
     possible,
 )
+from deskagent.domain.triage.symptom import Likeness
 
 AT = datetime(2026, 9, 3, 13, 0)
 SITE = SiteId("SITE-1")
@@ -68,38 +70,52 @@ def test_normalise_code_outside_the_list_is_other(code: str, expected: str) -> N
     assert normalise(code, ("slow", "no_audio")) == expected
 
 
-def test_judge_one_incident_with_the_same_symptom_matches() -> None:
-    assert judge("slow", ((incident(), "slow"), (incident("INC-2"), "no_audio"))) == incident()
+@pytest.mark.parametrize(
+    ("caller", "incident_code", "expected"),
+    [
+        pytest.param("slow", "slow", Likeness.SAME, id="same_code"),
+        pytest.param("slow", "no_audio", Likeness.DIFFERENT, id="different_code"),
+        pytest.param(OTHER, "slow", None, id="caller_unlisted"),
+        pytest.param("slow", OTHER, None, id="incident_unlisted"),
+        pytest.param(OTHER, OTHER, None, id="both_unlisted"),
+    ],
+)
+def test_compare_codes_answers_only_when_both_are_listed(
+    caller: str, incident_code: str, expected: Likeness | None
+) -> None:
+    assert compare_codes(caller, incident_code) is expected
+
+
+def judged(*answers: Likeness) -> tuple[tuple[IncidentSummary, Likeness], ...]:
+    return tuple((incident(f"INC-{n}"), answer) for n, answer in enumerate(answers, start=1))
 
 
 @pytest.mark.parametrize(
-    ("caller", "codes"),
+    "answers",
     [
-        pytest.param("slow", (), id="no_candidates"),
-        pytest.param(OTHER, (), id="unlisted_symptom_with_no_candidates"),
-        pytest.param("slow", ("no_audio",), id="different_symptom"),
+        pytest.param((Likeness.SAME, Likeness.DIFFERENT), id="beside_a_different_one"),
+        pytest.param((Likeness.SAME, Likeness.UNSURE), id="beside_an_unsure_one"),
     ],
 )
-def test_judge_no_incident_with_the_symptom_is_none(caller: str, codes: tuple[str, ...]) -> None:
-    coded = tuple((incident(f"INC-{n}"), code) for n, code in enumerate(codes))
-
-    assert judge(caller, coded) is Verdict.NO_MATCH
+def test_judge_one_incident_with_the_same_symptom_matches(answers: tuple[Likeness, ...]) -> None:
+    assert judge(judged(*answers)) == incident()
 
 
 @pytest.mark.parametrize(
-    ("caller", "codes"),
+    "answers",
+    [pytest.param((), id="no_candidates"), pytest.param((Likeness.DIFFERENT,), id="different")],
+)
+def test_judge_no_incident_with_the_symptom_is_none(answers: tuple[Likeness, ...]) -> None:
+    assert judge(judged(*answers)) is Verdict.NO_MATCH
+
+
+@pytest.mark.parametrize(
+    "answers",
     [
-        pytest.param("slow", ("slow", "slow"), id="two_matches"),
-        pytest.param(OTHER, ("slow",), id="caller_unlisted"),
-        pytest.param("slow", (OTHER,), id="incident_unlisted"),
-        pytest.param(OTHER, (OTHER,), id="both_unlisted"),
+        pytest.param((Likeness.SAME, Likeness.SAME), id="two_matches"),
+        pytest.param((Likeness.UNSURE,), id="unsure"),
+        pytest.param((Likeness.DIFFERENT, Likeness.UNSURE), id="unsure_beside_different"),
     ],
 )
-def test_judge_cannot_tell_which_incident_it_is(caller: str, codes: tuple[str, ...]) -> None:
-    coded = tuple((incident(f"INC-{n}"), code) for n, code in enumerate(codes))
-
-    assert judge(caller, coded) is Verdict.CANNOT_TELL
-
-
-def test_judge_a_definite_match_beats_an_unlisted_neighbour() -> None:
-    assert judge("slow", ((incident(), "slow"), (incident("INC-2"), OTHER))) == incident()
+def test_judge_cannot_tell_which_incident_it_is(answers: tuple[Likeness, ...]) -> None:
+    assert judge(judged(*answers)) is Verdict.CANNOT_TELL

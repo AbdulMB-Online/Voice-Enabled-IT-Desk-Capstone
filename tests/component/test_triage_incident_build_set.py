@@ -31,7 +31,13 @@ from deskagent.contracts import (
     Proceed,
 )
 from deskagent.contracts.enums import DetailStatus
-from deskagent.domain.triage.symptom import SymptomQuestion, SymptomReply
+from deskagent.domain.triage.symptom import (
+    Likeness,
+    SameSymptomReply,
+    SymptomPair,
+    SymptomQuestion,
+    SymptomReply,
+)
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.ports.llm import ReplyT
 
@@ -71,7 +77,8 @@ IN_SCOPE = sorted(call_id for call_id in LABELS if shared_problem(call_id))
 class AnswerKey:
     """Codes each description from what the generator meant by it."""
 
-    def __init__(self, caller_symptom: str) -> None:
+    def __init__(self, caller_symptom: str, *, unlisted: bool = False) -> None:
+        self._unlisted = unlisted  # as if the caller's fault fitted none of the codes
         self._codes = {CALLER_SAID: CODES[caller_symptom]} | {
             f"{found['title']}. {found['summary']}": CODES[found["_symptom"]]
             for found in DATASET["incidents"].values()
@@ -85,8 +92,15 @@ class AnswerKey:
         data: Contract,
         reply: type[ReplyT],
     ) -> ReplyT:
+        if isinstance(data, SymptomPair):
+            same = self._codes[data.caller] == self._codes[data.incident]
+            answer = Likeness.SAME if same else Likeness.DIFFERENT
+            return reply.model_validate(SameSymptomReply(answer=answer))
         assert isinstance(data, SymptomQuestion)
-        return reply.model_validate(SymptomReply(code=self._codes[data.text]))
+        code = self._codes[data.text]
+        if self._unlisted and data.text == CALLER_SAID:
+            code = "other"
+        return reply.model_validate(SymptomReply(code=code))
 
 
 def facts(call_id: str) -> CallFacts:
@@ -116,7 +130,7 @@ def facts(call_id: str) -> CallFacts:
     )
 
 
-async def decide(call_id: str) -> tuple[Decision, FakeDesk]:
+async def decide(call_id: str, *, unlisted: bool = False) -> tuple[Decision, FakeDesk]:
     """The call is started and a phone caller verified through the gateway, as in VOI-20."""
     script, given = DATASET["scripts"][call_id], facts(call_id)
     caller = EmployeeId(script["caller"])
@@ -144,7 +158,7 @@ async def decide(call_id: str) -> tuple[Decision, FakeDesk]:
             ports.tickets,
             ports.personal,
             ports.incidents,
-            AnswerKey(script["truth"]["needs"][0]["symptom"]),
+            AnswerKey(script["truth"]["needs"][0]["symptom"], unlisted=unlisted),
         ),
         load_triage_config(),
     )
@@ -185,6 +199,15 @@ def summary(decision: Decision, wanted: dict[str, Any]) -> dict[str, Any]:
 @pytest.mark.parametrize("call_id", IN_SCOPE)
 async def test_triage_decision_matches_the_label(call_id: str) -> None:
     decision, _ = await decide(call_id)
+
+    assert summary(decision, expected(call_id)) == expected(call_id)
+
+
+@pytest.mark.parametrize("call_id", IN_SCOPE)
+async def test_triage_decision_for_an_unlisted_symptom_still_matches_the_label(
+    call_id: str,
+) -> None:
+    decision, _ = await decide(call_id, unlisted=True)
 
     assert summary(decision, expected(call_id)) == expected(call_id)
 
