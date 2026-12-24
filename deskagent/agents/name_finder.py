@@ -1,6 +1,6 @@
-"""Finds the catalog records a spoken name might mean (VOI-13).
+"""Finds the records a spoken name might mean (VOI-13).
 
-The catalog matches exact pieces of a name, needs three letters and returns ten at most. So a
+The service matches exact pieces of a name, needs three letters and returns ten at most. So a
 misheard word is shortened until something matches, and a search that was cut off is asked
 again with letters from the words that follow. Results are kept for the life of the finder.
 """
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from deskagent.contracts import HeardText, RequestContext
 from deskagent.domain.conversation.config import NameSearch
 from deskagent.domain.conversation.names import Candidate, Match, rank, words
-from deskagent.ports import CatalogReader
+from deskagent.ports import CatalogReader, DirectoryReader
 
 _SHORTEST_SEARCH = 3  # the service refuses anything shorter
 _FOLLOWING_WORDS = 2  # how far ahead to look for letters that narrow a search
@@ -27,10 +27,14 @@ _Search = Callable[[str], Awaitable[_Found]]
 
 
 class NameFinder:
-    def __init__(self, catalog: CatalogReader, settings: NameSearch) -> None:
+    def __init__(
+        self, catalog: CatalogReader, directory: DirectoryReader, settings: NameSearch
+    ) -> None:
         self._catalog = catalog
+        self._directory = directory
         self._settings = settings
         self._kept: dict[tuple[str, str], _Found] = {}
+        self._sites: tuple[Candidate, ...] | None = None
 
     async def resources(
         self, context: RequestContext, guesses: Sequence[HeardText]
@@ -60,6 +64,27 @@ class NameFinder:
             return _Found(frozenset(Candidate(b.building_id, b.name) for b in reply), False)
 
         return await self._matches("building", search, guesses)
+
+    async def people(
+        self, context: RequestContext, guesses: Sequence[HeardText]
+    ) -> tuple[Match, ...]:
+        """Each match's key is the employee number, which is what the facts hold."""
+
+        async def search(piece: str) -> _Found:
+            reply = await self._directory.search_by_name(context, piece)
+            found = frozenset(Candidate(e.employee_number, e.name) for e in reply.results)
+            return _Found(found, reply.truncated)
+
+        return await self._matches("person", search, guesses)
+
+    async def sites(
+        self, context: RequestContext, guesses: Sequence[HeardText]
+    ) -> tuple[Match, ...]:
+        """There are few sites, and the service lists them all."""
+        if self._sites is None:
+            listed = await self._catalog.sites(context)
+            self._sites = tuple(Candidate(site.site_id, site.name) for site in listed)
+        return rank(guesses, self._sites, self._settings.minimum_similarity)
 
     async def _matches(
         self, kind: str, search: _Search, guesses: Sequence[HeardText]

@@ -1,4 +1,4 @@
-"""The values name matching depends on. They live in a file, never in the logic."""
+"""The values Conversation depends on. They live in a file, never in the logic."""
 
 from dataclasses import dataclass
 
@@ -7,3 +7,13 @@ from dataclasses import dataclass
 class NameSearch:
     minimum_similarity: float  # below this a name is not offered at all
     filler_words: frozenset[str]  # words that are never part of a name worth searching for
+
+
+@dataclass(frozen=True)
+class ConversationSettings:
+    names: NameSearch
+    minimum_level_similarity: float  # stricter: "need only" is close to "read only"
+    minimum_alignment: float  # how alike two guesses must be to be about the same words
+    reask_limit: int  # how often an unclear detail is asked for again before a handoff
+    ticket_prefix: str  # callers say the digits, records hold the whole reference
+    reply_words: frozenset[str]  # ordinary words that add nothing to an answer

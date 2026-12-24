@@ -6,7 +6,7 @@ from pathlib import Path
 from pydantic import ConfigDict, Field, ValidationError, field_validator
 
 from deskagent.contracts import Contract
-from deskagent.domain.conversation.config import NameSearch
+from deskagent.domain.conversation.config import ConversationSettings, NameSearch
 
 DEFAULT_FILE = Path(__file__).resolve().parents[1] / "config" / "conversation.json"
 
@@ -19,9 +19,21 @@ class _File(Contract):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
     minimum_similarity: float = Field(gt=0, le=1)
+    minimum_level_similarity: float = Field(gt=0, le=1)
+    minimum_alignment: float = Field(gt=0, le=1)
+    reask_limit: int = Field(ge=0)
+    ticket_prefix: str
     filler_words: frozenset[str]
+    reply_words: frozenset[str]
 
-    @field_validator("filler_words")
+    @field_validator("ticket_prefix")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("blank")
+        return value
+
+    @field_validator("filler_words", "reply_words")
     @classmethod
     def _none_blank(cls, values: frozenset[str]) -> frozenset[str]:
         if any(not value.strip() for value in values):
@@ -29,7 +41,7 @@ class _File(Contract):
         return values
 
 
-def load_name_search(path: Path = DEFAULT_FILE) -> NameSearch:
+def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
     try:
         file = _File.model_validate(json.loads(path.read_text(encoding="utf-8")))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -38,7 +50,12 @@ def load_name_search(path: Path = DEFAULT_FILE) -> NameSearch:
         raise ConversationConfigError(
             "the conversation config file does not fit its schema"
         ) from None
-    return NameSearch(
-        minimum_similarity=file.minimum_similarity,
-        filler_words=frozenset(word.lower() for word in file.filler_words),
+    filler = frozenset(word.lower() for word in file.filler_words)
+    return ConversationSettings(
+        names=NameSearch(minimum_similarity=file.minimum_similarity, filler_words=filler),
+        minimum_level_similarity=file.minimum_level_similarity,
+        minimum_alignment=file.minimum_alignment,
+        reask_limit=file.reask_limit,
+        ticket_prefix=file.ticket_prefix,
+        reply_words=filler | {word.lower() for word in file.reply_words},
     )

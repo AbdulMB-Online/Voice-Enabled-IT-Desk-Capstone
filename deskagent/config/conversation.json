@@ -1,8 +1,20 @@
 {
   "minimum_similarity": 0.7,
+  "minimum_level_similarity": 0.85,
+  "minimum_alignment": 0.5,
+  "reask_limit": 2,
+  "ticket_prefix": "IT-",
   "filler_words": [
     "the", "and", "for", "that", "this", "its", "one", "called", "name", "named", "with",
     "want", "need", "please", "you", "can", "have", "yes", "not", "from", "are", "was",
-    "workspace", "workspaces", "building", "service", "access"
+    "workspace", "workspaces", "building", "service", "access", "withheld"
+  ],
+  "reply_words": [
+    "a", "an", "is", "it", "im", "i", "am", "me", "my", "we", "us", "of", "in", "at", "on", "to",
+    "by", "be", "would", "thats", "there", "theres", "here", "so", "far", "now", "just", "only",
+    "all", "same", "thing", "them", "has", "had", "do", "did", "were", "as", "know", "think",
+    "guess", "sat", "sitting", "based", "today", "currently", "um", "uh", "er", "oh", "ok", "okay",
+    "well", "sorry", "thanks", "thank", "hi", "hello", "yeah", "yep", "no", "nope", "sure",
+    "including", "seeing", "meant", "mean", "said", "s"
   ]
 }

@@ -55,11 +55,21 @@ class Counting:
         return await self._catalog.search_resources(context, name)
 
 
+def finder_for(catalog: object) -> NameFinder:
+    directory = fake_ports(FakeDesk(FakeWorld())).directory
+    return NameFinder(catalog, directory, SEARCH)  # type: ignore[arg-type]
+
+
+def finder_in(world: FakeWorld) -> NameFinder:
+    ports = fake_ports(FakeDesk(world))
+    return NameFinder(ports.catalog, ports.directory, SEARCH)
+
+
 CROWD = [f"Jasper {letter}ield" for letter in "abcdefghijkl"]
 
 
 async def names(catalog: object, *guesses: HeardText) -> list[str]:
-    finder = NameFinder(catalog, SEARCH)  # type: ignore[arg-type]
+    finder = finder_for(catalog)
     return [match.name for match in await finder.resources(CONTEXT, guesses)]
 
 
@@ -89,7 +99,7 @@ async def test_name_finder_only_filler_words_asks_the_catalog_nothing() -> None:
 
 async def test_name_finder_same_words_again_uses_the_kept_results() -> None:
     catalog = Counting(catalog_of("Larkspur Glen"))
-    finder = NameFinder(catalog, SEARCH)  # type: ignore[arg-type]
+    finder = finder_for(catalog)
     await finder.resources(CONTEXT, (heard("larkspur glen"),))
     first = len(catalog.asked)
 
@@ -104,7 +114,7 @@ async def test_name_finder_failed_search_reaches_the_caller() -> None:
 
 
 async def test_name_finder_failed_search_is_not_kept() -> None:
-    finder = NameFinder(Counting(catalog_of("Larkspur Glen"), failures=1), SEARCH)  # type: ignore[arg-type]
+    finder = finder_for(Counting(catalog_of("Larkspur Glen"), failures=1))
     with pytest.raises(ServiceUnreachable):
         await finder.resources(CONTEXT, (heard("larkspur glen"),))
 
@@ -124,7 +134,7 @@ async def test_name_finder_service_is_found() -> None:
             ]
         }
     )
-    finder = NameFinder(fake_ports(FakeDesk(world)).catalog, SEARCH)
+    finder = finder_in(world)
 
     assert [m.key for m in await finder.services(CONTEXT, (heard("staff male"),))] == ["SVC-1"]
 
@@ -133,6 +143,34 @@ async def test_name_finder_building_is_found() -> None:
     world = FakeWorld.model_validate(
         {"buildings": [{"building_id": "BLD-1", "name": "Potter House", "site_id": "SITE-1"}]}
     )
-    finder = NameFinder(fake_ports(FakeDesk(world)).catalog, SEARCH)
+    finder = finder_in(world)
 
     assert [m.key for m in await finder.buildings(CONTEXT, (heard("potters house"),))] == ["BLD-1"]
+
+
+async def test_name_finder_site_is_found() -> None:
+    world = FakeWorld.model_validate({"sites": [{"site_id": "SITE-1", "name": "Silverdale"}]})
+
+    found = await finder_in(world).sites(CONTEXT, (heard("in silver dale"),))
+
+    assert [match.key for match in found] == ["SITE-1"]
+
+
+async def test_name_finder_person_is_found_by_employee_number() -> None:
+    world = FakeWorld.model_validate({"employees": [person("Leila Calloway", "E1")]})
+
+    found = await finder_in(world).people(CONTEXT, (heard("its for lila calloway"),))
+
+    assert [match.key for match in found] == ["E1"]
+
+
+def person(name: str, number: str) -> dict[str, object]:
+    return {
+        "employee_id": f"EMP-{number}",
+        "employee_number": number,
+        "name": name,
+        "site_id": "SITE-1",
+        "building_id": "BLD-1",
+        "department": "d",
+        "title": "t",
+    }

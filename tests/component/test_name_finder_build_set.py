@@ -5,7 +5,7 @@ from support.loader import load_build_set
 from support.spoken_answers import SpokenAnswer, plain, spoken_answers
 
 from deskagent.adapters.fake import FakeDesk, fake_ports
-from deskagent.agents.conversation_config import load_name_search
+from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.name_finder import NameFinder
 from deskagent.contracts import Agent, CallContext, CallId
 from deskagent.domain.conversation.names import Match
@@ -17,7 +17,8 @@ SMALLEST_SHARE_RIGHT_FIRST = 0.98
 
 @pytest.fixture(scope="module")
 def finder() -> NameFinder:
-    return NameFinder(fake_ports(FakeDesk(load_build_set())).catalog, load_name_search())
+    ports = fake_ports(FakeDesk(load_build_set()))
+    return NameFinder(ports.catalog, ports.directory, load_settings().names)
 
 
 async def find(finder: NameFinder, answer: SpokenAnswer) -> tuple[Match, ...]:
