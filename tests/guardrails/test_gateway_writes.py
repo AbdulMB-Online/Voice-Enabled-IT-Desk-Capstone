@@ -812,3 +812,99 @@ def test_every_confirmable_write_has_a_key() -> None:
         "report:inc-100",
         "incident:svc-1",
     ]
+
+
+async def test_a_found_record_stays_committed_when_the_journal_is_down() -> None:
+    world, proposal = await lost()
+    world.memory.go_down()
+
+    receipt = await writes(world).found(proposal, "NOTE-1")
+
+    assert receipt.reference == "NOTE-1"
+
+
+async def test_a_write_stopped_at_the_last_moment_gives_its_approvals_back() -> None:
+    world, journal, proposal = await paused()
+    proposal = world.proposal(text="Their workspace is bluebird.")
+    await world.review(proposal)
+    write = asyncio.ensure_future(blocked(writes(world).write(proposal)))
+    await journal.reached.wait()
+    world.answers(speech("my password is bluebird"))
+    await world.ports(Agent.CONVERSATION).line.say(InformTurn(say="One moment."))
+    journal.go_on.set()
+    await write
+    plainer = world.proposal(text="The caller needs this today.")
+    await world.review(plainer)
+
+    await writes(world).write(plainer)
+
+    assert len(world.desk.writes) == 1
+
+
+async def test_only_an_unknown_write_can_be_reported_found() -> None:
+    world, proposal = await ready()
+    await writes(world).write(proposal)
+
+    with pytest.raises(StoreConflict):
+        await writes(world).found(proposal, "NOTE-1")
+
+
+# A no that arrives while the write is being journalled
+
+
+async def says_no(world: GuardedWorld, proposal: WriteProposal) -> None:
+    await world.ports(Agent.ORCHESTRATOR).approvals.caller_answered(
+        Confirmation(
+            action_fingerprint=proposal.action.fingerprint,
+            facts_revision=proposal.facts_revision,
+            agreed=False,
+            turn=1,
+        )
+    )
+
+
+async def critic_says_no(world: GuardedWorld, proposal: WriteProposal) -> None:
+    await world.ports(Agent.CRITIC).approvals.critic_answered(
+        proposal,
+        CriticVerdict(
+            proposal_fingerprint=proposal.fingerprint,
+            approved=False,
+            codes=(CriticCode.WRONG_TARGET,),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("refuses", "reason"),
+    [(says_no, BlockReason.NOT_CONFIRMED), (critic_says_no, BlockReason.CRITIC_REFUSED)],
+    ids=["caller", "critic"],
+)
+async def test_a_no_while_the_journal_is_written_stops_the_write(
+    refuses: Callable[..., Any], reason: BlockReason
+) -> None:
+    world, journal, proposal = await paused()
+    write = asyncio.ensure_future(blocked(writes(world).write(proposal)))
+    await journal.reached.wait()
+    await refuses(world, proposal)
+    journal.go_on.set()
+
+    assert (await write, world.desk.writes) == (reason, [])
+
+
+async def test_a_blocked_text_never_brings_back_a_yes_the_caller_withdrew() -> None:
+    world, journal, _ = await paused()
+    proposal = world.proposal(text="Their workspace is bluebird.")
+    await world.review(proposal)
+    write = asyncio.ensure_future(blocked(writes(world).write(proposal)))
+    await journal.reached.wait()
+    await says_no(world, proposal)
+    world.answers(speech("my password is bluebird"))
+    await world.ports(Agent.CONVERSATION).line.say(InformTurn(say="One moment."))
+    journal.go_on.set()
+    await write
+    plainer = world.proposal(text="The caller needs this today.")
+    await world.review(plainer)
+
+    reason = await blocked(writes(world).write(plainer))
+
+    assert (reason, world.desk.writes) == (BlockReason.NOT_CONFIRMED, [])
