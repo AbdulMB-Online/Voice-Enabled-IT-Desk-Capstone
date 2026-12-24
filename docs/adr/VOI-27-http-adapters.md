@@ -12,7 +12,7 @@
 - **Never connected** means nothing was sent, so it is `ServiceUnreachable`.
 - **No usable answer is never a success.** An unknown error or a reply we cannot read counts as lost for anything we sent, and as `UnexpectedReply` for a read.
 - **Circuit breakers (VOI-6) count `TransportFailure`** and nothing else. The four errors above are kinds of it. The service's scripted 503, 504, 403 and 429 are not.
-- **Timeouts are here, retries are not.** The connect and read timeouts are in `base.yaml`. The adapter sends each request once.
+- **Timeouts are here, retries are not.** The connect and read timeouts are in `base.yaml`. The adapter sends each request once. *(Changed by [VOI-6](VOI-6-resilience.md): the adapter retries reads. Everything else is still sent once.)*
 - **`httpx`** is the HTTP library, imported only in `adapters/`. It ignores proxy variables, so private records go only to the service's own address, and its request log is off, because that log prints employee numbers.
 - **The same contract tests** run against the fake and against `tools/runtime.py`. Another test reads the build set through both and compares the answers.
 

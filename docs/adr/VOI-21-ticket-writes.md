@@ -28,7 +28,7 @@
 - **A rebuild is offered only when the words can be the cause,** not for a count or deadline the caller never confirmed.
 - **Sending a written action again** returns the first result and sends nothing. The same target with different fields is still handed off, because the change was not recorded.
 - **Three changes to the VOI-5 gateway:** a record the lookup found stays committed when the journal is down; a write stopped at the last check gets its approvals back; and a no from the caller or the Critic cancels a reserved write, so it is neither sent nor given its approvals back. The second of these does not only withhold a send: it gives the caller's yes and the Critic's approval back, for a write proved not to have left.
-- **The send limit stays in code,** because "never a third" is a safety rule and not a setting. There is no backoff between the two sends until VOI-6, an exception to the resilience standard.
+- **The send limit stays in code,** because "never a third" is a safety rule and not a setting. There is no backoff between the two sends until VOI-6, an exception to the resilience standard. *([VOI-6](VOI-6-resilience.md) puts that wait in the guard gateway, and has Ticket hand off after `CircuitOpen`.)*
 - **The result types are still local to the agent.** They move to `contracts/` in their own pull request, agreed with Abdul. *(Moved in [VOI-8](VOI-8-orchestrator.md).)*
 
 **Also settled**

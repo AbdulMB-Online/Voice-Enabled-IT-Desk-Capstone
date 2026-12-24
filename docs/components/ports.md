@@ -83,11 +83,11 @@ Pass caller text to a model only after the secret filter. A `SecretStr` field in
 ## Using the real service
 
 ```python
-async with service_ports(settings.service) as ports:
+async with service_ports(settings.service, resilience) as ports:
     ...
 ```
 
-`service_ports` gives the same `ServicePorts` as the fake, backed by `tools/runtime.py`. The timeouts are in `base.yaml`. Each request is sent once; retries are VOI-6.
+`service_ports` gives the same `ServicePorts` as the fake, backed by `tools/runtime.py`. The timeouts are in `base.yaml`. A read that gets no answer is tried again, and every request goes through a breaker: see [resilience](resilience.md). Anything but a read is sent once.
 
 When the answer to something we sent is lost, it may still have happened:
 
@@ -96,9 +96,10 @@ When the answer to something we sent is lost, it may still have happened:
 | `WriteAnswerLost`, a kind of `WriteOutcomeUnknown` | Look the record up before any retry |
 | `VerificationOutcomeUnknown` | **Never push again.** Read `queue.status`: carry on if it names the caller as verified, hand off if not |
 | `TurnOutcomeUnknown` | The caller may have heard it. The agent decides |
-| `ServiceUnreachable` | A read failed, or nothing was sent |
+| `ServiceUnreachable` | A read failed after its retries, or nothing was sent |
+| `CircuitOpen`, a kind of `ServiceUnreachable` | The breaker refused it, so nothing was sent. Do not send it again; hand off |
 
-These are all `TransportFailure`, the only errors a circuit breaker counts. `UnexpectedReply` is a read we could not understand. `desk.lose_next_push_answer(call_id)` makes the fake lose the answer to a push.
+These are all `TransportFailure`, the only errors a circuit breaker counts, apart from `CircuitOpen`, which it raises itself. `UnexpectedReply` is a read we could not understand. `desk.lose_next_push_answer(call_id)` makes the fake lose the answer to a push.
 
 Cancelling a task does not recall a request already sent, so treat a cancelled write as one with an unknown outcome.
 

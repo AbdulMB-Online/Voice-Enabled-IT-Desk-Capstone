@@ -18,6 +18,8 @@ uv run python -m deskagent.cli run ... --run-dir SAME_DIR --recover     # after 
 | 2 | Nothing was worked | It could not start |
 | 130 | Ctrl-C | |
 
+If the service stops answering, calls not yet started wait for it, for up to 5 minutes in all ([resilience](resilience.md)). After that they are left unfinished and the run exits 1: run again with `--recover` once the service is back.
+
 The harness writes to `.state/harness/<time>/`. Read `summary.json` first: it keeps `run_completed` apart from `gates_passed` and names the stand-ins. Recovery needs the run folder and the service state of the run it finishes, and refuses a folder that knows nothing of the calls already started. A run folder that another run is using is refused too.
 
 ## Plugging in your agent

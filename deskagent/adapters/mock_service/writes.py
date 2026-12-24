@@ -22,9 +22,16 @@ async def send_write(
     action: WriteAction,
     *path: str,
     body: Mapping[str, object],
+    fallback: bool = False,
 ) -> Receipt:
     accepted = await client.post(
-        context, _Accepted, *path, body=body, lost=WriteAnswerLost, refusals=REFUSALS
+        context,
+        _Accepted,
+        *path,
+        body=body,
+        lost=WriteAnswerLost,
+        refusals=REFUSALS,
+        fallback=fallback,
     )
     return Receipt(
         call_id=context.call_id,

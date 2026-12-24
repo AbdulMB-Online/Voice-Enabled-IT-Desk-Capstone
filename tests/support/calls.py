@@ -53,6 +53,7 @@ from support.call_agents import (
 )
 from support.gateway import STARTED, GuardedWorld, speech
 from support.limits import limits
+from support.resilience import no_wait
 
 
 class WillingCaller(FakeCaller):
@@ -133,6 +134,7 @@ class CallTest:
                 traces=self.world.stores.traces,
                 clock=FixedClock(STARTED),
                 screen_events=screen_events,
+                resend=no_wait(),
             ),
             team=self.team,
             overlays=self.overlays,

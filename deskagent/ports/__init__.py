@@ -13,7 +13,7 @@ from deskagent.ports.caller import (
 )
 from deskagent.ports.catalog import CatalogReader
 from deskagent.ports.checkpoints import Checkpoints
-from deskagent.ports.clock import Clock
+from deskagent.ports.clock import Chance, Clock, Timer
 from deskagent.ports.directory import DirectoryReader
 from deskagent.ports.errors import (
     ActionNotPermitted,
@@ -21,6 +21,7 @@ from deskagent.ports.errors import (
     Blocked,
     CallerNotVerified,
     CallNotActive,
+    CircuitOpen,
     IdentityUnavailable,
     InvalidRequest,
     ModelRefused,
@@ -79,7 +80,9 @@ __all__ = [
     "CallerChannel",
     "CallerNotVerified",
     "CatalogReader",
+    "Chance",
     "Checkpoints",
+    "CircuitOpen",
     "Clock",
     "ConversationAgent",
     "CriticAgent",
@@ -120,6 +123,7 @@ __all__ = [
     "TicketAgent",
     "TicketReader",
     "TicketWriter",
+    "Timer",
     "TraceReader",
     "TraceSink",
     "TransportFailure",

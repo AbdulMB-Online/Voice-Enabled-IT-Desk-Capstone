@@ -44,6 +44,7 @@ from deskagent.contracts import (
 from deskagent.domain.ticket.text import record_text
 from deskagent.ports import (
     Blocked,
+    CircuitOpen,
     InvalidRequest,
     ServiceUnreachable,
     StoreUnavailable,
@@ -232,6 +233,20 @@ async def test_send_hands_off_when_the_service_stays_unreachable() -> None:
     world, _ = await signed_in(add_note=[ServiceUnreachable()] * 2)
 
     assert handed(await send(world, *await ready(world))) is HandoffReason.DEPENDENCY_DOWN
+
+
+async def test_send_hands_off_a_write_the_breaker_held_back() -> None:
+    world, _ = await signed_in(add_note=[CircuitOpen()])
+
+    assert handed(await send(world, *await ready(world))) is HandoffReason.DEPENDENCY_DOWN
+
+
+async def test_send_never_tries_again_after_the_breaker_held_the_write_back() -> None:
+    world, port = await signed_in(add_note=[CircuitOpen()])
+
+    await send(world, *await ready(world))
+
+    assert port.calls == ["add_note"]
 
 
 async def test_send_hands_off_a_refused_write() -> None:

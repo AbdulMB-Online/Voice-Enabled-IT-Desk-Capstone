@@ -80,7 +80,10 @@ class StoreUnavailable(PortError):
 
 
 class TransportFailure(PortError):
-    """The service gave no usable answer. Only these count towards a circuit breaker."""
+    """The service gave no usable answer. Only these count towards a circuit breaker.
+
+    The one exception is CircuitOpen, which the breaker raises itself and never counts.
+    """
 
     message = "the service gave no usable answer"
 
@@ -89,6 +92,12 @@ class ServiceUnreachable(TransportFailure):
     """A read failed, or the request never left."""
 
     message = "the service could not be reached"
+
+
+class CircuitOpen(ServiceUnreachable):
+    """A breaker refused the request, so nothing was sent. Do not send it again or wait on it."""
+
+    message = "the request was not sent, because the service has stopped answering"
 
 
 class WriteAnswerLost(WriteOutcomeUnknown, TransportFailure):

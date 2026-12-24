@@ -37,4 +37,5 @@ ticket = Ticket(TicketPorts(ports.tickets, ports.incidents, ports.writes))  # on
 
 - A call that crashes mid-write is not resumed. The journal still says pending, which stops a resend, and recovery hands the call off.
 - Nothing can be reworded until VOI-24. After a Critic refusal the same action gives the same proposal, and the call is handed off.
-- Lookups are read once. VOI-6 adds retries under the gateway.
+- Lookups are not retried here. The service adapter tries a read that got no answer again ([resilience](resilience.md)).
+- A write the breaker refused (`CircuitOpen`) is not tried again. The call is handed off with `DEPENDENCY_DOWN`.
