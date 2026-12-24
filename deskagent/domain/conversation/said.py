@@ -1,18 +1,20 @@
 """Holds the model to the caller's own words, and spots what a reply still says."""
 
 from collections.abc import Collection, Mapping, Sequence
+from datetime import date
 from types import MappingProxyType
 
 from deskagent.contracts import AccessLevel, HeardText, RedactedText, Slot
 from deskagent.domain.conversation.details import (
     affected_count,
-    beside_another_day,
+    count_denied,
+    doubts_the_answer,
     in_doubt,
-    leads_to_one_time,
+    one_time_today,
     own_request,
 )
 from deskagent.domain.conversation.names import closest_span, words
-from deskagent.domain.conversation.numbers import MISSING_DIGIT, NUMBER_WORDS, pieces, with_figures
+from deskagent.domain.conversation.numbers import MISSING_DIGIT, NUMBER_WORDS, pieces, written_out
 from deskagent.domain.conversation.wording import denied_from, undecided
 
 # Words that belong to an answer about one detail. About any other detail they are news.
@@ -31,7 +33,8 @@ _ANSWER_WORDS: Mapping[Slot, frozenset[str]] = MappingProxyType(
         Slot.LOCATION: _PLACED,
         Slot.DEADLINE: NUMBER_WORDS
         | {"am", "pm", "m", "p", "a", "noon", "midday", "half", "quarter", "past", "minutes"}
-        | {"deadline", "rush", "hurry", "urgent"},
+        | {"deadline", "rush", "hurry", "urgent", "this"}
+        | {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"},
         Slot.WORKED_BEFORE: frozenset(
             {"worked", "working", "fine", "used", "before", "yesterday", "never", "new", "first"}
             | {"time", "ever", "havent", "didnt", "hasnt", "hadnt", "wasnt"}
@@ -70,7 +73,11 @@ def _position(wanted: tuple[str, ...], spoken: tuple[str, ...]) -> int | None:
 
 
 def means_the_same_alone(
-    slot: Slot, phrase: str, guesses: Sequence[HeardText], minimum: float
+    slot: Slot,
+    phrase: str,
+    guesses: Sequence[HeardText],
+    minimum: float,
+    today: date | None = None,
 ) -> bool:
     """Whether the words around a phrase leave its meaning as it is.
 
@@ -85,12 +92,12 @@ def means_the_same_alone(
         spoken = words(guess.text)
         start, end, alike = closest_span(spoken, phrase)
         likelier = guess.confidence >= holder.confidence and alike >= minimum
-        if guess is not holder and likelier and _ruled_out(slot, spoken, start, end):
+        if guess is not holder and likelier and _ruled_out(slot, spoken, start, end, today):
             return False
     spoken = words(holder.text)
     start = _position(wanted, spoken) or 0
     end = start + len(wanted)
-    if _ruled_out(slot, spoken, start, end):
+    if _ruled_out(slot, spoken, start, end, today):
         return False
     if slot is Slot.PRINCIPAL and own_request(phrase) and not own_request(holder.text):
         return False
@@ -99,7 +106,9 @@ def means_the_same_alone(
     return slot not in _REFERENCES or not _cut_short(spoken, start, end)
 
 
-def _ruled_out(slot: Slot, spoken: tuple[str, ...], start: int, end: int) -> bool:
+def _ruled_out(
+    slot: Slot, spoken: tuple[str, ...], start: int, end: int, today: date | None
+) -> bool:
     """Whether the caller denied the words, left them open, or gave no exact time."""
     before = spoken[start - 1] if start else ""
     if denied_from(spoken, start, place=slot is Slot.LOCATION) is not None or (
@@ -108,18 +117,17 @@ def _ruled_out(slot: Slot, spoken: tuple[str, ...], start: int, end: int) -> boo
         return True
     if slot in {Slot.SCOPE, Slot.WORKED_BEFORE} and in_doubt(" ".join(spoken[:start])):
         return True
-    if slot is Slot.WORKED_BEFORE and in_doubt(" ".join(spoken[start : end + 1])):
+    if slot is Slot.WORKED_BEFORE and doubts_the_answer(" ".join(spoken[start:])):
         return True  # "no" out of "no idea"
+    if slot is Slot.SCOPE and count_denied(f"{written_out(' '.join(spoken[:start]))} "):
+        return True
     if slot is Slot.SYMPTOM:
         return before in {"no", "without"} and spoken[start] not in _STARTS_AGAIN
-    if slot is Slot.DEADLINE and not _one_time_today(spoken[:start], spoken[end:]):
+    if slot is Slot.DEADLINE and not one_time_today(
+        " ".join((*spoken[:start], "")), " ".join(("", *spoken[end:])), today
+    ):
         return True
     return undecided(spoken, start, end)
-
-
-def _one_time_today(before: tuple[str, ...], after: tuple[str, ...]) -> bool:
-    earlier, later = (with_figures(" ".join(part)) or "" for part in (before, after))
-    return leads_to_one_time(f"{earlier} ") and not beside_another_day(f"{earlier} ", f" {later}")
 
 
 def _same_count(spoken: tuple[str, ...], start: int, end: int) -> bool:

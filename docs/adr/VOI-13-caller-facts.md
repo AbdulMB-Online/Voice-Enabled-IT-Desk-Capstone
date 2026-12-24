@@ -14,7 +14,8 @@
 - **A name that matches nothing is asked for twice more, then the call is handed off.** No policy sets a limit, so this is our choice.
 - **`Need.statement` holds the caller's exact words.** Triage looks for words in it to tell a status check from a request, so a paraphrase could change the decision. Code rejects any extracted text that is not in one of the guesses.
 - **The statement comes only from the likeliest guess**, or guesses if equally likely. An unlikely "status update" must not turn a request into a status check.
-- **A building and a site that disagree are unclear**, and so is a time on another day. The site decides incident matching, and the facts hold no day. Both also apply when the model copies out only half of it.
+- **A building the caller puts in another site is unclear**, and so is a time on another day. The site decides incident matching, and the facts hold no day. Both also apply when the model copies out only half of it. A site named for another reason does not block the building, and "Friday" is today on a call that starts on a Friday.
+- **A problem mentioned again is matched to the need we have**, by workspace or service, so one report is not worked twice.
 - **A long phrase is found by its whole words, in one pass.** Comparing it with every run of words, as for names, took 45 seconds for 140 words and blocked every other call.
 - **`Understood.degraded` tells the orchestrator that no model answered.** The trace alone is not enough, because an agent cannot read it.
 - **A workspace given as the service records both.** The service comes from the workspace's own record.

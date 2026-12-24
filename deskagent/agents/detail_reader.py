@@ -7,6 +7,7 @@ only ever a best guess, and the caller has to agree to it before anything uses i
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from deskagent.agents.name_finder import NameFinder
 from deskagent.contracts import (
@@ -32,8 +33,14 @@ from deskagent.domain.conversation.details import (
     speaks_to,
     worked_before,
 )
-from deskagent.domain.conversation.names import Match, closest_run, meant, named_apart, words
-from deskagent.domain.conversation.numbers import NUMBER_WORDS, digits_said, pieces
+from deskagent.domain.conversation.names import Match, closest_run, closest_span, meant, words
+from deskagent.domain.conversation.numbers import (
+    NUMBER_WORDS,
+    digits_said,
+    pieces,
+    rules_out_number,
+)
+from deskagent.domain.conversation.places import put_elsewhere
 from deskagent.ports import Blocked, DirectoryReader
 
 # "I never got a reply" and "I don't have access yet" are not about the number.
@@ -81,8 +88,13 @@ class DetailReader:
         self._settings = settings
 
     async def read(
-        self, context: RequestContext, slot: Slot, guesses: Sequence[HeardText]
+        self,
+        context: RequestContext,
+        slot: Slot,
+        guesses: Sequence[HeardText],
+        today: date | None = None,
     ) -> Reading | None:
+        """`today` is the day of the call. Without it, "by three pm Friday" is unclear."""
         guesses = sorted(guesses, key=lambda guess: -guess.confidence)
         match slot:
             case Slot.RESOURCE:
@@ -98,9 +110,9 @@ class DetailReader:
             case Slot.DEVICE:
                 return None  # devices are private records, which Conversation may not read
             case _:
-                return _first(slot, guesses, lambda text: self._plain(slot, text))
+                return _first(slot, guesses, lambda text: self._plain(slot, text, today), today)
 
-    def _plain(self, slot: Slot, text: str) -> Reading | None:
+    def _plain(self, slot: Slot, text: str, today: date | None) -> Reading | None:
         """Details that need no lookup."""
         match slot:
             case Slot.TICKET_REF:
@@ -108,7 +120,7 @@ class DetailReader:
             case Slot.SCOPE:
                 return _reading(slot, affected_count(text))
             case Slot.DEADLINE:
-                time = clock_time(text)
+                time = clock_time(text, today)
                 if time is None and says_no_deadline(text):
                     return Reading(none=True)
                 return _reading(slot, time)
@@ -183,22 +195,28 @@ class DetailReader:
     async def names_another_site(
         self, context: RequestContext, guesses: Sequence[HeardText], place: Location
     ) -> bool:
-        """Whether the caller also named a site that the building is not in."""
+        """Whether the caller put the building in a site that it is not in.
+
+        The likeliest guess that has the building decides.
+        """
         if place.building_id is None:
             return False
         building = self._finder.building(place.building_id)
-        names = self._settings.names
-        sites = meant(guesses, await self._finder.sites(context, guesses), names, place=True)
-        return (
-            bool(sites)
-            and sites[0].key != building.site_id
-            and named_apart(guesses, sites[0].name, building.name, names.minimum_similarity)
-        )
+        minimum = self._settings.names.minimum_similarity
+        sites = await self._finder.sites(context, guesses)
+        for guess in sorted(guesses, key=lambda guess: -guess.confidence):
+            spoken = words(guess.text)
+            if closest_span(spoken, building.name)[2] >= minimum:
+                return put_elsewhere(spoken, building.name, building.site_id, sites, minimum)
+        return False
 
     async def _employee(
         self, context: RequestContext, slot: Slot, guesses: Sequence[HeardText]
     ) -> Reading | None:
-        """The first guess that is a real employee's number, written as the directory has it."""
+        """The first guess that is a real employee's number, written as the directory has it.
+
+        A less likely guess does not settle a number that a likelier one ruled out.
+        """
         for guess in guesses:
             digits = digits_said(guess.text)
             if digits is not None:
@@ -210,6 +228,8 @@ class DetailReader:
                     continue  # digits that look like a secret are nobody's number
                 if found is not None:
                     return Reading(((slot, found.employee_number),), _digits_of(guess.text))
+            if rules_out_number(guess.text):
+                return None
         return None
 
     async def _principal(
@@ -252,12 +272,15 @@ def _reading(slot: Slot, value: object, used: frozenset[str] = frozenset()) -> R
 
 
 def _first(
-    slot: Slot, guesses: Sequence[HeardText], read: Callable[[str], Reading | None]
+    slot: Slot,
+    guesses: Sequence[HeardText],
+    read: Callable[[str], Reading | None],
+    today: date | None,
 ) -> Reading | None:
     """The likeliest guess that can be read, unless a likelier one spoke to it and was unclear."""
     for guess in guesses:
         found = read(guess.text)
-        if found is not None or speaks_to(slot, guess.text):
+        if found is not None or speaks_to(slot, guess.text, today):
             return found
     return None
 

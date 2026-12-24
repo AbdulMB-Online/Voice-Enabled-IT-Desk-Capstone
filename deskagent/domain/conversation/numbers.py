@@ -3,7 +3,7 @@
 import re
 from types import MappingProxyType
 
-from deskagent.domain.conversation.wording import denied_from, without_apostrophes
+from deskagent.domain.conversation.wording import denied_from, undecided, without_apostrophes
 
 _ONES = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 _TEENS = (
@@ -90,6 +90,16 @@ def digits_said(text: str) -> str | None:
     return number[:half] if said_twice else number
 
 
+def rules_out_number(text: str) -> bool:
+    """Whether the caller said it is not a number, or that it is one of two."""
+    said = pieces(text)
+    return any(
+        (piece.isdecimal() or piece in _DIGIT)
+        and (denied_from(said, at) is not None or undecided(said, at, at + 1))
+        for at, piece in enumerate(said)
+    )
+
+
 def mentions_number(text: str) -> bool:
     said = pieces(_ORDINARY_ONE.sub("", " ".join(pieces(text))))
     return any(piece.isdecimal() or piece in NUMBER_WORDS - {"oh"} for piece in said)
@@ -97,13 +107,16 @@ def mentions_number(text: str) -> bool:
 
 def with_figures(text: str) -> str | None:
     """The text with number words written as figures. None if one is too large to read."""
+    return None if _TOO_LARGE & set(pieces(text)) else written_out(text)
+
+
+def written_out(text: str) -> str:
+    """The same, with a number that is too large left as words."""
     written: list[str] = []
     tens_open = False
     for piece in pieces(text):
         if piece == "oh" and not (written and written[-1].isdecimal()):
             continue  # said in surprise, not as a zero
-        if piece in _TOO_LARGE:
-            return None
         value = _VALUE.get(piece)
         if value is not None and 0 < value < 10 and tens_open:
             written[-1] = str(int(written[-1]) + value)

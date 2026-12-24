@@ -5,21 +5,27 @@ again, or the model reads the reply.
 """
 
 import re
+from datetime import date
 from types import MappingProxyType
 
 from deskagent.contracts import AccessLevel, Slot
+from deskagent.domain.conversation.days import names_another_day, on_another_day
 from deskagent.domain.conversation.names import similarity
 from deskagent.domain.conversation.numbers import (
     mentions_number,
     pieces,
     whole_numbers,
     with_figures,
+    written_out,
 )
+from deskagent.domain.conversation.wording import denied_from
 
 _NOT_ONLY = r"(?<!not )(?<!isnt )"
 _OWN_DEVICE = r"my (?:laptop|computer|pc|machine|phone|screen)"
 # "Just me and my manager" is not alone, but "just me and it's urgent" is.
-_NOBODY_ADDED = r"(?! (?:and|plus|with|or|but) (?!its|it|i|im|ive|that|this)\w)"
+_NOBODY_ADDED = (
+    r"(?! (?:and|plus|with|or|but) (?!(?:its?|itll|i|im|ive|id|ill|is|if|in|thats?|this)\b)\w)"
+)
 _ALONE = re.compile(
     rf"{_NOT_ONLY}\b(?:just|only) (?:me|myself|{_OWN_DEVICE})\b{_NOBODY_ADDED}|\bme only\b"
     rf"|{_NOT_ONLY}\bthe only one\b|\b(?:nobody|noone|no one) else\b{_NOBODY_ADDED}"
@@ -29,6 +35,26 @@ _DOUBT = re.compile(
     r"\b(?:(?:dont|do not) (?:really )?(?:think|know|believe)|not sure|doubt|cant be|can not be"
     r"|cannot be|might|maybe|if|should have|hardly|barely|nothing|unlikely|unless"
     r"|no idea|no clue)\b"
+)
+# "No idea what happened" and "nothing has changed" do not doubt the answer beside them.
+_ABOUT_SOMETHING_ELSE = re.compile(
+    r"\b(?:(?:i|im|ive|have|got|really|honestly) )*"
+    r"(?:no (?:idea|clue)|not (?:really )?sure|(?:dont|do not) (?:really )?know)"
+    r" (?:why\b|(?:what|whats) (?:\w+ )?(?:happened|changed|wrong|broke)\b"
+    r"|(?:what|whats|how|who|where|when)\b(?! (?:\w+ ){0,3}(?:worked|used|had)\b)"
+    r"|(?:if|whether) (?:something|anything|someone|anyone)\b)"
+    r"|\bmaybe (?:something|someone)\b"
+    r"|\bnothing (?:(?:has|have|is|was|else|really|on|at|my|our|side|end) )*"
+    r"(?:changed|happened|different|new)\b"
+)
+# "Not ten people", "not just three of us", "I don't think it's ten"
+_COUNT_DENIED = re.compile(
+    r"\b(?:(?:not|isnt|arent|wasnt|werent|never)"
+    r"|(?:dont|do not) (?:really )?(?:think|believe))"
+    r"(?: (?:its|it is|theres|there are|were|we are))?"
+    r"(?: (?:just|only|even|all|like|about|around|exactly|really|quite|sure|more than|the"
+    r"|those|these"
+    r"|me and|me plus))* $"
 )
 _ONE_AS_A_WORD = re.compile(r"\bone of (?:them|us)\b|\bno one\b|\bthe only one\b")
 # People besides the caller, so the caller is added.
@@ -69,26 +95,10 @@ _UNSETTLED_BEFORE = re.compile(
     r"|not|not by|not at|not before|not until|not till)"
     r"(?: (?:about|around|roughly|maybe|like|at))? $"
 )
-_UNSETTLED_AFTER = re.compile(r"^ (?:or|to) \d")
-# The facts hold a time but no day, so a time on any day but today is not recorded.
-_MONTH = (
-    r"(?:january|february|march|april|may|june|july|august|september|october|november|december)"
-)
-_ORDINAL = (
-    r"(?:\d{1,2} )?(?:st|nd|rd|th|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth"
-    r"|tenth|eleventh|twelfth|\w+teenth|twentieth|thirtieth)(?! floor)"
-)
-_ANOTHER_DAY = (
-    r"(?:tomorrow|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|next (?:week|month)"
-    rf"|the weekend|the {_ORDINAL}|{_MONTH} (?:the )?(?:{_ORDINAL}|\d{{1,2}}))\b"
-)
-_NAMES_ANOTHER_DAY = re.compile(rf"\b{_ANOTHER_DAY}")
-_DAY_BEFORE = re.compile(
-    rf"\b{_ANOTHER_DAY}(?: of {_MONTH})?(?: (?:at|by|around|about|before|on|in|the|like|say|maybe"
-    r"|morning|afternoon|evening|night|latest))* $"
-)
-_DAY_AFTER = re.compile(
-    rf"^(?: (?:on|by|at|the|latest|sharp|this|coming|next|or so))* {_ANOTHER_DAY}"
+_ROUGHLY = r"(?:(?:about|around|maybe|like|say) )?"
+_UNSETTLED_AFTER = re.compile(
+    rf"^ (?:(?:or|to|till|until|through) {_ROUGHLY}(?:\d|noon\b|midday\b|midnight\b)"
+    r"|or (?:later|after)\b|and \d{1,2}(?: \d\d)? (?:am|pm|a m|p m)\b)"
 )
 _NO_DEADLINE = re.compile(
     r"\b(?:no|isnt a|isnt any|not a|dont have a) (?:deadline|rush|hurry)\b|\bnot urgent\b"
@@ -129,6 +139,16 @@ _NOT_BEFORE = re.compile(
     r"(?:before|ever|previously)\b"
 )
 _LATELY = re.compile(r"\b(?:since|now|today|lately|recently|anymore|any more|this \w+)\b")
+_AN_ANSWER = re.compile(
+    rf"\b(?:yes|yeah|yep|yup|nope|nah|no(?! (?:idea|clue)\b))\b|{_DID_WORK.pattern}"
+    rf"|{_DID_USE.pattern}|{_NOT_BEFORE.pattern}"
+)
+# "It worked yesterday, I'm not sure" doubts it. "It worked, can you check if it's down" does not.
+_STILL_THE_ANSWER = re.compile(
+    r"(?: (?:yesterday|before|fine|ok|okay|last|week|month|year|this|morning|earlier|today|it|did|i"
+    r"|im|its|but|though|well|so|think|believe|guess|for|me|us|and|or|really|\w+day))* "
+)
+_NOTHING_MORE = re.compile(r"(?: (?:sorry|though|really|honestly|about|that|it|thanks|afraid|im))*")
 _ABOUT_BEFORE = frozenset({"worked", "working", "before"})
 
 # "Can you do that for me" and "a friend of mine" do not say whose request it is.
@@ -177,6 +197,8 @@ def affected_count(text: str) -> int | None:
     numbers = whole_numbers(figures)
     if not numbers:
         return 1 if alone else None
+    if any(count_denied(figures[: found.start()]) for found in re.finditer(r"\b\d+\b", figures)):
+        return None
     everyone = _OF_US.findall(figures)
     if len(everyone) == 1 and not alone and int(everyone[0]) > 0:
         return int(everyone[0])  # the whole group, whatever other numbers were said
@@ -188,43 +210,64 @@ def affected_count(text: str) -> int | None:
     return numbers[0] if stated else None
 
 
+def count_denied(before: str) -> bool:
+    """Whether the words in front of a number, ending in a space, say it is not that many."""
+    spoken = before.split()
+    return bool(_COUNT_DENIED.search(before)) or denied_from(spoken, len(spoken)) is not None
+
+
 def in_doubt(said: str) -> bool:
-    return _DOUBT.search(said) is not None
+    return _DOUBT.search(_ABOUT_SOMETHING_ELSE.sub("", said)) is not None
 
 
-def clock_time(text: str) -> str | None:
-    """HH:MM. A time without morning or afternoon is unclear."""
+def doubts_the_answer(said: str) -> bool:
+    """Whether there is doubt before the first yes or no, directly on one, or to end with."""
+    said = " ".join(_ABOUT_SOMETHING_ELSE.sub(" ", said).split())
+    ends = sorted(found.end() for found in _AN_ANSWER.finditer(said))
+    for doubt in _DOUBT.finditer(said):
+        answered = [end for end in ends if end <= doubt.start()]
+        if not answered or _STILL_THE_ANSWER.fullmatch(said[answered[-1] : doubt.start()]):
+            return True
+        if _NOTHING_MORE.fullmatch(said[doubt.end() :]):
+            return True
+    return False
+
+
+def clock_time(text: str, today: date | None = None) -> str | None:
+    """HH:MM. A time without morning or afternoon, or on a day that is not today, is unclear."""
     figures = with_figures(text)
     if figures is None:
         return None
     times: list[str | None] = []
     for found in _BESIDE_THE_HOUR.finditer(figures):
-        times.append(_beside_the_hour(*found.groups()) if _settled(found) else None)
+        times.append(_beside_the_hour(*found.groups()) if _settled(found, today) else None)
     # Blanked out rather than removed, so the words on each side do not come together.
     rest = _BESIDE_THE_HOUR.sub("-", figures)
     for found in _TIME.finditer(rest):
-        times.append(_as_24_hour(*found.groups(default="")) if _settled(found) else None)
-    times += ["12:00" if _settled(found) else None for found in _NOON.finditer(rest)]
+        times.append(_as_24_hour(*found.groups(default="")) if _settled(found, today) else None)
+    times += ["12:00" if _settled(found, today) else None for found in _NOON.finditer(rest)]
     return times[0] if len(times) == 1 else None
 
 
-def _settled(found: re.Match[str]) -> bool:
+def _settled(found: re.Match[str], today: date | None) -> bool:
     before, after = found.string[: found.start()], found.string[found.end() :]
-    settled = leads_to_one_time(before) and not _UNSETTLED_AFTER.search(after)
-    return settled and not beside_another_day(before, after)
+    return one_time_today(before, after, today)
 
 
-def beside_another_day(before: str, after: str) -> bool:
-    """Whether the words around a time put it on a day other than today.
+def one_time_today(before: str, after: str, today: date | None) -> bool:
+    """Whether the words on each side of a time leave it as one exact time today.
 
     `before` ends in a space and `after` starts with one, unless empty.
     """
-    return bool(_DAY_BEFORE.search(before) or _DAY_AFTER.search(after))
+    before, after = (_spaced(part) for part in (before, after))
+    settled = not _UNSETTLED_BEFORE.search(before) and not _UNSETTLED_AFTER.search(after)
+    return settled and not on_another_day(before, after, today)
 
 
-def leads_to_one_time(before: str) -> bool:
-    """Whether the words in front of a time, ending in a space, leave it as one exact time."""
-    return not _UNSETTLED_BEFORE.search(before)
+def _spaced(part: str) -> str:
+    """Numbers as figures, also when one is too large to read, with the outer spaces kept."""
+    left, right = part[: len(part) - len(part.lstrip())], part[len(part.rstrip()) :]
+    return f"{left}{written_out(part)}{right}" if part.strip() else part
 
 
 def _beside_the_hour(distance: str, hour: str, half: str) -> str | None:
@@ -273,9 +316,10 @@ def yes_or_no(text: str) -> bool | None:
 def worked_before(text: str) -> bool | None:
     """Unclear when the parts disagree, as in "no, it worked yesterday"."""
     said = " ".join(pieces(text))
-    if in_doubt(said):
+    if doubts_the_answer(said):
         return None
-    answers = {yes_or_no(text)} - {None}
+    said = " ".join(_ABOUT_SOMETHING_ELSE.sub(" ", said).split())
+    answers = {yes_or_no(said)} - {None}
     if _NOT_BEFORE.search(said):
         answers.add(False)
     rest = _DID_NOT_WORK.sub("", said)
@@ -298,7 +342,7 @@ def own_request(text: str) -> str | None:
     return found.group() if found else None
 
 
-def speaks_to(slot: Slot, text: str) -> bool:
+def speaks_to(slot: Slot, text: str, today: date | None = None) -> bool:
     """Whether unclear words still say something about the detail.
 
     A less likely guess must not then settle it: "just me" cannot override "not just me".
@@ -306,6 +350,6 @@ def speaks_to(slot: Slot, text: str) -> bool:
     said = " ".join(pieces(text))
     if _RULES_OUT.search(said) or (slot in _NUMBERED and mentions_number(said)):
         return True
-    if slot is Slot.DEADLINE and _NAMES_ANOTHER_DAY.search(said):
+    if slot is Slot.DEADLINE and names_another_day(written_out(text), today):
         return True
     return slot is Slot.WORKED_BEFORE and bool((_YES | _NO | _ABOUT_BEFORE) & set(said.split()))

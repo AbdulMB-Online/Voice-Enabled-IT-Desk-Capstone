@@ -412,6 +412,103 @@ async def test_conversation_building_copied_without_the_other_site_is_not_record
     assert facts.location is None
 
 
+async def test_conversation_usual_site_does_not_block_the_building_the_model_copied() -> None:
+    text = "mail is down im normally at corrievale but today im in potter house"
+
+    understood = await conversation(model_says(need("mail is down"), location="potter house")).open(
+        CONTEXT, opening(text)
+    )
+
+    assert understood.facts.location is not None
+
+
+def with_details(**said: object) -> CallFacts:
+    facts = facts_with_one_need()
+    for name, value in said.items():
+        facts = put(facts, Slot(name), value, turn=1, need_number=1)
+    return facts
+
+
+async def after_the_number(before: CallFacts, more: str, **said: str) -> CallFacts:
+    """The facts once the caller gave their employee number and said more about a problem."""
+    text = f"e one zero zero zero one and {more}"
+    llm = model_says(need(more, **said), employee_id="e one zero zero zero one")
+    heard_so_far = await conversation(llm).hear(
+        CONTEXT, before, Slot.EMPLOYEE_ID, None, reply(text)
+    )
+    return heard_so_far.facts
+
+
+@pytest.mark.parametrize(
+    ("known", "more", "said"),
+    [
+        (
+            {"resource": "RES-1", "symptom": "it freezes"},
+            "larkspur glen is still freezing",
+            {"resource": "larkspur glen", "symptom": "still freezing"},
+        ),
+        ({"service": "SVC-2"}, "staff mail is down", {"service": "staff mail"}),
+        ({"service": "SVC-1"}, "larkspur glen is down", {"resource": "larkspur glen"}),
+        ({"resource": "RES-1"}, "project workspaces is down", {"service": "project workspaces"}),
+    ],
+)
+async def test_conversation_known_problem_said_again_is_not_a_new_need(
+    known: dict[str, object], more: str, said: dict[str, str]
+) -> None:
+    assert len((await after_the_number(with_details(**known), more, **said)).needs) == 1
+
+
+@pytest.mark.parametrize(
+    ("known", "more", "said"),
+    [
+        ({"resource": "RES-1"}, "juniper lane is down", {"resource": "juniper lane"}),
+        (
+            {"resource": "RES-1", "symptom": "it freezes"},
+            "read only on larkspur glen",
+            {"resource": "larkspur glen", "access_level": "read only"},
+        ),
+        (
+            {"resource": "RES-1", "ticket_ref": "IT-4471"},
+            "larkspur glen four nine six three",
+            {"resource": "larkspur glen", "ticket_ref": "four nine six three"},
+        ),
+    ],
+)
+async def test_conversation_different_problem_beside_a_call_answer_is_a_new_need(
+    known: dict[str, object], more: str, said: dict[str, str]
+) -> None:
+    assert len((await after_the_number(with_details(**known), more, **said)).needs) == 2
+
+
+async def test_conversation_known_problem_said_again_adds_what_was_missing() -> None:
+    before = with_details(resource="RES-1", symptom="it freezes")
+    more = "larkspur glen still freezing by three pm"
+
+    facts = await after_the_number(
+        before, more, resource="larkspur glen", symptom="still freezing", deadline="by three pm"
+    )
+
+    assert values(facts) == {"resource": "RES-1", "symptom": "it freezes", "deadline": "15:00"}
+
+
+async def test_conversation_known_problem_said_again_reports_a_changed_agreed_detail() -> None:
+    before = put(with_agreed(Slot.DEADLINE, "17:00"), Slot.RESOURCE, "RES-1", turn=1, need_number=1)
+    text = "e one zero zero zero one and larkspur glen by three pm"
+    llm = model_says(need(text, resource="larkspur glen", deadline="by three pm"))
+
+    understood = await conversation(llm).hear(CONTEXT, before, Slot.EMPLOYEE_ID, None, reply(text))
+
+    assert understood.conflicts == (Slot.DEADLINE,)
+
+
+async def test_conversation_deadline_on_the_weekday_of_the_call_is_recorded() -> None:
+    understood = await conversation(ScriptedLLM()).hear(
+        CONTEXT, facts_with_one_need(), Slot.DEADLINE, 1, reply("by three pm this monday")
+    )
+
+    assert values(understood.facts) == {"deadline": "15:00"}
+
+
 async def test_conversation_answer_about_the_call_is_not_a_new_need() -> None:
     text = "potter house near the canteen"
     llm = model_says(need(text), location="potter house")

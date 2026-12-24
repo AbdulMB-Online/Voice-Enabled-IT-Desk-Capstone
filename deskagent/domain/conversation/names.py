@@ -90,17 +90,6 @@ def similarity(text: str, name: str) -> float:
     return closest_run(text, name)[1]
 
 
-def named_apart(guesses: Sequence[HeardText], one: str, other: str, minimum: float) -> bool:
-    """Whether some guess has both names, each in words of its own."""
-    for guess in guesses:
-        spoken = words(guess.text)
-        start, end, alike = closest_span(spoken, one)
-        first, last, other_alike = closest_span(spoken, other)
-        if min(alike, other_alike) >= minimum and (end <= first or last <= start):
-            return True
-    return False
-
-
 def rank(
     guesses: Sequence[HeardText], candidates: Iterable[Candidate], minimum: float
 ) -> tuple[Match, ...]:

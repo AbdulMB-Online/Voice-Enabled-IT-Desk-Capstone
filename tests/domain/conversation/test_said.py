@@ -1,5 +1,7 @@
 """Holding the model to the caller's own words, and spotting what a reply still says (VOI-13)."""
 
+from datetime import date
+
 import pytest
 
 from deskagent.contracts import HeardText, RedactedText, Slot
@@ -164,6 +166,15 @@ def test_means_the_same_alone_a_likelier_guess_can_rule_it_out(likelier: str, sa
         (Slot.DEADLINE, "by three pm tomorrow", "by three pm"),
         (Slot.DEADLINE, "friday at nine am", "nine am"),
         (Slot.WORKED_BEFORE, "no idea sorry", "no"),
+        (Slot.DEADLINE, "a hundred people need it after three pm", "three pm"),
+        (Slot.DEADLINE, "a hundred people need it tomorrow at three pm", "three pm"),
+        (Slot.DEADLINE, "a dozen of us three pm to five pm", "three pm"),
+        (Slot.DEADLINE, "three pm to five pm", "three pm"),
+        (Slot.DEADLINE, "three pm until five pm", "three pm"),
+        (Slot.DEADLINE, "by three pm the day after tomorrow", "by three pm"),
+        (Slot.SCOPE, "its not ten people", "ten people"),
+        (Slot.SCOPE, "its not just ten people", "ten people"),
+        (Slot.WORKED_BEFORE, "it worked before not sure", "it worked before"),
     ],
 )
 def test_means_the_same_alone_words_cut_off_beside_the_phrase_matter(
@@ -176,3 +187,21 @@ def test_means_the_same_alone_time_today_is_kept() -> None:
     guesses = (heard("i need it by three pm today"),)
 
     assert means_the_same_alone(Slot.DEADLINE, "by three pm", guesses, minimum=0.5)
+
+
+def test_means_the_same_alone_time_on_the_day_of_the_call_is_kept() -> None:
+    guesses = (heard("by three pm this friday"),)
+
+    assert means_the_same_alone(
+        Slot.DEADLINE, "by three pm", guesses, minimum=0.5, today=date(2026, 11, 13)
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["it worked yesterday nothing has changed", "no idea what happened it worked yesterday"],
+)
+def test_means_the_same_alone_doubt_about_something_else_is_ignored(text: str) -> None:
+    guesses = (heard(text),)
+
+    assert means_the_same_alone(Slot.WORKED_BEFORE, "it worked yesterday", guesses, minimum=0.5)

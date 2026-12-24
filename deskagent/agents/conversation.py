@@ -6,8 +6,9 @@ Everything is recorded as heard. A failed lookup is raised, for the orchestrator
 """
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from enum import StrEnum
 from typing import Self
 
@@ -24,6 +25,7 @@ from deskagent.contracts import (
     HeardText,
     Location,
     ModelRole,
+    Need,
     RedactedText,
     ResourceId,
     SiteId,
@@ -33,6 +35,7 @@ from deskagent.domain.conversation.config import ConversationSettings
 from deskagent.domain.conversation.details import speaks_to
 from deskagent.domain.conversation.filling import (
     add_need,
+    asks_something_else,
     cleared,
     has_agreed,
     keeps_another,
@@ -95,6 +98,7 @@ class Conversation:
         self._llm = llm
         self._settings = settings
         self._unclear: Counter[tuple[Slot, int | None]] = Counter()
+        self._today: date | None = None  # the day the call started, never the clock
         self._site: SiteId | None = None  # agreed, even once a building in it is only heard
         self._runners_up: dict[tuple[Slot, int | None], tuple[Match, ...]] = {}
 
@@ -109,6 +113,7 @@ class Conversation:
         return self._runners_up.get(_key(slot, need_number), ())
 
     async def open(self, context: CallContext, opening: CallOpening) -> Understood:
+        self._today = opening.started_at.date()
         first = CallFacts(
             call_id=opening.call_id,
             revision=1,
@@ -123,7 +128,7 @@ class Conversation:
             if words is None:
                 unread.append(_best(guesses))
             else:
-                facts = await self._add(context, facts, words, guesses, turn=0)
+                facts, _ = await self._add(context, facts, words, guesses, turn=0)
         # What no model read is kept as one need, and so is a call in which no need was found.
         kept = unread if unread or facts.needs else [_best(guesses) for guesses in spoken]
         if kept:
@@ -140,6 +145,7 @@ class Conversation:
         reply: HeardReply,
     ) -> Understood:
         """Reads the reply to a question about one detail."""
+        self._today = facts.started_at.date()
         spoken = _speech(reply.events)
         if not spoken:
             return Understood(facts, Answer.NOT_SPOKEN)
@@ -152,7 +158,7 @@ class Conversation:
         clash = False  # whether the one we asked about is among them
         degraded = False
         for guesses in spoken:
-            reading = await self._reader.read(context, asked, guesses)
+            reading = await self._reader.read(context, asked, guesses, self._today)
             if reading is not None:
                 reading = await self._completed(context, after, reading, need_number)
                 clash = clash or bool(self._conflicts(after, asked, reading, need_number))
@@ -228,7 +234,7 @@ class Conversation:
         ):
             about, new = (*about, *new[0].details()), new[1:]
         settled = read is not None or (
-            asked is Slot.WORKED_BEFORE and speaks_to(asked, _best(guesses))
+            asked is Slot.WORKED_BEFORE and speaks_to(asked, _best(guesses), self._today)
         )
         answer, clash = None, False
         both = {Slot.RESOURCE, Slot.SERVICE} <= {slot for slot, _ in about}  # named together
@@ -246,8 +252,8 @@ class Conversation:
                 if slot is asked:
                     answer, clash = reading, bool(found)
         later = CallerWords(needs=new)
-        facts = await self._add(context, facts, later, guesses, turn)
-        return _Merged(facts, answer, clash, tuple(against))
+        facts, others = await self._add(context, facts, later, guesses, turn)
+        return _Merged(facts, answer, clash, (*against, *others))
 
     async def _completed(
         self, context: CallContext, facts: CallFacts, reading: Reading, need_number: int | None
@@ -309,22 +315,65 @@ class Conversation:
         words: CallerWords,
         guesses: tuple[HeardText, ...],
         turn: int,
-    ) -> CallFacts:
-        """Records every need as a new one, and the details of the call."""
+    ) -> tuple[CallFacts, tuple[Slot, ...]]:
+        """Records the details of the call, and every need that is not known yet as a new one.
+
+        Also returns the agreed details that were spoken against.
+        """
         for slot, said in words.details():
             reading = await self._read_words(context, slot, said, guesses)
             if reading is not None:
                 facts = self._record(facts, slot, reading, turn, None)
+        against: list[Slot] = []
+        before = facts.needs  # needs the model tells apart in one reply stay apart
         for need in words.needs:
-            # Triage classifies from these words, so they come from what was most likely said.
-            said_so = was_said(need.statement, _likeliest(guesses))
-            facts = add_need(facts, RedactedText(need.statement) if said_so else _best(guesses))
-            number = facts.needs[-1].number
+            readings = []
             for slot, said in need.details():
                 reading = await self._read_words(context, slot, said, guesses)
                 if reading is not None:
-                    facts = self._record(facts, slot, reading, turn, number)
-        return facts
+                    readings.append((slot, reading))
+            known = await self._known(context, before, readings)
+            if known is None:
+                # Triage classifies from these words, so they are what was most likely said.
+                said_so = was_said(need.statement, _likeliest(guesses))
+                facts = add_need(facts, RedactedText(need.statement) if said_so else _best(guesses))
+            elif known.symptom is not None:  # "still freezing" says less than the first time
+                readings = [each for each in readings if each[0] is not Slot.SYMPTOM]
+            number = facts.needs[-1].number if known is None else known.number
+            for slot, each in readings:
+                reading = (
+                    each if known is None else await self._completed(context, facts, each, number)
+                )
+                against += self._conflicts(facts, slot, reading, number)
+                facts = self._record(facts, slot, reading, turn, number)
+        return facts, tuple(against)
+
+    async def _known(
+        self, context: CallContext, needs: Sequence[Need], readings: Sequence[tuple[Slot, Reading]]
+    ) -> Need | None:
+        """The need that the caller only mentioned again, so one report is not worked twice."""
+        said = {slot: value for _, reading in readings for slot, value in reading.values}
+        for need in needs:
+            if not asks_something_else(need, said) and await self._same_subject(
+                context, need, said
+            ):
+                return need
+        return None
+
+    async def _same_subject(
+        self, context: CallContext, need: Need, said: Mapping[Slot, object]
+    ) -> bool:
+        """By workspace if both name one, and otherwise by service."""
+        workspace = need.resource.value if need.resource is not None else None
+        if workspace is not None and Slot.RESOURCE in said:
+            return workspace == said[Slot.RESOURCE]
+        known = need.service.value if need.service is not None else None
+        if known is None and workspace is not None:
+            known = await self._reader.service_of(context, workspace)
+        named = said.get(Slot.SERVICE)
+        if named is None and Slot.RESOURCE in said:
+            named = await self._reader.service_of(context, ResourceId(str(said[Slot.RESOURCE])))
+        return known is not None and known == named
 
     async def _read_words(
         self, context: CallContext, slot: Slot, said: str, guesses: tuple[HeardText, ...]
@@ -333,10 +382,12 @@ class Conversation:
             return None  # comparing it with every guess would hold up the other calls
         if not was_said(said, guesses):
             return None  # the model made it up, or changed it
-        if not means_the_same_alone(slot, said, guesses, self._settings.minimum_alignment):
+        if not means_the_same_alone(
+            slot, said, guesses, self._settings.minimum_alignment, self._today
+        ):
             return None  # it left out a word that matters, such as "not"
         places = aligned(said, guesses, self._settings.minimum_alignment)
-        reading = await self._reader.read(context, slot, places)
+        reading = await self._reader.read(context, slot, places, self._today)
         for _, value in reading.values if reading is not None else ():
             if isinstance(value, Location) and await self._reader.names_another_site(
                 context, guesses, value

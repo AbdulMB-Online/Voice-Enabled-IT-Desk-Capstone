@@ -1,5 +1,7 @@
 """Counts, times, access levels and yes or no, from a caller's words (VOI-13)."""
 
+from datetime import date
+
 import pytest
 
 from deskagent.contracts import AccessLevel
@@ -35,6 +37,10 @@ from deskagent.domain.conversation.details import (
         ("oh just me", 1),
         ("three people and me", 4),
         ("three people besides me", 4),
+        ("just me and it's urgent", 1),
+        ("just me and I'd like it fixed", 1),
+        ("just me, no idea what happened", 1),
+        ("it's not just me, it's ten people", 10),
         ("three people not including me", 4),
         ("five people excluding me", 6),
         ("two others plus myself", 3),
@@ -70,6 +76,17 @@ def test_affected_count_clear_answer_includes_the_caller(text: str, count: int) 
         "everyone on floor three",
         "it's been down since nine",
         "building four",
+        "just me and Imran",
+        "just me and Isaac",
+        "only me and Ian",
+        "it's not ten people",
+        "it's not three of us",
+        "not sure about ten people",
+        "it isn't about ten people",
+        "it's not just three of us",
+        "there aren't ten people",
+        "I don't think it's ten people",
+        "not me and two others",
     ],
 )
 def test_affected_count_unclear_answer_is_not_guessed(text: str) -> None:
@@ -98,6 +115,12 @@ def test_affected_count_unclear_answer_is_not_guessed(text: str) -> None:
         ("by three pm today", "15:00"),
         ("it broke on friday and i need it by three pm", "15:00"),
         ("three pm on the third floor", "15:00"),
+        ("it broke yesterday i need it by three pm", "15:00"),
+        ("im away tomorrow so i need it by three pm", "15:00"),
+        ("by three pm because im away tomorrow", "15:00"),
+        ("it broke two days ago i need it by three pm", "15:00"),
+        ("i need the second one by three pm", "15:00"),
+        ("it has been down since monday i need it by three pm", "15:00"),
     ],
 )
 def test_clock_time_time_with_morning_or_afternoon_is_read(text: str, time: str) -> None:
@@ -135,6 +158,18 @@ def test_clock_time_time_with_morning_or_afternoon_is_read(text: str, time: str)
         "by three pm on the tenth",
         "november twelve at three pm",
         "the twenty first of november at three pm",
+        "by three pm the day after tomorrow",
+        "tomorrow sometime around three pm",
+        "tomorrow no later than three pm",
+        "in two days by three pm",
+        "by three pm in a couple of days",
+        "on twelve november by three pm",
+        "three pm two days from now",
+        "on friday i need it by three pm",
+        "i need it tomorrow and i want it by three pm",
+        "by three pm but i mean tomorrow",
+        "three pm until five pm",
+        "three pm or later",
     ],
 )
 def test_clock_time_unclear_time_is_not_guessed(text: str) -> None:
@@ -242,6 +277,13 @@ def test_yes_or_no_unclear_answer_is_not_guessed(text: str) -> None:
         ("it didn't work before", False),
         ("it used to work", True),
         ("it used to", True),
+        ("it worked yesterday, no idea what happened", True),
+        ("it worked yesterday, nothing has changed", True),
+        ("yes, I don't know why it stopped", True),
+        ("no idea what happened, it worked yesterday", True),
+        ("it worked yesterday, can you check if it's down", True),
+        ("no, no idea why", False),
+        ("it worked yesterday, I don't know if something changed", True),
     ],
 )
 def test_worked_before_clear_answer_is_read(text: str, answer: bool) -> None:
@@ -274,6 +316,11 @@ def test_worked_before_clear_answer_is_read(text: str, answer: bool) -> None:
         "no idea I'm afraid",
         "I have no clue sorry",
         "no idea whether it worked before",
+        "it worked before not sure",
+        "it worked yesterday maybe",
+        "yes I think so but I'm not sure",
+        "nothing else worked",
+        "no idea what worked before",
     ],
 )
 def test_worked_before_unclear_answer_is_not_guessed(text: str) -> None:
@@ -321,3 +368,45 @@ def test_own_request_everyday_words_are_understood(text: str) -> None:
 )
 def test_own_request_other_words_are_not(text: str) -> None:
     assert own_request(text) is None
+
+
+FRIDAY = date(2026, 11, 13)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "by three pm this friday",
+        "friday at three pm",
+        "by three pm on the thirteenth",
+        "november thirteenth at three pm",
+        "by three pm on the 13th of november",
+        "friday the thirteenth by three pm",
+    ],
+)
+def test_clock_time_day_of_the_call_is_today(text: str) -> None:
+    assert clock_time(text, FRIDAY) == "15:00"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "by three pm next friday",
+        "a week from friday at three pm",
+        "monday at three pm",
+        "by three pm on the thirteenth of december",
+        "friday the twentieth by three pm",
+        "by three pm tomorrow",
+    ],
+)
+def test_clock_time_other_day_than_the_call_is_unclear(text: str) -> None:
+    assert clock_time(text, FRIDAY) is None
+
+
+@pytest.mark.parametrize("said", ["the twenty first", "the 21st", "november twenty one"])
+def test_clock_time_late_date_of_the_call_is_today(said: str) -> None:
+    assert clock_time(f"{said} by three pm", date(2026, 11, 21)) == "15:00"
+
+
+def test_clock_time_thirtieth_on_the_thirtieth_is_today() -> None:
+    assert clock_time("by three pm on the thirtieth", date(2026, 11, 30)) == "15:00"

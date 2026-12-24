@@ -38,6 +38,21 @@ THIS_SITE = Location.model_validate({"site_id": "SITE-1"})
         (Slot.LOCATION, "potter house in silverdale", {Slot.LOCATION: HERE}),
         (Slot.LOCATION, "somewhere in silverdale", {Slot.LOCATION: THIS_SITE}),
         (Slot.LOCATION, "not corrievale im at potter house", {Slot.LOCATION: HERE}),
+        (
+            Slot.LOCATION,
+            "im normally at corrievale but today im in potter house",
+            {Slot.LOCATION: HERE},
+        ),
+        (Slot.LOCATION, "im usually at corrievale today im in potter house", {Slot.LOCATION: HERE}),
+        (
+            Slot.LOCATION,
+            "im in potter house today normally im at corrievale",
+            {Slot.LOCATION: HERE},
+        ),
+        (Slot.LOCATION, "im in potter house and corrievale is down", {Slot.LOCATION: HERE}),
+        (Slot.LOCATION, "mail is down at corrievale and im in potter house", {Slot.LOCATION: HERE}),
+        (Slot.LOCATION, "i moved from corrievale to potter house", {Slot.LOCATION: HERE}),
+        (Slot.LOCATION, "im based at corrievale but im in potter house", {Slot.LOCATION: HERE}),
         (Slot.EMPLOYEE_ID, "e one double zero zero one", {Slot.EMPLOYEE_ID: "E10001"}),
         (Slot.PRINCIPAL, "its for lila calloway", {Slot.PRINCIPAL: "E10001"}),
         (Slot.PRINCIPAL, "one zero zero zero two", {Slot.PRINCIPAL: "E10002"}),
@@ -138,6 +153,12 @@ async def test_detail_reader_answer_with_nothing_to_record_is_still_an_answer(
         (Slot.LOCATION, "im not at potter house"),
         (Slot.LOCATION, "im at corrievale in potter house"),
         (Slot.LOCATION, "potter house corrievale"),
+        (Slot.LOCATION, "im usually at silverdale but today im at corrievale in potter house"),
+        (Slot.LOCATION, "potter house at the corrievale site"),
+        (Slot.LOCATION, "my site is corrievale and the building is potter house"),
+        (Slot.LOCATION, "im at corrievale and im in potter house"),
+        (Slot.LOCATION, "corrievale is down im at corrievale in potter house"),
+        (Slot.LOCATION, "im in potter house but im at corrievale"),
         (Slot.TICKET_REF, "its not four nine six three"),
         (Slot.ACCESS_LEVEL, "i dont need read only"),
         (Slot.PRINCIPAL, "its not for me"),
@@ -196,6 +217,31 @@ async def test_detail_reader_site_and_building_disagree_in_one_guess_is_unclear(
     guesses = (heard("im at corrievale in potter house", 0.9), heard("im at corrievale", 0.3))
 
     assert await reader().read(CONTEXT, Slot.LOCATION, guesses) is None
+
+
+@pytest.mark.parametrize("slot", [Slot.EMPLOYEE_ID, Slot.PRINCIPAL])
+@pytest.mark.parametrize(
+    "likely",
+    [
+        "its not one zero zero zero one",
+        "one zero zero zero one or one zero zero zero two",
+        "not one zero zero zero one its one zero zero zero nine",
+    ],
+)
+async def test_detail_reader_number_ruled_out_is_not_taken_from_a_less_likely_guess(
+    slot: Slot, likely: str
+) -> None:
+    guesses = (heard(likely, 0.8), heard("its got one zero zero zero one", 0.5))
+
+    assert await reader().read(CONTEXT, slot, guesses) is None
+
+
+async def test_detail_reader_misheard_number_is_still_taken_from_the_next_guess() -> None:
+    guesses = (heard("one zero something zero one", 0.8), heard("one zero zero zero one", 0.5))
+
+    reading = await reader().read(CONTEXT, Slot.EMPLOYEE_ID, guesses)
+
+    assert reading is not None and dict(reading.values) == {Slot.EMPLOYEE_ID: "E10001"}
 
 
 async def test_detail_reader_own_request_leaves_the_rest_to_be_read() -> None:

@@ -1,5 +1,6 @@
 """Puts details into a call's facts. What the caller agreed to or keyed in is never replaced."""
 
+from collections.abc import Mapping
 from types import MappingProxyType
 from typing import TypeVar
 
@@ -21,6 +22,21 @@ def add_need(facts: CallFacts, statement: RedactedText) -> CallFacts:
     number = max((need.number for need in facts.needs), default=0) + 1
     return facts.model_copy(
         update={"needs": (*facts.needs, Need(number=number, statement=statement))}
+    )
+
+
+def asks_something_else(need: Need, said: Mapping[Slot, object]) -> bool:
+    """Whether this is another problem or request, even if about the same workspace or service."""
+    known = {
+        slot: detail.value
+        for slot in (Slot.ACCESS_LEVEL, Slot.PRINCIPAL, Slot.TICKET_REF)
+        if (detail := getattr(need, slot.value)) is not None
+    }
+    if any(slot in said and said[slot] != value for slot, value in known.items()):
+        return True
+    faulty = need.symptom is not None
+    return (faulty and Slot.ACCESS_LEVEL in said and Slot.ACCESS_LEVEL not in known) or (
+        not faulty and Slot.ACCESS_LEVEL in known and Slot.SYMPTOM in said
     )
 
 
