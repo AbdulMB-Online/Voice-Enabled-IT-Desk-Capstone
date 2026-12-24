@@ -37,6 +37,7 @@ THIS_SITE = Location.model_validate({"site_id": "SITE-1"})
         (Slot.LOCATION, "im at potter house", {Slot.LOCATION: HERE}),
         (Slot.LOCATION, "potter house in silverdale", {Slot.LOCATION: HERE}),
         (Slot.LOCATION, "somewhere in silverdale", {Slot.LOCATION: THIS_SITE}),
+        (Slot.LOCATION, "not corrievale im at potter house", {Slot.LOCATION: HERE}),
         (Slot.EMPLOYEE_ID, "e one double zero zero one", {Slot.EMPLOYEE_ID: "E10001"}),
         (Slot.PRINCIPAL, "its for lila calloway", {Slot.PRINCIPAL: "E10001"}),
         (Slot.PRINCIPAL, "one zero zero zero two", {Slot.PRINCIPAL: "E10002"}),
@@ -135,6 +136,8 @@ async def test_detail_reader_answer_with_nothing_to_record_is_still_an_answer(
         (Slot.RESOURCE, "larkspur glen or juniper lane"),
         (Slot.RESOURCE, "larkspur glen and juniper lane"),
         (Slot.LOCATION, "im not at potter house"),
+        (Slot.LOCATION, "im at corrievale in potter house"),
+        (Slot.LOCATION, "potter house corrievale"),
         (Slot.TICKET_REF, "its not four nine six three"),
         (Slot.ACCESS_LEVEL, "i dont need read only"),
         (Slot.PRINCIPAL, "its not for me"),
@@ -177,6 +180,8 @@ async def test_detail_reader_words_of_the_name_are_marked_as_used() -> None:
         (Slot.ACCESS_LEVEL, "not read only", "read only"),
         (Slot.DEADLINE, "two or three pm", "three pm"),
         (Slot.WORKED_BEFORE, "yes well no", "yes"),
+        (Slot.WORKED_BEFORE, "no idea", "yes"),
+        (Slot.DEADLINE, "noon tomorrow", "noon"),
     ],
 )
 async def test_detail_reader_likelier_guess_that_rules_it_out_is_not_overridden(
@@ -185,6 +190,12 @@ async def test_detail_reader_likelier_guess_that_rules_it_out_is_not_overridden(
     guesses = (heard(likely, 0.8), heard(unlikely, 0.5))
 
     assert await reader().read(CONTEXT, slot, guesses) is None
+
+
+async def test_detail_reader_site_and_building_disagree_in_one_guess_is_unclear() -> None:
+    guesses = (heard("im at corrievale in potter house", 0.9), heard("im at corrievale", 0.3))
+
+    assert await reader().read(CONTEXT, Slot.LOCATION, guesses) is None
 
 
 async def test_detail_reader_own_request_leaves_the_rest_to_be_read() -> None:

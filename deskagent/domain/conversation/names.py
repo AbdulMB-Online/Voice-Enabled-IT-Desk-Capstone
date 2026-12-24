@@ -16,6 +16,8 @@ from deskagent.domain.conversation.wording import denied_from, undecided, withou
 # The recognizer may split one word in two ("lark spur"), so look at a few words more than
 # the name has.
 _EXTRA_WORDS = 2
+# No name is longer. Comparing a longer phrase with every run of words takes seconds.
+_LONGEST_NAME = 8
 
 
 @dataclass(frozen=True)
@@ -41,18 +43,39 @@ def closest_span(spoken: Sequence[str], name: str) -> tuple[int, int, float]:
     target = "".join(wanted)
     if not target:
         return 0, 0, 0.0
+    spans = _long_spans if len(wanted) > _LONGEST_NAME else _every_span
+    # Spaces are ignored. With autojunk on, letters common in a long phrase would be too.
+    matcher = SequenceMatcher(None, "", target, False)
+    best = (0, 0, 0.0)
+    for start, end in spans(spoken, wanted):
+        matcher.set_seq1("".join(spoken[start:end]))
+        # The quick ratio is never too low, so a run that cannot win is skipped.
+        if matcher.real_quick_ratio() > best[2] and (alike := matcher.ratio()) > best[2]:
+            best = (start, end, alike)
+    return best
+
+
+def _every_span(spoken: Sequence[str], wanted: Sequence[str]) -> Iterable[tuple[int, int]]:
     longest = len(wanted) + _EXTRA_WORDS
-    spans = (
+    return (
         (start, end)
         for start in range(len(spoken))
         for end in range(start + 1, min(len(spoken), start + longest) + 1)
     )
-    # Spaces are ignored. With autojunk on, letters common in a long phrase would be too.
-    fits = (
-        (start, end, SequenceMatcher(None, "".join(spoken[start:end]), target, False).ratio())
-        for start, end in spans
-    )
-    return max(fits, key=lambda fit: fit[2], default=(0, 0, 0.0))
+
+
+def _long_spans(spoken: Sequence[str], wanted: Sequence[str]) -> Iterable[tuple[int, int]]:
+    """Where a long phrase can be, from the whole words that both have, in one pass.
+
+    Either all the shared words belong to it, or only the longest run of them does.
+    """
+    shared = SequenceMatcher(None, spoken, wanted, False).get_matching_blocks()[:-1]
+    if not shared:
+        return ()
+    longest = max(shared, key=lambda block: block.size)
+    starts = {max(0, block.a - block.b) for block in (shared[0], longest)}
+    ends = {min(len(spoken), block.a + len(wanted) - block.b) for block in (shared[-1], longest)}
+    return ((start, end) for start in sorted(starts) for end in sorted(ends) if start < end)
 
 
 def closest_run(text: str, name: str) -> tuple[tuple[str, ...], float]:
@@ -65,6 +88,17 @@ def closest_run(text: str, name: str) -> tuple[tuple[str, ...], float]:
 def similarity(text: str, name: str) -> float:
     """From 0 to 1."""
     return closest_run(text, name)[1]
+
+
+def named_apart(guesses: Sequence[HeardText], one: str, other: str, minimum: float) -> bool:
+    """Whether some guess has both names, each in words of its own."""
+    for guess in guesses:
+        spoken = words(guess.text)
+        start, end, alike = closest_span(spoken, one)
+        first, last, other_alike = closest_span(spoken, other)
+        if min(alike, other_alike) >= minimum and (end <= first or last <= start):
+            return True
+    return False
 
 
 def rank(

@@ -1,11 +1,14 @@
 """Choosing which catalog name a caller meant (VOI-13)."""
 
+from difflib import SequenceMatcher
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from deskagent.contracts import HeardText, RedactedText
-from deskagent.domain.conversation.names import Candidate, rank, similarity
+from deskagent.domain.conversation import names
+from deskagent.domain.conversation.names import Candidate, closest_run, rank, similarity
 
 GLEN = Candidate("RES-1", "Larkspur Glen")
 PIER = Candidate("RES-2", "Larkspur Pier")
@@ -79,3 +82,40 @@ def test_rank_longer_name_said_in_full_beats_the_name_inside_it() -> None:
     ranked = rank((heard("client ledger archive"),), (inner, whole), minimum=0.7)
 
     assert [match.key for match in ranked] == ["SVC-2", "SVC-1"]
+
+
+LONG = "when i open the workspace this morning it shows a grey screen then freezes"
+
+
+@pytest.mark.parametrize(
+    ("text", "place"),
+    [
+        (f"hello there {LONG} thanks", LONG),
+        (f"hello there {LONG.replace('grey', 'great')} thanks", LONG.replace("grey", "great")),
+        (f"so {LONG.replace('shows a', 'shows me a')} ok", LONG.replace("shows a", "shows me a")),
+        (f"so {LONG.replace('when', 'then')} ok", LONG.replace("when", "then")),
+    ],
+)
+def test_closest_run_long_phrase_is_found_in_place(text: str, place: str) -> None:
+    assert closest_run(text, LONG)[0] == tuple(place.split())
+
+
+def test_closest_run_long_phrase_nobody_said_fits_nothing() -> None:
+    assert closest_run("mail is down", LONG)[1] == 0
+
+
+def test_closest_run_long_phrase_takes_few_comparisons(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Comparing it with every run of words took seconds, which held up every other call."""
+    made = []
+
+    class Counted(SequenceMatcher[str]):
+        def ratio(self) -> float:
+            made.append(1)
+            return super().ratio()
+
+    monkeypatch.setattr(names, "SequenceMatcher", Counted)
+    text = " ".join(f"{word}{n}" for n in range(10) for word in LONG.split())
+
+    closest_run(f"well {text} thanks", text)
+
+    assert len(made) <= 4

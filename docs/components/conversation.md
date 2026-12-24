@@ -27,23 +27,26 @@ Both return an `Understood`: the new `facts` and an `answer`. Only the orchestra
 
 `conflicts` lists every agreed detail the reply spoke against, also when the question itself was answered: "just me, on Larkspur Glen" is `RECORDED` with a conflict on `resource`.
 
+`degraded` is true when a model was needed and none answered, so code alone read what was said. The caller's words are still kept. Which models failed is for the trace, which the LLM adapter writes (VOI-7).
+
 A failed lookup raises a `PortError` and changes nothing. A model that is down, declines or answers in the wrong shape does not raise: whatever part of the opening it missed is kept, word for word, as one need, and replies are read by code.
 
 ## Who reads what
 
 1. Code reads a reply about one detail. If words are left over that are neither the answer nor filler, the model reads it too.
 2. The model reads every opening. It returns words, never an ID, using the prompt `deskagent/prompts/read_caller.v1.md`, pinned in `prompts.lock`.
-3. Code drops anything the model returns that is not in a guess, word for word, then looks it up.
+3. Code drops anything the model returns that is not in a guess, word for word, then looks it up. A detail of more than `maximum_detail_words` words (100) is dropped too, and asked for.
+4. A need's statement has to be in the likeliest guess, because Triage classifies from it. Otherwise the whole likeliest guess is kept.
 
 | Detail | Read as |
 |---|---|
-| `resource`, `service`, `location`, `principal` | The closest name in the catalog or directory. Two records with the same name are unclear |
+| `resource`, `service`, `location`, `principal` | The closest name in the catalog or directory. Two records with the same name are unclear. So is a building said with a site it is not in, because the site decides which incidents match |
 | `service` when the caller names a workspace | Both are recorded, or neither, with `CONFLICTS`, if the caller already agreed to a different one. Its runners-up are under `resource` |
 | `employee_id`, `principal` by number | A number the directory knows |
 | `ticket_ref` | The digits with `ticket_prefix`, from `minimum_ticket_digits` to `maximum_ticket_digits` of them. A year is not a reference. Conversation cannot check that the ticket exists |
 | `scope` | People affected, counting the caller. A number that is not about people, such as a floor, is unclear |
-| `deadline` | A time with am, pm or noon. A range, or "after three pm", is unclear |
-| `worked_before` | Yes or no, or words such as "it worked yesterday". Unclear if the two disagree |
+| `deadline` | A time with am, pm or noon. A range, or "after three pm", is unclear. So is a time on any day but today ("three pm tomorrow"), because the facts hold no day |
+| `worked_before` | Yes or no, or words such as "it worked yesterday". Unclear if the two disagree, or for "no idea" |
 | `symptom` | The caller's words, unless they only say "I don't know" |
 
 A less likely guess is used only when no likelier one said anything about the detail: "just me" never overrides "not just me".
@@ -79,7 +82,8 @@ Words that show doubt ("I don't think it's just me") are unclear, never an answe
 - "As soon as possible" and "tomorrow" are not clock times, so the caller is asked again.
 - A name search stops after `maximum_searches` lookups for one reply (40). Build-set answers need 16 at most.
 - Extra details inside a symptom, or a head count beside a deadline, are not picked up, so the caller is asked again.
-- A misheard building replaces the site the caller named. The read-back has to catch it.
+- When the model copies only the site out of "Corrievale, in Potter House", the site is recorded as heard and the building is lost.
+- When the model takes a need from a less likely guess, the need's statement is the whole of the likeliest guess, also if that holds two needs.
 - A cut-off search is not narrowed when its first word was misheard and shortened.
 
 ## Modules

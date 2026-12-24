@@ -17,6 +17,7 @@ from support.conversation import (
 from deskagent.adapters.fake import ScriptedLLM
 from deskagent.agents.caller_reading import PROMPT, CallerWords, NeedWords, ReadCaller
 from deskagent.agents.conversation import Answer, Understood
+from deskagent.agents.conversation_config import load_settings
 from deskagent.contracts import (
     CallFacts,
     HeardKeypad,
@@ -98,6 +99,72 @@ async def test_conversation_opening_reworded_statement_is_replaced_by_what_was_h
     facts = (await conversation(llm).open(CONTEXT, opening(ACCESS))).facts
 
     assert facts.needs[0].statement == ACCESS
+
+
+async def test_conversation_opening_statement_is_not_taken_from_a_less_likely_guess() -> None:
+    likely, unlikely = "i want to make a request", "i want a status update on my request"
+    guesses = (heard(unlikely, 0.21), heard(likely, 0.93))
+
+    facts = (await conversation(model_says(need(unlikely))).open(CONTEXT, opening(*guesses))).facts
+
+    assert facts.needs[0].statement == likely
+
+
+async def test_conversation_opening_statement_from_an_equally_likely_guess_is_kept() -> None:
+    guesses = (heard("i want to make a request"), heard("i want an update"))
+
+    facts = (
+        await conversation(model_says(need("i want an update"))).open(CONTEXT, opening(*guesses))
+    ).facts
+
+    assert facts.needs[0].statement == "i want an update"
+
+
+def long_speech(count: int) -> str:
+    return " ".join(f"screen{n}" for n in range(count))
+
+
+async def test_conversation_opening_symptom_longer_than_the_limit_is_not_recorded() -> None:
+    text = long_speech(load_settings().maximum_detail_words + 1)
+
+    facts = await conversation(model_says(need(text, symptom=text))).open(CONTEXT, opening(text))
+
+    assert values(facts.facts) == {}
+
+
+async def test_conversation_opening_symptom_as_long_as_the_limit_is_recorded() -> None:
+    text = long_speech(load_settings().maximum_detail_words)
+
+    facts = await conversation(model_says(need(text, symptom=text))).open(CONTEXT, opening(text))
+
+    assert values(facts.facts) == {"symptom": text}
+
+
+@pytest.mark.parametrize("error", [ModelUnavailable(), ModelRefused(), ReplyDidNotFit()])
+async def test_conversation_opening_no_model_read_is_marked_degraded(error: PortError) -> None:
+    assert (await conversation(model_fails(error)).open(CONTEXT, opening(ACCESS))).degraded
+
+
+async def test_conversation_opening_a_model_read_is_not_degraded() -> None:
+    assert not (
+        await conversation(model_says(need(ACCESS))).open(CONTEXT, opening(ACCESS))
+    ).degraded
+
+
+async def test_conversation_reply_no_model_read_is_marked_degraded() -> None:
+    understood = await conversation(model_fails(ModelUnavailable())).hear(
+        CONTEXT, facts_with_one_need(), Slot.SCOPE, 1, reply("just me on larkspur glen")
+    )
+
+    assert understood.degraded
+
+
+async def test_conversation_reply_that_needs_no_model_is_not_degraded() -> None:
+    understood = await conversation(ScriptedLLM()).hear(
+        CONTEXT, facts_with_one_need(), Slot.SCOPE, 1, reply("just me")
+    )
+
+    assert not understood.degraded
 
 
 @pytest.mark.parametrize("invented", ["RES-2", "juniper lane", "glen larkspur"])
@@ -331,6 +398,18 @@ async def test_conversation_model_words_that_contradict_the_agreed_workspace_are
     )
 
     assert understood.facts.needs[0].service is None
+
+
+async def test_conversation_building_copied_without_the_other_site_is_not_recorded() -> None:
+    text = "im at corrievale in potter house and mail is down"
+
+    facts = (
+        await conversation(model_says(need("mail is down"), location="potter house")).open(
+            CONTEXT, opening(text)
+        )
+    ).facts
+
+    assert facts.location is None
 
 
 async def test_conversation_answer_about_the_call_is_not_a_new_need() -> None:

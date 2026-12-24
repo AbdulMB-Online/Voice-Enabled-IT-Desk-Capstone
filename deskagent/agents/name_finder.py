@@ -10,12 +10,12 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from deskagent.contracts import (
+    Building,
     BuildingId,
     HeardText,
     RequestContext,
     ResourceId,
     ServiceId,
-    SiteId,
 )
 from deskagent.contracts.enums import BlockReason
 from deskagent.domain.conversation.config import NameSearch
@@ -44,7 +44,7 @@ class NameFinder:
         self._settings = settings
         self._kept: dict[tuple[str, str], _Found] = {}
         self._service_of: dict[str, ServiceId] = {}
-        self._site_of: dict[str, SiteId] = {}
+        self._buildings: dict[str, Building] = {}
         self._sites: tuple[Candidate, ...] | None = None
 
     async def service_of(self, context: RequestContext, key: ResourceId) -> ServiceId | None:
@@ -60,9 +60,9 @@ class NameFinder:
             self._service_of[key] = record.service_id
         return self._service_of[key]
 
-    def site_of(self, key: BuildingId) -> SiteId:
+    def building(self, key: BuildingId) -> Building:
         """Only for a building this finder found."""
-        return self._site_of[key]
+        return self._buildings[key]
 
     async def resources(
         self, context: RequestContext, guesses: Sequence[HeardText]
@@ -90,7 +90,7 @@ class NameFinder:
     ) -> tuple[Match, ...]:
         async def search(piece: str) -> _Found:
             reply = await self._catalog.search_buildings(context, piece)
-            self._site_of |= {b.building_id: b.site_id for b in reply}
+            self._buildings |= {b.building_id: b for b in reply}
             return _Found(frozenset(Candidate(b.building_id, b.name) for b in reply), False)
 
         return await self._matches("building", search, guesses)

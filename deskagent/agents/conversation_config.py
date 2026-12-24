@@ -27,6 +27,7 @@ class _File(Contract):
     minimum_ticket_digits: int = Field(ge=1)
     maximum_ticket_digits: int
     maximum_searches: int = Field(ge=1)
+    maximum_detail_words: int = Field(ge=1)
     filler_words: frozenset[str]
     reply_words: frozenset[str]
 
@@ -73,5 +74,6 @@ def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
         ticket_prefix=file.ticket_prefix,
         minimum_ticket_digits=file.minimum_ticket_digits,
         maximum_ticket_digits=file.maximum_ticket_digits,
+        maximum_detail_words=file.maximum_detail_words,
         reply_words=filler | {word.lower() for word in file.reply_words},
     )

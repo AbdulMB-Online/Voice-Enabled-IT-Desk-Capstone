@@ -32,7 +32,7 @@ from deskagent.domain.conversation.details import (
     speaks_to,
     worked_before,
 )
-from deskagent.domain.conversation.names import Match, closest_run, meant, words
+from deskagent.domain.conversation.names import Match, closest_run, meant, named_apart, words
 from deskagent.domain.conversation.numbers import NUMBER_WORDS, digits_said, pieces
 from deskagent.ports import Blocked, DirectoryReader
 
@@ -170,13 +170,30 @@ class DetailReader:
         )
         if buildings is not None:
             key = BuildingId(str(buildings.values[0][1]))
-            place = Location(site_id=self._finder.site_of(key), building_id=key)
+            place = Location(site_id=self._finder.building(key).site_id, building_id=key)
+            if await self.names_another_site(context, guesses, place):
+                return None  # the site decides which incidents match, so it is not guessed
             used = buildings.used | (sites.used if sites else frozenset())
             return Reading(((Slot.LOCATION, place),), used, buildings.runners_up, Slot.LOCATION)
         if sites is None:
             return None
         place = Location(site_id=SiteId(str(sites.values[0][1])))
         return Reading(((Slot.LOCATION, place),), sites.used, sites.runners_up, Slot.LOCATION)
+
+    async def names_another_site(
+        self, context: RequestContext, guesses: Sequence[HeardText], place: Location
+    ) -> bool:
+        """Whether the caller also named a site that the building is not in."""
+        if place.building_id is None:
+            return False
+        building = self._finder.building(place.building_id)
+        names = self._settings.names
+        sites = meant(guesses, await self._finder.sites(context, guesses), names, place=True)
+        return (
+            bool(sites)
+            and sites[0].key != building.site_id
+            and named_apart(guesses, sites[0].name, building.name, names.minimum_similarity)
+        )
 
     async def _employee(
         self, context: RequestContext, slot: Slot, guesses: Sequence[HeardText]

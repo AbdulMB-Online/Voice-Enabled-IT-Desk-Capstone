@@ -6,12 +6,13 @@ from types import MappingProxyType
 from deskagent.contracts import AccessLevel, HeardText, RedactedText, Slot
 from deskagent.domain.conversation.details import (
     affected_count,
+    beside_another_day,
     in_doubt,
     leads_to_one_time,
     own_request,
 )
 from deskagent.domain.conversation.names import closest_span, words
-from deskagent.domain.conversation.numbers import MISSING_DIGIT, NUMBER_WORDS, pieces
+from deskagent.domain.conversation.numbers import MISSING_DIGIT, NUMBER_WORDS, pieces, with_figures
 from deskagent.domain.conversation.wording import denied_from, undecided
 
 # Words that belong to an answer about one detail. About any other detail they are news.
@@ -107,11 +108,18 @@ def _ruled_out(slot: Slot, spoken: tuple[str, ...], start: int, end: int) -> boo
         return True
     if slot in {Slot.SCOPE, Slot.WORKED_BEFORE} and in_doubt(" ".join(spoken[:start])):
         return True
+    if slot is Slot.WORKED_BEFORE and in_doubt(" ".join(spoken[start : end + 1])):
+        return True  # "no" out of "no idea"
     if slot is Slot.SYMPTOM:
         return before in {"no", "without"} and spoken[start] not in _STARTS_AGAIN
-    if slot is Slot.DEADLINE and not leads_to_one_time(" ".join((*spoken[:start], ""))):
+    if slot is Slot.DEADLINE and not _one_time_today(spoken[:start], spoken[end:]):
         return True
     return undecided(spoken, start, end)
+
+
+def _one_time_today(before: tuple[str, ...], after: tuple[str, ...]) -> bool:
+    earlier, later = (with_figures(" ".join(part)) or "" for part in (before, after))
+    return leads_to_one_time(f"{earlier} ") and not beside_another_day(f"{earlier} ", f" {later}")
 
 
 def _same_count(spoken: tuple[str, ...], start: int, end: int) -> bool:

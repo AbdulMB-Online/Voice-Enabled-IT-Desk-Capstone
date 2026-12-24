@@ -41,6 +41,7 @@ from deskagent.domain.conversation.filling import (
     revised,
 )
 from deskagent.domain.conversation.names import Match
+from deskagent.domain.conversation.names import words as spoken_words
 from deskagent.domain.conversation.numbers import pieces
 from deskagent.domain.conversation.said import (
     aligned,
@@ -73,6 +74,7 @@ class Understood:
     answer: Answer
     said: RedactedText | None = None  # the caller's words, when unresolved or in conflict
     conflicts: tuple[Slot, ...] = ()  # every agreed detail the caller now spoke against
+    degraded: bool = False  # a model was needed and none answered, so code alone read this
 
 
 @dataclass(frozen=True)
@@ -127,7 +129,7 @@ class Conversation:
         if kept:
             facts = add_need(facts, _joined(kept))
         answer = Answer.RECORDED if facts.needs else Answer.NOT_SPOKEN
-        return Understood(revised(first, facts), answer)
+        return Understood(revised(first, facts), answer, degraded=bool(unread))
 
     async def hear(
         self,
@@ -148,6 +150,7 @@ class Conversation:
         after, answer = facts, None
         against: list[Slot] = []  # agreed details the caller spoke against
         clash = False  # whether the one we asked about is among them
+        degraded = False
         for guesses in spoken:
             reading = await self._reader.read(context, asked, guesses)
             if reading is not None:
@@ -158,7 +161,9 @@ class Conversation:
                 answer = reading
             if reading is None or self._says_more(asked, guesses, reading):
                 words = await self._ask_model(context, asked, guesses)
-                if words is not None:
+                if words is None:
+                    degraded = True
+                else:
                     merged = await self._merge(
                         context, after, words, guesses, asked, need_number, reply.turn, reading
                     )
@@ -170,7 +175,7 @@ class Conversation:
         verdict = Answer.CONFLICTS if clash else self._verdict(asked, need_number, answer)
         conflicts = tuple(dict.fromkeys(against))
         said = _said(spoken) if conflicts else None
-        return Understood(revised(facts, after), verdict, said, conflicts)
+        return Understood(revised(facts, after), verdict, said, conflicts, degraded)
 
     def _verdict(self, asked: Slot, need_number: int | None, answer: Reading | None) -> Answer:
         key = _key(asked, need_number)
@@ -311,7 +316,8 @@ class Conversation:
             if reading is not None:
                 facts = self._record(facts, slot, reading, turn, None)
         for need in words.needs:
-            said_so = was_said(need.statement, guesses)
+            # Triage classifies from these words, so they come from what was most likely said.
+            said_so = was_said(need.statement, _likeliest(guesses))
             facts = add_need(facts, RedactedText(need.statement) if said_so else _best(guesses))
             number = facts.needs[-1].number
             for slot, said in need.details():
@@ -323,12 +329,20 @@ class Conversation:
     async def _read_words(
         self, context: CallContext, slot: Slot, said: str, guesses: tuple[HeardText, ...]
     ) -> Reading | None:
+        if len(spoken_words(said)) > self._settings.maximum_detail_words:
+            return None  # comparing it with every guess would hold up the other calls
         if not was_said(said, guesses):
             return None  # the model made it up, or changed it
         if not means_the_same_alone(slot, said, guesses, self._settings.minimum_alignment):
             return None  # it left out a word that matters, such as "not"
         places = aligned(said, guesses, self._settings.minimum_alignment)
-        return await self._reader.read(context, slot, places)
+        reading = await self._reader.read(context, slot, places)
+        for _, value in reading.values if reading is not None else ():
+            if isinstance(value, Location) and await self._reader.names_another_site(
+                context, guesses, value
+            ):
+                return None  # it left out the site, and the building is not there
+        return reading
 
     def _record(
         self, facts: CallFacts, slot: Slot, reading: Reading, turn: int, need_number: int | None
@@ -390,6 +404,12 @@ def _speech(events: Sequence[HeardEvent]) -> list[tuple[HeardText, ...]]:
 
 def _best(guesses: Sequence[HeardText]) -> RedactedText:
     return max(guesses, key=lambda guess: guess.confidence).text
+
+
+def _likeliest(guesses: Sequence[HeardText]) -> list[HeardText]:
+    """More than one when they are equally likely."""
+    highest = max(guess.confidence for guess in guesses)
+    return [guess for guess in guesses if guess.confidence == highest]
 
 
 def _said(spoken: Sequence[tuple[HeardText, ...]]) -> RedactedText:

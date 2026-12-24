@@ -13,6 +13,10 @@
 - **All 12 slots are in VOI-13.** Keypad entry, corrections and read-backs are VOI-14.
 - **A name that matches nothing is asked for twice more, then the call is handed off.** No policy sets a limit, so this is our choice.
 - **`Need.statement` holds the caller's exact words.** Triage looks for words in it to tell a status check from a request, so a paraphrase could change the decision. Code rejects any extracted text that is not in one of the guesses.
+- **The statement comes only from the likeliest guess**, or guesses if equally likely. An unlikely "status update" must not turn a request into a status check.
+- **A building and a site that disagree are unclear**, and so is a time on another day. The site decides incident matching, and the facts hold no day. Both also apply when the model copies out only half of it.
+- **A long phrase is found by its whole words, in one pass.** Comparing it with every run of words, as for names, took 45 seconds for 140 words and blocked every other call.
+- **`Understood.degraded` tells the orchestrator that no model answered.** The trace alone is not enough, because an agent cannot read it.
 - **A workspace given as the service records both.** The service comes from the workspace's own record.
 - **New speech never overwrites a confirmed or keyed detail.** An unclear number is left empty and asked for again. If a workspace or its service contradicts one the caller agreed to, neither is recorded, and the orchestrator is told that the answer conflicts.
 - **The model cannot settle what the caller ruled out or left open.** Its words are checked against the words around them, so a dropped "not", "or" or "after" is caught. It never changes what code read for the asked detail, and cannot use a less likely guess against a likelier one.

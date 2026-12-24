@@ -156,3 +156,23 @@ def test_means_the_same_alone_a_likelier_guess_can_rule_it_out(likelier: str, sa
     guesses = (heard(likelier, 0.8), heard("got read only", 0.5))
 
     assert means_the_same_alone(Slot.ACCESS_LEVEL, "read only", guesses, minimum=0.5) is same
+
+
+@pytest.mark.parametrize(
+    ("slot", "text", "phrase"),
+    [
+        (Slot.DEADLINE, "by three pm tomorrow", "by three pm"),
+        (Slot.DEADLINE, "friday at nine am", "nine am"),
+        (Slot.WORKED_BEFORE, "no idea sorry", "no"),
+    ],
+)
+def test_means_the_same_alone_words_cut_off_beside_the_phrase_matter(
+    slot: Slot, text: str, phrase: str
+) -> None:
+    assert not means_the_same_alone(slot, phrase, (heard(text),), minimum=0.5)
+
+
+def test_means_the_same_alone_time_today_is_kept() -> None:
+    guesses = (heard("i need it by three pm today"),)
+
+    assert means_the_same_alone(Slot.DEADLINE, "by three pm", guesses, minimum=0.5)

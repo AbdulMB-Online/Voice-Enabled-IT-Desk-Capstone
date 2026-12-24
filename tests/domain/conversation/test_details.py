@@ -95,6 +95,9 @@ def test_affected_count_unclear_answer_is_not_guessed(text: str) -> None:
         ("a quarter to five pm", "16:45"),
         ("quarter to one pm", "12:45"),
         ("twenty five past two pm", "14:25"),
+        ("by three pm today", "15:00"),
+        ("it broke on friday and i need it by three pm", "15:00"),
+        ("three pm on the third floor", "15:00"),
     ],
 )
 def test_clock_time_time_with_morning_or_afternoon_is_read(text: str, time: str) -> None:
@@ -123,6 +126,15 @@ def test_clock_time_time_with_morning_or_afternoon_is_read(text: str, time: str)
         "not until three pm",
         "since three pm",
         "a hundred people by three pm",
+        "by three pm tomorrow",
+        "friday at nine am",
+        "tomorrow morning by half past nine am",
+        "noon on monday",
+        "three pm at the latest on thursday",
+        "nine am next week",
+        "by three pm on the tenth",
+        "november twelve at three pm",
+        "the twenty first of november at three pm",
     ],
 )
 def test_clock_time_unclear_time_is_not_guessed(text: str) -> None:
@@ -258,6 +270,10 @@ def test_worked_before_clear_answer_is_read(text: str, answer: bool) -> None:
         "this is the first time it's happened",
         "I've never had a problem before",
         "never worked at home but it worked in the office",
+        "no idea",
+        "no idea I'm afraid",
+        "I have no clue sorry",
+        "no idea whether it worked before",
     ],
 )
 def test_worked_before_unclear_answer_is_not_guessed(text: str) -> None:

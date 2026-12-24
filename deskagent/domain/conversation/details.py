@@ -27,7 +27,8 @@ _ALONE = re.compile(
 # "I don't think it's just me" says the opposite of the words it ends with.
 _DOUBT = re.compile(
     r"\b(?:(?:dont|do not) (?:really )?(?:think|know|believe)|not sure|doubt|cant be|can not be"
-    r"|cannot be|might|maybe|if|should have|hardly|barely|nothing|unlikely|unless)\b"
+    r"|cannot be|might|maybe|if|should have|hardly|barely|nothing|unlikely|unless"
+    r"|no idea|no clue)\b"
 )
 _ONE_AS_A_WORD = re.compile(r"\bone of (?:them|us)\b|\bno one\b|\bthe only one\b")
 # People besides the caller, so the caller is added.
@@ -69,6 +70,26 @@ _UNSETTLED_BEFORE = re.compile(
     r"(?: (?:about|around|roughly|maybe|like|at))? $"
 )
 _UNSETTLED_AFTER = re.compile(r"^ (?:or|to) \d")
+# The facts hold a time but no day, so a time on any day but today is not recorded.
+_MONTH = (
+    r"(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+)
+_ORDINAL = (
+    r"(?:\d{1,2} )?(?:st|nd|rd|th|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth"
+    r"|tenth|eleventh|twelfth|\w+teenth|twentieth|thirtieth)(?! floor)"
+)
+_ANOTHER_DAY = (
+    r"(?:tomorrow|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|next (?:week|month)"
+    rf"|the weekend|the {_ORDINAL}|{_MONTH} (?:the )?(?:{_ORDINAL}|\d{{1,2}}))\b"
+)
+_NAMES_ANOTHER_DAY = re.compile(rf"\b{_ANOTHER_DAY}")
+_DAY_BEFORE = re.compile(
+    rf"\b{_ANOTHER_DAY}(?: of {_MONTH})?(?: (?:at|by|around|about|before|on|in|the|like|say|maybe"
+    r"|morning|afternoon|evening|night|latest))* $"
+)
+_DAY_AFTER = re.compile(
+    rf"^(?: (?:on|by|at|the|latest|sharp|this|coming|next|or so))* {_ANOTHER_DAY}"
+)
 _NO_DEADLINE = re.compile(
     r"\b(?:no|isnt a|isnt any|not a|dont have a) (?:deadline|rush|hurry)\b|\bnot urgent\b"
 )
@@ -189,7 +210,16 @@ def clock_time(text: str) -> str | None:
 
 def _settled(found: re.Match[str]) -> bool:
     before, after = found.string[: found.start()], found.string[found.end() :]
-    return leads_to_one_time(before) and not _UNSETTLED_AFTER.search(after)
+    settled = leads_to_one_time(before) and not _UNSETTLED_AFTER.search(after)
+    return settled and not beside_another_day(before, after)
+
+
+def beside_another_day(before: str, after: str) -> bool:
+    """Whether the words around a time put it on a day other than today.
+
+    `before` ends in a space and `after` starts with one, unless empty.
+    """
+    return bool(_DAY_BEFORE.search(before) or _DAY_AFTER.search(after))
 
 
 def leads_to_one_time(before: str) -> bool:
@@ -275,5 +305,7 @@ def speaks_to(slot: Slot, text: str) -> bool:
     """
     said = " ".join(pieces(text))
     if _RULES_OUT.search(said) or (slot in _NUMBERED and mentions_number(said)):
+        return True
+    if slot is Slot.DEADLINE and _NAMES_ANOTHER_DAY.search(said):
         return True
     return slot is Slot.WORKED_BEFORE and bool((_YES | _NO | _ABOUT_BEFORE) & set(said.split()))

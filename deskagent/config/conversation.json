@@ -7,6 +7,7 @@
   "minimum_ticket_digits": 4,
   "maximum_ticket_digits": 6,
   "maximum_searches": 40,
+  "maximum_detail_words": 100,
   "filler_words": [
     "the", "and", "for", "that", "this", "its", "one", "called", "name", "named", "with",
     "want", "need", "please", "you", "can", "have", "yes", "not", "from", "are", "was",

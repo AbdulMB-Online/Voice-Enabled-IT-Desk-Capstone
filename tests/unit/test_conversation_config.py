@@ -17,6 +17,7 @@ GOOD = {
     "minimum_ticket_digits": 4,
     "maximum_ticket_digits": 6,
     "maximum_searches": 60,
+    "maximum_detail_words": 90,
     "filler_words": ["The"],
     "reply_words": ["Sat"],
 }
@@ -37,6 +38,7 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         ticket_prefix="IT-",
         minimum_ticket_digits=4,
         maximum_ticket_digits=6,
+        maximum_detail_words=90,
         reply_words=frozenset({"the", "sat"}),
     )
 
@@ -55,6 +57,7 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         {"minimum_ticket_digits": 0},
         {"maximum_ticket_digits": 3},
         {"maximum_searches": 0},
+        {"maximum_detail_words": 0},
         {"unknown": 1},
     ],
 )
