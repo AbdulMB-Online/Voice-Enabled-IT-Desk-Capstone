@@ -1,0 +1,8 @@
+{
+  "minimum_similarity": 0.7,
+  "filler_words": [
+    "the", "and", "for", "that", "this", "its", "one", "called", "name", "named", "with",
+    "want", "need", "please", "you", "can", "have", "yes", "not", "from", "are", "was",
+    "workspace", "workspaces", "building", "service", "access"
+  ]
+}
