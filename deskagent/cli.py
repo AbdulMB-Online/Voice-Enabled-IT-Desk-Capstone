@@ -71,6 +71,7 @@ def _run(settings: Settings, folder: Path, out: Path | None, *, recover: bool) -
     print(f"handed off after an interruption: {len(report.interrupted)}")
     print(f"unfinished: {len(report.unfinished)}")
     print(f"stand-ins: {', '.join(sorted(DeskTeam.stand_ins)) or 'none'}")
+    print("model: none yet, so a need that has to ask one is handed off")
     return EXIT_UNFINISHED if report.unfinished or not copied else 0
 
 

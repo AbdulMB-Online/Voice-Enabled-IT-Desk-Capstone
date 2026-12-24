@@ -6,6 +6,7 @@ from support.call_agents import detail, the_facts
 from support.gateway import GuardedWorld
 from support.world import ANA
 
+from deskagent.adapters.no_model import NoModel
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
@@ -31,7 +32,7 @@ VERIFIED = IdentityResult(
 
 async def triage() -> PluggedInTriage:
     world = await GuardedWorld().started()
-    return PluggedInTriage(world.ports(Agent.TRIAGE), load_triage_config(), real_book())
+    return PluggedInTriage(world.ports(Agent.TRIAGE), NoModel(), load_triage_config(), real_book())
 
 
 async def test_triage_asks_for_the_number_before_identity_has_been_tried() -> None:

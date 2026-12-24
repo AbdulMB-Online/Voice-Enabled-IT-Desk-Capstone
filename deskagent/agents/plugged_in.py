@@ -27,13 +27,23 @@ from deskagent.contracts import (
 )
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.policy.book import PolicyBook
-from deskagent.ports import AgentPorts
+from deskagent.ports import AgentPorts, LLMPort
 
 
 class PluggedInTriage:
-    def __init__(self, ports: AgentPorts, config: TriageConfig, book: PolicyBook) -> None:
+    def __init__(
+        self, ports: AgentPorts, llm: LLMPort, config: TriageConfig, book: PolicyBook
+    ) -> None:
         self._triage = Triage(
-            TriagePorts(ports.directory, ports.catalog, ports.tickets, ports.personal), config
+            TriagePorts(
+                directory=ports.directory,
+                catalog=ports.catalog,
+                tickets=ports.tickets,
+                personal=ports.personal,
+                incidents=ports.incidents,
+                llm=llm,
+            ),
+            config,
         )
         self._book = book
 

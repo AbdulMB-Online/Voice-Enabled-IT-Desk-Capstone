@@ -18,6 +18,7 @@ from support.triage_facts import LABELS, scripted_call
 
 from deskagent.adapters.files import create_run
 from deskagent.adapters.mock_service import service_ports
+from deskagent.adapters.no_model import NoModel
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.bootstrap import make_runner
@@ -75,7 +76,9 @@ def build_set_agents(setup: CallSetup) -> CallAgents:
     return CallAgents(
         conversation=ScriptedConversation(ports_for(Agent.CONVERSATION), scripted.facts),
         identity=PushingIdentity(ports_for(Agent.IDENTITY), scripted.caller),
-        triage=PluggedInTriage(ports_for(Agent.TRIAGE), load_triage_config(), setup.book),
+        triage=PluggedInTriage(
+            ports_for(Agent.TRIAGE), NoModel(), load_triage_config(), setup.book
+        ),
         ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, setup.book),
         critic=ScriptedCritic(ports_for(Agent.CRITIC)),
     )

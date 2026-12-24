@@ -19,6 +19,7 @@ from support.call_agents import (
 )
 from support.gateway import NOTE, GuardedWorld, speech
 
+from deskagent.adapters.no_model import NoModel
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.stand_ins import StandInConversation, StandInCritic, StandInIdentity
 from deskagent.agents.triage_config import load_triage_config
@@ -81,7 +82,7 @@ IDENTITIES: dict[str, Callable[[GuardedWorld], IdentityAgent]] = {
 }
 TRIAGES: dict[str, Callable[[GuardedWorld], TriageAgent]] = {
     "plugged-in": lambda world: PluggedInTriage(
-        world.ports(Agent.TRIAGE), load_triage_config(), real_book()
+        world.ports(Agent.TRIAGE), NoModel(), load_triage_config(), real_book()
     ),
     "scripted": lambda world: ScriptedTriage(HAND_OFF),
 }

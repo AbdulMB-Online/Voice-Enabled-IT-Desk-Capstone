@@ -1,8 +1,9 @@
-"""Triage for status follow-ups and access requests (VOI-20).
+"""Triage for status follow-ups, access requests (VOI-20) and shared problems (VOI-22).
 
 It reads in stages through its own guarded ports and hands what it read to the pure decision
-functions in `deskagent.domain.triage`. A model proposes nothing here. Authority is checked on
-the ticket's routing record before the ticket is read, and anything doubtful is a handoff.
+functions in `deskagent.domain.triage`. A model only sorts a symptom into one of the listed
+codes, or compares two descriptions that the codes cannot. Authority is checked on the ticket's
+routing record before the ticket is read, and anything doubtful is a handoff.
 """
 
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from deskagent.contracts import (
     CallContext,
     CallFacts,
     CaseType,
+    ComponentId,
     Count,
     Decision,
     DetailStatus,
@@ -18,8 +20,14 @@ from deskagent.contracts import (
     EmployeeId,
     EmployeeNumber,
     HandoffReason,
+    Incident,
+    IncidentFilter,
+    ModelRole,
     Need,
     NeedMore,
+    RedactedText,
+    Service,
+    SiteId,
     Slot,
     Ticket,
     TicketRef,
@@ -29,13 +37,30 @@ from deskagent.domain.triage.authority_handoff import refuse_request_for_other, 
 from deskagent.domain.triage.classify import NeedKind, classify_need
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.domain.triage.decide_access import AccessCase, decide_access
+from deskagent.domain.triage.decide_incident import IncidentCase, decide_incident
 from deskagent.domain.triage.decide_status import StatusCase, decide_status
+from deskagent.domain.triage.incident_match import (
+    Verdict,
+    compare_codes,
+    judge,
+    normalise,
+    possible,
+)
 from deskagent.domain.triage.rules import cannot_decide, hand_off
+from deskagent.domain.triage.symptom import (
+    Likeness,
+    SameSymptomReply,
+    SymptomPair,
+    SymptomQuestion,
+    SymptomReply,
+)
 from deskagent.policy.book import PolicyBook
 from deskagent.ports import (
     Blocked,
     CatalogReader,
     DirectoryReader,
+    IncidentReader,
+    LLMPort,
     NotAuthorized,
     NotFound,
     PersonalRecordsReader,
@@ -43,6 +68,9 @@ from deskagent.ports import (
     TicketReader,
     TransportFailure,
 )
+
+SYMPTOM_PROMPT = "symptom"
+COMPARE_PROMPT = "same_symptom"
 
 
 class UnknownNeed(LookupError):
@@ -55,6 +83,8 @@ class TriagePorts:
     catalog: CatalogReader
     tickets: TicketReader
     personal: PersonalRecordsReader
+    incidents: IncidentReader
+    llm: LLMPort
 
 
 _CASE_OF = {
@@ -87,7 +117,7 @@ class Triage:
         marks = (need_number, facts.revision)
         if caller is None:
             return hand_off(book, case_type, HandoffReason.NOT_AUTHORIZED, *marks)
-        unconfirmed = _unconfirmed(need, kind)
+        unconfirmed = _unconfirmed(facts, need, kind)
         if unconfirmed is not None:  # a detail the caller has not agreed to is not acted on
             return _ask(*marks, unconfirmed)
         try:
@@ -95,6 +125,8 @@ class Triage:
                 return await self._status(context, facts, need, book, caller, declined)
             if kind is NeedKind.ACCESS:
                 return await self._access(context, facts, need, book, caller, declined)
+            if kind is NeedKind.INCIDENT:  # a no to the write changes nothing, so no `declined`
+                return await self._incident(context, facts, need, book)
         except (Blocked, NotAuthorized):
             if kind is NeedKind.STATUS:  # a guard may stop the read before our own check does
                 return refuse_ticket(Authority.NOT_AUTHORIZED, book, case_type, *marks)
@@ -105,13 +137,7 @@ class Triage:
             return hand_off(book, case_type, HandoffReason.DEPENDENCY_DOWN, *marks)
         except PortError:  # a rejected reference or a reply we do not understand: fail closed
             return cannot_decide(book, case_type, *marks)
-        if kind is NeedKind.UNCLEAR:
-            return NeedMore(
-                need_number=need_number,
-                facts_revision=facts.revision,
-                wanted=DetailWanted(slot=Slot.RESOURCE),
-            )
-        return cannot_decide(book, case_type, *marks)  # incidents are decided by later tickets
+        return _ask(*marks, Slot.RESOURCE)  # nothing recognisable
 
     async def _status(
         self,
@@ -221,6 +247,103 @@ class Triage:
         )
         return decide_access(case, book, self._config)
 
+    async def _incident(
+        self, context: CallContext, facts: CallFacts, need: Need, book: PolicyBook
+    ) -> Decision:
+        marks = (need.number, facts.revision)
+        if need.service is None:
+            return _ask(*marks, Slot.SERVICE)
+        if need.symptom is None:
+            return _ask(*marks, Slot.SYMPTOM)
+        if need.scope is None:
+            return _ask(*marks, Slot.SCOPE)
+        if need.scope.value < 2:  # not shared (section 2): isolated problems are VOI-23
+            return cannot_decide(book, CaseType.INCIDENT, *marks)
+        if facts.location is None:
+            return _ask(*marks, Slot.LOCATION)
+        service = await self._ports.catalog.service(context, need.service.value)
+        site_id = facts.location.value.site_id
+        match = await self._match(context, facts, service, site_id, need.symptom.value)
+        if match is Verdict.CANNOT_TELL:
+            return cannot_decide(book, CaseType.INCIDENT, *marks)
+        case = IncidentCase(
+            need_number=need.number,
+            facts_revision=facts.revision,
+            service=service,
+            site_id=site_id,
+            affected_count=need.scope.value,
+            match=None if match is Verdict.NO_MATCH else match,
+        )
+        return decide_incident(case, book)
+
+    async def _match(
+        self,
+        context: CallContext,
+        facts: CallFacts,
+        service: Service,
+        site_id: SiteId,
+        symptom: RedactedText,
+    ) -> Incident | Verdict:
+        components = await self._dependencies(context, service)
+        if components is None:  # another match could sit on the part we could not load
+            return Verdict.CANNOT_TELL
+        listed = await self._ports.incidents.incidents(context, IncidentFilter.ALL)
+        candidates = possible(listed, components, site_id, facts.started_at)
+        if not candidates:  # no model is asked when there is nothing to compare with
+            return Verdict.NO_MATCH
+        caller_code = await self._code(context, symptom)
+        answers: list[tuple[Incident, Likeness]] = []
+        for candidate in candidates:
+            found = await self._ports.incidents.incident(context, candidate.incident_ref)
+            text = RedactedText(f"{found.title}. {found.summary}")  # screened on the LLM path
+            answer = compare_codes(caller_code, await self._code(context, text))
+            if answer is None:
+                answer = await self._compare(context, symptom, text)
+            answers.append((found, answer))
+        return judge(answers)
+
+    async def _dependencies(
+        self, context: CallContext, service: Service
+    ) -> frozenset[ComponentId] | None:
+        """Every component the service relies on, or None when one of them cannot be loaded."""
+        reached: set[ComponentId] = set()
+        waiting = list(service.depends_on)
+        while waiting:
+            component_id = waiting.pop()
+            if component_id in reached:
+                continue
+            reached.add(component_id)
+            try:
+                component = await self._ports.catalog.component(context, component_id)
+            except NotFound:
+                return None
+            waiting.extend(component.depends_on)
+        return frozenset(reached)
+
+    async def _code(self, context: CallContext, text: RedactedText) -> str:
+        codes = tuple(sorted(self._config.symptom_codes))
+        reply = await self._ports.llm.complete(
+            context,
+            ModelRole.TRIAGE,
+            SYMPTOM_PROMPT,
+            SymptomQuestion(text=text, codes=codes),
+            SymptomReply,
+        )
+        return normalise(reply.code, codes)
+
+    async def _compare(
+        self, context: CallContext, caller: RedactedText, incident: RedactedText
+    ) -> Likeness:
+        """For a fault outside the codes: ask about the two descriptions themselves."""
+        reply = await self._ports.llm.complete(
+            context,
+            ModelRole.TRIAGE,
+            COMPARE_PROMPT,
+            SymptomPair(caller=caller, incident=incident),
+            SameSymptomReply,
+        )
+        return reply.answer
+
 
 def _need(facts: CallFacts, number: Count) -> Need:
     found = next((need for need in facts.needs if need.number == number), None)
@@ -230,10 +353,16 @@ def _need(facts: CallFacts, number: Count) -> Need:
 
 
 _USABLE = frozenset({DetailStatus.CONFIRMED, DetailStatus.KEYED})
+# A record holds these, and the write guard takes them only once the caller has said yes.
+_READ_BACK_ONLY = frozenset({Slot.SCOPE, Slot.DEADLINE})
 
 
-def _unconfirmed(need: Need, kind: NeedKind) -> Slot | None:
-    """The first detail Triage would use that the caller has only been heard to say."""
+def _unconfirmed(facts: CallFacts, need: Need, kind: NeedKind) -> Slot | None:
+    """The first detail Triage would use that the caller has only been heard to say.
+
+    A symptom is not one of them: it is free text the caller cannot confirm, and the incident
+    it leads to is still named to them before anything is written.
+    """
     used: tuple[tuple[Slot, DetailStatus | None], ...] = ()
     if kind is NeedKind.STATUS:
         used = (
@@ -248,9 +377,19 @@ def _unconfirmed(need: Need, kind: NeedKind) -> Slot | None:
             (Slot.PRINCIPAL, need.principal.status if need.principal else None),
             (Slot.DEADLINE, need.deadline.status if need.deadline else None),
         )
-    return next(
-        (slot for slot, status in used if status is not None and status not in _USABLE), None
-    )
+    if kind is NeedKind.INCIDENT:
+        used = (
+            (Slot.SERVICE, need.service.status if need.service else None),
+            (Slot.SCOPE, need.scope.status if need.scope else None),
+            (Slot.LOCATION, facts.location.status if facts.location else None),
+        )
+    return next((slot for slot, status in used if not _agreed(slot, status)), None)
+
+
+def _agreed(slot: Slot, status: DetailStatus | None) -> bool:
+    if status is None:  # not given at all, which is asked for separately
+        return True
+    return status is DetailStatus.CONFIRMED if slot in _READ_BACK_ONLY else status in _USABLE
 
 
 def _ask(need_number: Count, facts_revision: Count, slot: Slot) -> NeedMore:

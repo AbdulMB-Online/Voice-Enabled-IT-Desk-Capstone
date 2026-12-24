@@ -13,6 +13,7 @@ from deskagent.adapters.clock import SystemClock
 from deskagent.adapters.files import RunFolder, create_run, reopen_run, run_lock
 from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
+from deskagent.adapters.no_model import NoModel
 from deskagent.adapters.redaction import make_redactor
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.stand_ins import StandInConversation, StandInCritic, StandInIdentity
@@ -29,7 +30,7 @@ from deskagent.orchestration.team import AgentTeam, CallAgents, CallSetup
 from deskagent.policy.book import PolicyBook
 from deskagent.policy.files import load_rule_file
 from deskagent.policy.loader import load_snapshot
-from deskagent.ports import ServicePorts
+from deskagent.ports import LLMPort, ServicePorts
 from deskagent.settings import Settings, secret_values
 
 
@@ -38,15 +39,16 @@ class DeskTeam:
 
     stand_ins = frozenset({Agent.CONVERSATION, Agent.IDENTITY, Agent.CRITIC})
 
-    def __init__(self, triage: TriageConfig) -> None:
+    def __init__(self, triage: TriageConfig, llm: LLMPort) -> None:
         self._triage = triage
+        self._llm = llm
 
     def for_call(self, setup: CallSetup) -> CallAgents:
         ports_for, book = setup.ports_for, setup.book
         return CallAgents(
             conversation=StandInConversation(ports_for(Agent.CONVERSATION)),
             identity=StandInIdentity(),
-            triage=PluggedInTriage(ports_for(Agent.TRIAGE), self._triage, book),
+            triage=PluggedInTriage(ports_for(Agent.TRIAGE), self._llm, self._triage, book),
             ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, book),
             critic=StandInCritic(ports_for(Agent.CRITIC)),
         )
@@ -54,7 +56,7 @@ class DeskTeam:
 
 async def work_queue(settings: Settings, folder: Path, *, recover: bool) -> tuple[RunReport, Path]:
     """Works every call and writes the submission. Gives the report and the submission's path."""
-    team = DeskTeam(load_triage_config())
+    team = DeskTeam(load_triage_config(), NoModel())
     info = RunInfo(
         service_url=str(settings.service.url),
         mode=settings.mode.value,
