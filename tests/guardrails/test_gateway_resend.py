@@ -249,6 +249,37 @@ async def test_writes_sent_again_together_leave_once() -> None:
     assert (script.sent, sum(isinstance(result, Receipt) for result in results)) == (2, 1)
 
 
+async def test_writes_sent_again_together_both_wait() -> None:
+    world, script, proposal = await writing(ServiceUnreachable())
+    await tried(writes(world).write(proposal))
+
+    async def let_the_other_in(_: float) -> None:
+        await asyncio.sleep(0)
+
+    world.timer.on_wait = let_the_other_in
+    await asyncio.gather(
+        writes(world).write(proposal), writes(world).write(proposal), return_exceptions=True
+    )
+
+    assert (world.timer.waits, script.sent) == ([WAIT, WAIT], 2)
+
+
+async def test_a_wait_that_was_cancelled_is_still_owed_by_the_next_resend() -> None:
+    world, _, proposal = await writing(ServiceUnreachable())
+    await tried(writes(world).write(proposal))
+
+    async def cancelled(_: float) -> None:
+        raise asyncio.CancelledError
+
+    world.timer.on_wait = cancelled
+    with pytest.raises(asyncio.CancelledError):
+        await writes(world).write(proposal)
+    world.timer.on_wait = None
+    await writes(world).write(proposal)
+
+    assert world.timer.waits == [WAIT, WAIT]
+
+
 # Handoffs
 
 

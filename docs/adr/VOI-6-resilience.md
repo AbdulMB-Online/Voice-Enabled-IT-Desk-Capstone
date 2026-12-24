@@ -28,7 +28,8 @@
 **Settled while building**
 
 - **An answer never opens the breaker.** The failure rate is judged when a failure arrives, so a request that was answered cannot be the one that stops the rest.
-- **A request sent before the breaker opened** changes nothing when it ends later. A probe that is cancelled leaves the breaker open for another period.
+- **A request counts only in the cycle it was sent in.** One sent before the breaker opened, or while it was open, changes nothing when it ends later, even if the breaker has closed again by then.
+- **A probe that is cancelled** leaves the breaker open for another period, also when it is stopped while it is still being recorded and has not left.
 - **The resends the gateway waits before:** a push after the identity service was unavailable or after one that never left; a write that never left, or that a lookup proved was not recorded; a handoff that never left. Nothing else waits, and a send that would be refused anyway is refused without a wait.
 - **A push the breaker refused** is its own outcome for the verification guard. It uses no attempt, like one that never left, and no wait follows it.
 - **With a single resend the wait is at most the base.** The cap is kept so the setting has the same shape as the read retry's.

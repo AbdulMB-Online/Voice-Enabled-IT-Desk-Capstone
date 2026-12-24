@@ -20,6 +20,7 @@ from deskagent.ports import (
     NotFound,
     PortError,
     ServiceUnreachable,
+    StoreUnavailable,
     TurnOutcomeUnknown,
     UnexpectedReply,
     VerificationOutcomeUnknown,
@@ -363,6 +364,111 @@ async def test_probe_that_is_cancelled_leaves_the_breaker_open_for_another_perio
     await asyncio.gather(task, return_exceptions=True)
 
     assert (breaker.is_open, breaker.seconds_until_probe()) == (True, OPEN_SECONDS)
+
+
+class StopsAtTheProbe(Heard):
+    """Recording the probe never ends by itself, or fails, as a trace store could."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        super().__init__()
+        self._error = error
+        self.reached = asyncio.Event()
+
+    async def report(
+        self,
+        dependency: str,
+        event: ResilienceEvent,
+        context: RequestContext,
+        *,
+        attempt: int | None = None,
+    ) -> None:
+        await super().report(dependency, event, context, attempt=attempt)
+        if event is ResilienceEvent.PROBING:
+            self.reached.set()
+            if self._error is not None:
+                raise self._error
+            await asyncio.Event().wait()
+
+
+async def probe_cancelled_while_it_is_recorded() -> tuple[Breaker, StopsAtTheProbe]:
+    timer, heard = ManualTimer(), StopsAtTheProbe()
+    breaker = await opened(timer, heard)
+    timer.advance(OPEN_SECONDS)
+    task = asyncio.create_task(outcome(breaker, answers()))
+    await heard.reached.wait()
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    return breaker, heard
+
+
+async def test_probe_cancelled_while_it_is_recorded_leaves_the_breaker_open_for_a_period() -> None:
+    breaker, _ = await probe_cancelled_while_it_is_recorded()
+
+    assert (breaker.is_open, breaker.seconds_until_probe()) == (True, OPEN_SECONDS)
+
+
+async def test_probe_cancelled_while_it_is_recorded_holds_nobody_up() -> None:
+    breaker, _ = await probe_cancelled_while_it_is_recorded()
+
+    assert await asyncio.wait_for(breaker.probe_settled(), timeout=1) is None
+
+
+async def test_probe_cancelled_while_it_is_recorded_is_reported_as_open_again() -> None:
+    _, heard = await probe_cancelled_while_it_is_recorded()
+
+    assert heard.events[1:] == [ResilienceEvent.PROBING, ResilienceEvent.OPENED]
+
+
+async def test_probe_that_could_not_be_recorded_does_not_close_the_breaker() -> None:
+    """The error is not the service's, so it says nothing about the service."""
+    timer = ManualTimer()
+    breaker = await opened(timer, StopsAtTheProbe(StoreUnavailable()))
+    timer.advance(OPEN_SECONDS)
+    await outcome(breaker, answers())
+
+    assert (breaker.is_open, breaker.seconds_until_probe()) == (True, OPEN_SECONDS)
+
+
+async def after_a_late(error: type[Exception] | None, then: str, request: Request) -> Breaker:
+    """A request sent before the breaker closed again ends only after `then` has been sent.
+
+    A fallback leaves while the breaker is open, and an ordinary request before it opened.
+    """
+    timer = ManualTimer()
+    breaker = make_breaker(timer)
+    late = Slow(error)
+    if request is Request.FALLBACK:
+        await send_all(breaker, "FFFFF")
+    task = asyncio.create_task(outcome(breaker, late, request))
+    await late.started.wait()
+    if request is not Request.FALLBACK:
+        await send_all(breaker, "FFFFF")
+    timer.advance(OPEN_SECONDS)
+    await send_all(breaker, "A", Request.READ)
+    await send_all(breaker, then)
+
+    late.finish()
+    await task
+    return breaker
+
+
+@pytest.mark.parametrize("request_", [Request.FALLBACK, Request.ORDINARY])
+async def test_failure_of_a_request_from_before_the_recovery_is_not_counted(
+    request_: Request,
+) -> None:
+    breaker = await after_a_late(ServiceUnreachable, "FFFF", request_)
+
+    assert breaker.is_open is False
+
+
+@pytest.mark.parametrize("request_", [Request.FALLBACK, Request.ORDINARY])
+async def test_answer_to_a_request_from_before_the_recovery_does_not_end_a_run_of_failures(
+    request_: Request,
+) -> None:
+    breaker = await after_a_late(None, "FFFF", request_)
+    await send_all(breaker, "F")
+
+    assert breaker.is_open is True
 
 
 async def test_request_that_fails_after_the_breaker_opened_changes_nothing() -> None:

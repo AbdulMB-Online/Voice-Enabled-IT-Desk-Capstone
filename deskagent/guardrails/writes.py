@@ -154,8 +154,8 @@ class CallWrites:
     async def _wait_before_a_resend(self, key: str) -> None:
         """Only waits. Every check comes after it, so none is passed on what was true before."""
         if key in self._resend_due:
-            self._resend_due.discard(key)
             await self._guard.resend.wait()
+            self._resend_due.discard(key)  # only now, so a wait cut short is still owed
 
     def _refuse_a_second(self, key: str) -> None:
         if self._states.get(key, JournalState.NOT_RECORDED) is not JournalState.NOT_RECORDED:

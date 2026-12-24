@@ -57,6 +57,7 @@ class Breaker:
         self._recent: deque[bool] = deque(maxlen=settings.window)  # True for a failure
         self._probe_at = 0.0
         self._outage_began: float | None = None
+        self._recoveries = 0  # a request sent before the last one says nothing about now
         self._no_probe_out = asyncio.Event()
         self._no_probe_out.set()
 
@@ -86,12 +87,13 @@ class Breaker:
         Raises CircuitOpen, without starting the work, for a request it refuses.
         """
         is_probe = await self._admit(context, request)
+        sent_after = self._recoveries
         try:
             result = await work()
         except BaseException as error:
-            await self._learn(context, is_probe, _verdict_on(error))
+            await self._learn(context, is_probe, _verdict_on(error), sent_after)
             raise
-        await self._learn(context, is_probe, _Verdict.ANSWERED)
+        await self._learn(context, is_probe, _Verdict.ANSWERED, sent_after)
         return result
 
     async def _admit(self, context: RequestContext, request: Request) -> bool:
@@ -102,13 +104,20 @@ class Breaker:
         if due and request is Request.READ:
             self._state = _State.PROBING
             self._no_probe_out.clear()
-            await self._report(context, ResilienceEvent.PROBING)
+            try:
+                await self._report(context, ResilienceEvent.PROBING)
+            except BaseException:
+                # The probe never left. Without this nobody else could ever send one.
+                await self._report(context, self._probe_ended(_Verdict.NONE))
+                raise
             return True
         await self._report(context, ResilienceEvent.REFUSED)
         raise CircuitOpen
 
-    async def _learn(self, context: RequestContext, is_probe: bool, verdict: _Verdict) -> None:
-        change = self._probe_ended(verdict) if is_probe else self._counted(verdict)
+    async def _learn(
+        self, context: RequestContext, is_probe: bool, verdict: _Verdict, sent_after: int
+    ) -> None:
+        change = self._probe_ended(verdict) if is_probe else self._counted(verdict, sent_after)
         if change is not None:
             await self._report(context, change)
 
@@ -119,13 +128,16 @@ class Breaker:
             self._failures_in_a_row = 0
             self._recent.clear()
             self._outage_began = None
+            self._recoveries += 1
             return ResilienceEvent.CLOSED
         self._open()
         return ResilienceEvent.OPENED
 
-    def _counted(self, verdict: _Verdict) -> ResilienceEvent | None:
+    def _counted(self, verdict: _Verdict, sent_after: int) -> ResilienceEvent | None:
         if self._state is not _State.CLOSED:
             return None  # seen, but while the breaker is open only the probe decides
+        if sent_after != self._recoveries:
+            return None  # sent before the breaker last closed, so it is about the old outage
         if verdict is _Verdict.ANSWERED:
             self._failures_in_a_row = 0
             self._recent.append(False)
