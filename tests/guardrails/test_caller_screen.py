@@ -186,3 +186,22 @@ def test_recovery_secret_is_withheld(said: str, kept: str) -> None:
 )
 def test_key_or_answer_that_is_not_a_recovery_secret_is_unchanged(text: str) -> None:
     assert CallerScreen().screen([text]).texts == (text,)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "i have a security question is it normal to get a sign in prompt i did not start",
+        "my security question is whether the vpn client is approved",
+    ],
+)
+def test_ordinary_security_question_is_unchanged(text: str) -> None:
+    assert CallerScreen().screen([text]).texts == (text,)
+
+
+def test_answer_to_a_recovery_question_is_withheld() -> None:
+    said = "the answer to my recovery question is Rover"
+
+    assert CallerScreen().screen([said]).texts == (
+        f"the answer to my recovery question is {WITHHELD}",
+    )
