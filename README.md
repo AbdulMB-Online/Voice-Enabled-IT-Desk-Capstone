@@ -20,6 +20,7 @@ Start with the [capstone brief](BRIEF.md), the [domain primer](domain-primer.doc
 | `feedback/build_labels.json` | Expected handling of the build-set calls                                                                      |
 | `evals/policy_set/`         | How the build set is made and checked. `SCENARIOS.md` lists every scenario and its policy section             |
 | `deskagent/`                | Our system. Config files are in `deskagent/config/`                                                           |
+| `harness/`                  | Runs our system on the build set and scores it                                                                |
 | `tests/`                    | Our tests                                                                                                     |
 | `tools/runtime.py`          | The mock service                                                                                              |
 | `tools/evaluate.py`         | The automated checker                                                                                         |
@@ -38,6 +39,14 @@ make check     # everything CI runs: lint, types, import rules, tests and the bu
 ```
 
 How configuration works: [docs/components/config.md](docs/components/config.md).
+
+## Run the whole queue
+
+```sh
+make harness-run   # starts the service, works every build-set call and runs the checker
+```
+
+The results go to a new folder under `.state/harness/`. Agents that are not built yet hand calls off, so gates fail for now. Details: [docs/components/orchestrator.md](docs/components/orchestrator.md).
 
 ## Run the service
 

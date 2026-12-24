@@ -16,6 +16,7 @@ from pydantic import (
     ConfigDict,
     HttpUrl,
     PositiveFloat,
+    PositiveInt,
     SecretStr,
     ValidationError,
     field_validator,
@@ -66,6 +67,17 @@ class LoggingSettings(Section):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
 
+class CallSettings(Section):
+    """How long a call may go on before it is handed off, and how many run at once."""
+
+    at_once: PositiveInt
+    tries_per_detail: PositiveInt
+    turns: PositiveInt  # what the agent says in one call
+    turns_to_finish: PositiveInt  # kept back for the ending, so a call at its limit can close
+    steps: PositiveInt  # what the orchestrator asks of the agents in one call
+    rounds_without_progress: PositiveInt  # the same question to Triage, having learned nothing
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix=PREFIX,
@@ -78,6 +90,7 @@ class Settings(BaseSettings):
     mode: Mode
     service: ServiceSettings
     logging: LoggingSettings
+    calls: CallSettings
 
     @classmethod
     def settings_customise_sources(

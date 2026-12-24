@@ -44,8 +44,17 @@ class _Decision(Contract):
     facts_revision: Count
 
 
+class TicketStatus(Contract):
+    """What the caller is told about a ticket they may hear about."""
+
+    ticket_ref: TicketRef
+    state: str  # the service's own word, such as pending_owner. Say it in plain words
+    owner: GroupId  # who owns the next step
+
+
 class NeedMore(_Decision):
     kind: Literal["need_more"] = "need_more"
+    case_type: CaseType | None = None  # what the need looks like so far
     wanted: Annotated[
         Annotated[DetailWanted, Tag("detail")] | Annotated[StepWanted, Tag("step")],
         discriminate("kind"),
@@ -62,6 +71,7 @@ class Proceed(_Decision):
     service_id: ResourceId | ServiceId | None = None
     article_id: ArticleId | None = None
     affected_count: Count | None = None
+    ticket_status: TicketStatus | None = None  # when the need was about a ticket's status
     rules: tuple[RuleRef, ...] = Field(min_length=1)
 
     @field_validator("outcome")

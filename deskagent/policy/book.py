@@ -64,6 +64,10 @@ class PolicyBook:
     def handoff_queue(self) -> str:
         return self.rules.handoff_queue
 
+    @property
+    def security_queue(self) -> str:
+        return self.rules.security_queue
+
     def rule(self, rule_id: str) -> RuleRef | BlockedRule:
         found = next((rule for rule in self.rules.rules if rule.rule_id == rule_id), None)
         if found is None:

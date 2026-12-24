@@ -70,6 +70,7 @@ class CallLine:
             if opened.session is not None and opened.session.verified:
                 signed_in = opened.session.employee_id
                 guard.verification.signed_in(signed_in)
+                guard.learn_who_is_verified()
             return CallOpening(
                 call_id=opened.call_id,
                 started_at=opened.started_at,
@@ -147,6 +148,7 @@ class AgentLine:
             if status.call_id != guard.call_id:
                 raise Blocked(BlockReason.WRONG_CALL)
             guard.verification.status_names(status.verified_employee_id)
+            guard.learn_who_is_verified()
             return status
 
     async def verify(self, context: CallContext, employee_id: EmployeeId) -> VerificationReply:
@@ -171,6 +173,7 @@ class AgentLine:
                 raise
             finally:
                 guard.verification.settle(outcome)
+                guard.learn_who_is_verified()
 
     async def may_read_back(self, slot: Slot, value: str) -> bool:
         guard = self._guard

@@ -10,6 +10,8 @@ decision = await triage.decide(context, facts, need_number, book, verified_calle
 decision = await triage.decide(context, facts, need_number, book, verified_caller, declined=True)
 ```
 
+`PluggedInTriage` fits Triage to the [orchestrator](orchestrator.md). Its `urgent` finds no compromise until VOI-23. It adds the `case_type` seen so far to every `NeedMore`, so a call that ends early still reports one.
+
 `decide` returns a `Proceed`, a `NeedMore` or a `HandOff`. It never raises for a record problem. It raises `UnknownNeed` only when asked about a need the facts do not hold.
 
 | Kind of need | How it is told apart | Decision |
@@ -58,6 +60,10 @@ A caller's no applies only to a note. `declined=True` on a new request changes n
 ## Details Triage will not use
 
 A ticket number, workspace, access level, principal or deadline that is only `heard` returns `NeedMore` for that slot before any read. `confirmed` and `keyed` details are used, except an affected count or a deadline, which must be `confirmed`: the write guard accepts nothing else.
+
+## What the caller is told
+
+A decision about a ticket the caller may hear about carries a `ticket_status`: the reference, the state and who owns the next step. It is filled only after the authority check.
 
 ## A request for someone else
 

@@ -9,6 +9,7 @@ from deskagent.contracts import (
     Outcome,
     Proceed,
     Ticket,
+    TicketStatus,
 )
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.domain.triage.rules import cannot_decide, cite
@@ -40,5 +41,10 @@ def decide_status(case: StatusCase, book: PolicyBook, config: TriageConfig) -> D
         next_owner=case.ticket.assignee_group,
         reference=case.ticket.ticket_ref,
         service_id=case.ticket.subject_id,
+        ticket_status=TicketStatus(
+            ticket_ref=case.ticket.ticket_ref,
+            state=case.ticket.state,
+            owner=case.ticket.assignee_group,
+        ),
         rules=rules,
     )

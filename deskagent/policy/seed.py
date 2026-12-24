@@ -23,6 +23,7 @@ def seed_rule_file(
     texts: Mapping[str, str],
     families: Mapping[str, Sequence[str]],
     handoff_queue: str,
+    security_queue: str,
 ) -> dict[str, object]:
     """One rule for each section of the newest policy in each family, in a fixed order.
 
@@ -34,6 +35,7 @@ def seed_rule_file(
     newest = sorted(family[-1] for family in families.values())
     return {
         "handoff_queue": handoff_queue,
+        "security_queue": security_queue,
         "families": {name: list(family) for name, family in families.items()},
         "headers": {policy_id: section_hash(sections[policy_id][HEADER]) for policy_id in members},
         "sections": {

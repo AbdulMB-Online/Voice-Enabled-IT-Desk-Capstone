@@ -95,6 +95,10 @@ _CASE_OF = {
 }
 
 
+def case_type_of(need: Need, config: TriageConfig) -> CaseType:
+    return _CASE_OF[classify_need(need, config.status_words, config.access_words)]
+
+
 class Triage:
     def __init__(self, ports: TriagePorts, config: TriageConfig) -> None:
         self._ports = ports

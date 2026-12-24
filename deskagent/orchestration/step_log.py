@@ -1,0 +1,45 @@
+"""One call's step log, kept for the Critic now and for the records store."""
+
+import logging
+
+from deskagent.contracts import Agent, CallId, ResolutionStep, StepDetail, StepResult
+from deskagent.ports import Clock, PortError, RecordsWriter
+
+_logger = logging.getLogger(__name__)
+
+
+class StepLog:
+    def __init__(self, call_id: CallId, records: RecordsWriter, clock: Clock) -> None:
+        self._call_id = call_id
+        self._records = records
+        self._clock = clock
+        self._steps: list[ResolutionStep] = []
+
+    @property
+    def steps(self) -> tuple[ResolutionStep, ...]:
+        return tuple(self._steps)
+
+    async def add(
+        self,
+        actor: Agent,
+        detail: StepDetail,
+        *,
+        evidence: tuple[str, ...] = (),
+        result: StepResult = StepResult.OK,
+    ) -> None:
+        """A store that is down loses history, which is no reason to fail the caller."""
+        step = ResolutionStep(
+            seq=len(self._steps) + 1,
+            at=self._clock.now(),
+            actor=actor,
+            detail=detail,
+            evidence_ids=evidence,
+            result=result,
+        )
+        self._steps.append(step)
+        try:
+            await self._records.append_step(self._call_id, step)
+        except PortError:
+            _logger.warning(
+                "could not save a step: %s", detail.kind.value, extra={"call_id": self._call_id}
+            )

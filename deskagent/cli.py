@@ -1,24 +1,25 @@
-"""Command line entry point. VOI-8 adds the command that works the call queue."""
+"""Command line entry point."""
 
 import argparse
+import asyncio
 import logging
+import shutil
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
-from deskagent.bootstrap import bootstrap
+from deskagent.bootstrap import DeskTeam, bootstrap, work_queue
+from deskagent.orchestration.queue_runner import QueueAlreadyWorked
+from deskagent.ports import PortError, RunFolderError
 from deskagent.settings import ConfigError, Settings, load_settings
 
-EXIT_BAD_CONFIG = 2
+EXIT_UNFINISHED = 1  # a call has no result or is still open, or --out could not be written
+EXIT_BAD_CONFIG = 2  # nothing was worked
+EXIT_STOPPED = 130  # Ctrl-C, as a shell reports it
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="deskagent", description="Voice IT service desk")
-    commands = parser.add_subparsers(dest="command", required=True)
-    check = commands.add_parser("check-config", help="load the configuration and stop")
-    check.add_argument("--mode", help="offline, live or deployed (or set DESK_MODE)")
-    check.add_argument("--service-url", help="the desk service (or set DESK_SERVICE__URL)")
-    arguments = parser.parse_args(argv)
-
+    arguments = _parse(argv)
     try:
         settings: Settings = load_settings(mode=arguments.mode, service_url=arguments.service_url)
     except ConfigError as error:
@@ -26,10 +27,63 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_BAD_CONFIG
 
     bootstrap(settings, stream=sys.stderr)
+    if arguments.command == "run":
+        return _run(settings, arguments.run_dir, arguments.out, recover=arguments.recover)
     logging.getLogger("deskagent").info(
         "configuration is valid: mode=%s service=%s", settings.mode, settings.service.url
     )
     return 0
+
+
+def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="deskagent", description="Voice IT service desk")
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check-config", help="load the configuration and stop")
+    run = commands.add_parser("run", help="work the call queue and write the submission")
+    for command in (check, run):
+        command.add_argument("--mode", help="offline, live or deployed (or set DESK_MODE)")
+        command.add_argument("--service-url", help="the desk service (or set DESK_SERVICE__URL)")
+    run.add_argument(
+        "--run-dir", type=Path, required=True, help="a new folder for this run's results"
+    )
+    run.add_argument("--out", type=Path, help="also copy the submission here")
+    run.add_argument(
+        "--recover",
+        action="store_true",
+        help="finish the run in --run-dir after a crash; interrupted calls are handed off",
+    )
+    return parser.parse_args(argv)
+
+
+def _run(settings: Settings, folder: Path, out: Path | None, *, recover: bool) -> int:
+    try:
+        report, submission = asyncio.run(work_queue(settings, folder, recover=recover))
+    except (RunFolderError, QueueAlreadyWorked, PortError) as error:
+        print(f"run error: {error}", file=sys.stderr)
+        return EXIT_BAD_CONFIG
+    except KeyboardInterrupt:
+        print("stopped: use --recover with the same --run-dir to finish the run", file=sys.stderr)
+        return EXIT_STOPPED
+
+    copied = out is None or _copied(submission, out)
+    print(f"submission: {submission}")
+    print(f"calls: {len(report.entries)}")
+    print(f"handed off after an interruption: {len(report.interrupted)}")
+    print(f"unfinished: {len(report.unfinished)}")
+    print(f"stand-ins: {', '.join(sorted(DeskTeam.stand_ins)) or 'none'}")
+    print("model: none yet, so a need that has to ask one is handed off")
+    return EXIT_UNFINISHED if report.unfinished or not copied else 0
+
+
+def _copied(submission: Path, out: Path) -> bool:
+    try:
+        shutil.copyfile(submission, out)
+    except OSError:
+        print(
+            "the submission could not be copied to --out: it is in the run folder", file=sys.stderr
+        )
+        return False
+    return True
 
 
 if __name__ == "__main__":

@@ -7,7 +7,9 @@ ports = call.ports_for(Agent.TICKET)
 ticket = Ticket(TicketPorts(ports.tickets, ports.incidents, ports.writes))  # one per call
 ```
 
-## For the Orchestrator (VOI-8)
+## For the Orchestrator
+
+`PluggedInTicket` fits Ticket to the [orchestrator](orchestrator.md). The result types are in `contracts/`.
 
 1. `ticket.propose(decision, facts)` gives a `WriteProposal`, or `None` when nothing is written.
 2. Ask the caller about `proposal.action`, record the answer, and have the Critic record a verdict on the proposal.
@@ -17,7 +19,7 @@ ticket = Ticket(TicketPorts(ports.tickets, ports.incidents, ports.writes))  # on
 |---|---|---|
 | `Written` | Recorded. `reference` is what the call reports | Log the step |
 | `Rebuild` | The text was blocked and nothing was sent | Have the Critic review `proposal`, then send it. The caller's yes still holds |
-| `HandedOff` | Not written, or not provably written | Report `secure_handoff` with no reference. `receipt` is `None` if the handoff could not be confirmed |
+| `HandedOff` | Not written, or not provably written | Report `secure_handoff` with no reference. `receipt` is `None` if the handoff could not be confirmed. `never_left` is true when the service was never reached, so it is safe to try later |
 
 `send` raises `Blocked` when an approval is missing or out of date, and nothing was sent.
 
@@ -33,5 +35,6 @@ ticket = Ticket(TicketPorts(ports.tickets, ports.incidents, ports.writes))  # on
 
 ## Limits
 
-- A call that crashes mid-write is not resumed. The journal still says pending, which stops a resend.
+- A call that crashes mid-write is not resumed. The journal still says pending, which stops a resend, and recovery hands the call off.
+- Nothing can be reworded until VOI-24. After a Critic refusal the same action gives the same proposal, and the call is handed off.
 - Lookups are read once. VOI-6 adds retries under the gateway.

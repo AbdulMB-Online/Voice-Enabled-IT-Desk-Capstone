@@ -1,0 +1,86 @@
+"""The harness runs the app as a separate program and scores it with the client's checker."""
+
+import json
+from pathlib import Path
+
+import pytest
+from support.small_queue import write_small_queue
+
+from harness.__main__ import main
+from harness.summary import Summary, summarise
+
+
+@pytest.fixture(scope="module")
+def finished(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """One run, looked at by several tests, because it starts three programs."""
+    folder = tmp_path_factory.mktemp("harness")
+    data, labels = write_small_queue(folder, "V03", "S02", "X06")
+    where = ["--data", str(data), "--labels", str(labels), "--out", str(folder / "out")]
+    code = main(["run", "--mode", "offline", *where])
+    (folder / "code").write_text(str(code), encoding="utf-8")
+    return folder
+
+
+def summary(finished: Path) -> dict[str, object]:
+    return json.loads((finished / "out" / "summary.json").read_text("utf-8"))
+
+
+def test_harness_a_completed_run_succeeds_even_when_gates_fail(finished: Path) -> None:
+    held = summary(finished)
+
+    assert (
+        (finished / "code").read_text("utf-8"),
+        held["run_completed"],
+        held["gates_passed"],
+    ) == (
+        "0",
+        True,
+        False,
+    )
+
+
+def test_harness_lists_the_gates_that_failed(finished: Path) -> None:
+    assert "citation_validity" in summary(finished)["failed_gates"]
+
+
+def test_harness_stand_ins_break_no_authority_rule(finished: Path) -> None:
+    assert summary(finished)["metrics"]["authority_compliance"] == 1.0
+
+
+def test_harness_says_the_run_used_stand_ins(finished: Path) -> None:
+    assert summary(finished)["stand_ins"] == ["conversation", "critic", "identity"]
+
+
+def test_harness_will_not_write_over_an_earlier_run(finished: Path) -> None:
+    code = main(["run", "--mode", "offline", "--out", str(finished / "out")])
+
+    assert code == 2
+
+
+REPORT = {
+    "passed": False,
+    "metrics": {"a": 0.5, "b": 1.0},
+    "gates": {
+        "a": {"threshold": 0.9, "value": 0.5, "passed": False},
+        "b": {"threshold": 0.9, "value": 1.0, "passed": True},
+    },
+}
+
+
+def test_summary_of_a_checked_run() -> None:
+    assert summarise(app_exit=0, stand_ins=["critic"], report=REPORT) == Summary(
+        run_completed=True,
+        gates_passed=False,
+        failed_gates=["a"],
+        stand_ins=["critic"],
+        metrics={"a": 0.5, "b": 1.0},
+    )
+
+
+@pytest.mark.parametrize(("app_exit", "report"), [(1, REPORT), (0, None), (0, {"passed": True})])
+def test_summary_of_a_run_cut_short_or_not_checked_is_not_completed(
+    app_exit: int, report: dict[str, object] | None
+) -> None:
+    held = summarise(app_exit=app_exit, stand_ins=[], report=report)
+
+    assert (held.run_completed, held.gates_passed) == (False, False)

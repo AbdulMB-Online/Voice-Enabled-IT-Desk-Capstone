@@ -163,9 +163,11 @@ make install    # uv sync --locked; uv provides Python 3.11
 make check      # what CI runs: lint, mypy --strict, import rules, tests with coverage, build-set check
 make format     # ruff format and safe fixes
 make docker-check  # make check in a container with no network (docs/components/docker.md)
+make harness-run   # python -m harness run --mode offline: fresh service, whole build set, checker
 uv run python -m deskagent.cli check-config --mode offline --service-url http://127.0.0.1:8770
+uv run python -m deskagent.cli run --mode offline --service-url URL --run-dir NEW_DIR [--out FILE] [--recover]
 ```
 
 The mode and the service URL have no default (`docs/components/config.md`).
 
-**Added as the build progresses** (keep this list current as tools appear): `python -m harness run --mode {offline|live|deployed}`, `python -m deskagent.cli run --mode ... --service-url ...`.
+**Added as the build progresses** (keep this list current as tools appear): `python -m harness run` with `--mode live` and `--mode deployed`. How runs and recovery work: `docs/components/orchestrator.md`.

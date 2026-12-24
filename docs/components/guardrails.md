@@ -49,11 +49,12 @@ When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReas
 - To ask about a write, pass it as `about`. Silence, a hang-up or an interruption cannot be a yes, so ask again.
 - `HeardReply.turn` is the turn number that goes into `Confirmation`.
 
-## For the Orchestrator (VOI-8)
+## For the Orchestrator
 
 - Give every new `CallFacts` to `facts_are` before anything uses it. A change needs a higher revision, and cancels both approvals.
 - `hand_off` always has something to send. It uses the fixed text for the reason if the summary is blocked or the journal is down.
-- The mock service queues only 5 new connections and refuses the rest, so limit how many calls run together.
+- Once a caller is verified, their own employee ID counts as a known number.
+- The mock service queues only 5 new connections and refuses the rest, so `calls.at_once` limits how many calls run together.
 
 ## For Ticket (VOI-21)
 

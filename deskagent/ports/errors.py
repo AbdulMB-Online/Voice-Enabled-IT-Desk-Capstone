@@ -107,3 +107,7 @@ class TurnOutcomeUnknown(TransportFailure):
 
 class UnexpectedReply(PortError):
     message = "the service answered a read in a way we do not understand"
+
+
+class RunFolderError(Exception):
+    """A run's folder cannot be used, so no call was touched. The message is safe to print."""

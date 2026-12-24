@@ -255,7 +255,7 @@ async def test_send_offers_plain_text_when_the_text_is_blocked() -> None:
     result = await send(world, facts, proposal)
 
     assert result == Rebuild(
-        world.proposal(NOTE, "Added by the voice desk at the caller's request.")
+        proposal=world.proposal(NOTE, "Added by the voice desk at the caller's request.")
     )
 
 
@@ -351,7 +351,10 @@ async def test_hand_off_that_fails_has_no_receipt() -> None:
     result = await agent(world).hand_off(decision())
 
     assert result == HandedOff(
-        QueueId("Q-APP-FOLLOWUP"), HandoffReason.NOT_AUTHORIZED, receipt=None
+        queue=QueueId("Q-APP-FOLLOWUP"),
+        reason=HandoffReason.NOT_AUTHORIZED,
+        receipt=None,
+        never_left=True,
     )
 
 
@@ -483,6 +486,16 @@ async def test_hand_off_whose_answer_is_lost_is_not_sent_again() -> None:
     await agent(world).hand_off(decision())
 
     assert broken.calls == ["hand_off"]
+
+
+async def test_hand_off_whose_answer_is_lost_may_have_left() -> None:
+    world = GuardedWorld()
+    broken = Faulty(world.service.handoffs, hand_off=[ServiceUnreachable(), WriteAnswerLost()])
+    world.service = replace(world.service, handoffs=broken)
+    world.connect()
+    await world.started()
+
+    assert not (await agent(world).hand_off(decision())).never_left
 
 
 @pytest.mark.parametrize(

@@ -39,6 +39,7 @@ def rule_entry(rule_id: str, policy_id: str, section: str, texts: dict[str, str]
 def rule_file_data(texts: dict[str, str] = TEXTS) -> dict[str, object]:
     return {
         "handoff_queue": "Q-APP-FOLLOWUP",
+        "security_queue": "Q-SECOPS",
         "families": {"triage": [OLD_ID, NEW_ID], "other": [OTHER_ID]},
         "headers": {
             policy_id: section_hash(split_sections(text)["0"]) for policy_id, text in texts.items()

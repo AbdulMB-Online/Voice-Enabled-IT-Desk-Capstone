@@ -21,6 +21,7 @@ from deskagent.contracts import (
     Slot,
     Ticket,
     TicketAction,
+    TicketStatus,
     TicketType,
 )
 from deskagent.domain.triage.access_history import AccessHistory, History, classify_history
@@ -100,6 +101,11 @@ def _note_on(case: AccessCase, book: PolicyBook, existing: Ticket) -> Decision:
         next_owner=existing.assignee_group,
         reference=existing.ticket_ref,
         service_id=case.resource.resource_id,
+        ticket_status=TicketStatus(
+            ticket_ref=existing.ticket_ref,
+            state=existing.state,
+            owner=existing.assignee_group,
+        ),
         rules=rules,
     )
 

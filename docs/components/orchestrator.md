@@ -1,0 +1,91 @@
+# Orchestrator, queue runner and harness
+
+Works each call from the first word to the goodbye, and the whole queue. Why it works this way: [VOI-8](../adr/VOI-8-orchestrator.md).
+
+## Run it
+
+```sh
+make harness-run        # fresh service, whole build set, then the checker
+uv run python -m harness run --mode offline [--data DIR --labels FILE --out NEW_DIR --require-gates]
+uv run python -m deskagent.cli run --mode offline --service-url URL --run-dir NEW_DIR [--out FILE]
+uv run python -m deskagent.cli run ... --run-dir SAME_DIR --recover     # after a crash or Ctrl-C
+```
+
+| Exit code | `deskagent.cli run` | `harness run` |
+|---|---|---|
+| 0 | Every call has a result and is closed | The run was completed, whatever it scored |
+| 1 | A call is unfinished, or `--out` could not be written | The run failed, or a gate did with `--require-gates` |
+| 2 | Nothing was worked | It could not start |
+| 130 | Ctrl-C | |
+
+The harness writes to `.state/harness/<time>/`. Read `summary.json` first: it keeps `run_completed` apart from `gates_passed` and names the stand-ins. Recovery needs the run folder and the service state of the run it finishes, and refuses a folder that knows nothing of the calls already started. A run folder that another run is using is refused too.
+
+## Plugging in your agent
+
+The interfaces are in `deskagent/ports/agents.py`. Your agent is made once for each call from a `CallSetup`, and holds only its own guarded ports. Replace the stand-in in `DeskTeam` in `bootstrap.py`, and take its name out of `stand_ins`.
+
+| Agent | Methods | Ticket |
+|---|---|---|
+| Conversation | `open`, `pursue`, `finish` | VOI-13, VOI-14, VOI-16 |
+| Identity | `identify` | VOI-15 |
+| Triage | `urgent`, `decide` | plugged in; `urgent` finds nothing until VOI-23, and there is no model until VOI-7 |
+| Ticket | `propose`, `send`, `hand_off` | plugged in |
+| Critic | `review` | VOI-10 |
+
+Raise a `PortError` when you cannot go on. That need is handed off, and the next one is still worked. After a security concern, the call goes to `Q-SECOPS` instead.
+
+### Conversation
+
+`pursue(goal, facts)` returns a `GoalResult`, always with the latest facts and a higher revision if anything changed. The orchestrator records the facts and the caller's answer. You don't.
+
+| `end` | When | What follows |
+|---|---|---|
+| `REACHED` | The goal was met. `confirmation` for a write, `attempt` for a step | Carry on |
+| `DECLINED` | The caller said no to the write. Give the `confirmation` | Triage is told once |
+| `CHANGED` | The caller changed or added something, to any need | Triage is asked again. A settled need is reopened, or passed to a person if its record is written |
+| `UNRESOLVED` | The caller named something you can't place. Give their words | Triage may look it up |
+| `GAVE_UP` | `goal.tries` were used | The need is handed off |
+| `SECURITY_CONCERN` | It may be a compromised account | The call ends in a handoff to `Q-SECOPS` |
+| `SILENT`, `HUNG_UP` | The caller is gone | The call ends |
+
+`AgreeToWrite.ticket_status` is what to tell the caller about their ticket before asking about the write.
+
+`finish(ending, facts)` tells the caller how each need in `ending.needs` ended and says goodbye. Give the `ticket_status` when there is one, in plain words. Promise a follow-up on a need only when its `handed_off` is true. One turn is kept back to close the call, so a long goodbye is cut short.
+
+### Identity
+
+`identify(facts)` is called once, with a confirmed or keyed employee number. Make the second attempt yourself, when the policy allows one. App callers who are signed in never reach you.
+
+### Critic
+
+Record your verdict with `approvals.critic_answered`, then return it. The proposal's fingerprint must match.
+
+## Trying it in a test
+
+`CallTest` in `tests/support/calls.py` works one call through the real orchestrator, gateway and Ticket. List the decisions, goal results and refusals you want:
+
+```python
+test = CallTest(decisions=[wants(Slot.RESOURCE), proceed()], refusals=[(CriticCode.WRONG_FIELDS,)])
+entry = await test.work()
+assert test.writes == [("handoff", "Q-APP-FOLLOWUP")]
+```
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Start, finish and close one call | `orchestration/orchestrator.py` |
+| The order of steps and both loops | `orchestration/call_work.py` |
+| Turn, step and no-progress limits | `orchestration/limits.py`, settings under `calls` |
+| One handoff for each queue | `orchestration/handoffs.py` |
+| Records of one call | `graph/overlay.py` |
+| The queue, and crash recovery | `orchestration/queue_runner.py`, `recovery.py` |
+| What a call reports | `domain/call/report.py` |
+| Which needs a correction reopens | `domain/call/changes.py` |
+| The run folder | `adapters/files/` |
+
+## Limits
+
+- The harness runs offline only. `live` and `deployed` need the model adapter (VOI-7).
+- Citations are empty until VOI-24, so both citation gates fail.
+- Steps and traces are in memory until VOI-9.
