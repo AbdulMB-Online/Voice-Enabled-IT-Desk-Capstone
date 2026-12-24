@@ -27,6 +27,19 @@ It exits 0 when the configuration is valid and 2 with a `config error:` line whe
 4. Type secrets as `SecretStr`. Set them in the environment only; a YAML file that holds one stops the app. The log redactor picks them up by type.
 5. Call `get_secret_value()` only inside `adapters/`. A test enforces this.
 
+## Call limits
+
+| Under `calls` | Default | What it limits |
+|---|---|---|
+| `at_once` | 4 | Calls worked together |
+| `tries_per_detail` | 3 | Tries for one detail |
+| `turns` | 30 | Turns on one call |
+| `turns_to_finish` | 3 | Turns kept for the goodbye |
+| `steps` | 60 | Steps the orchestrator takes on one call |
+| `rounds_without_progress` | 3 | Times Triage is asked the same thing |
+
+Reaching one hands the call off.
+
 ## Logging
 
 `bootstrap` makes one JSON handler the only log handler. It removes known secret values from the message, traceback and stack, and also catches uncaught errors. Pass `extra={"call_id": ...}` to tag a line with its call.

@@ -18,10 +18,11 @@
 | The step log | `ResolutionStep` | the class |
 | What the agent says | one class per act | `AGENT_TURN` |
 | What the stores hold | `Dependencies`, `CallRecord`, `CallSteps`, `IncidentSignal`, `JournalEntry` | the class |
+| What a run keeps on disk | `RunInfo`, `CallCheckpoint` | the class |
 | A trace | `TraceEvent` | `TraceEvent` |
 | One submission entry | `SubmissionEntry`, `Citation` | the class |
 
-One example of each, apart from the stores, traces and agent requests, is in `deskagent/contracts/examples/`, telling `CALL-B011`. The `section_hash` there is a placeholder. The real one is defined in [policy](policy.md).
+One example of each, apart from the stores, traces, agent requests and run files, is in `deskagent/contracts/examples/`, telling `CALL-B011`. The `section_hash` there is a placeholder. The real one is defined in [policy](policy.md).
 
 ## Things to know when using them
 

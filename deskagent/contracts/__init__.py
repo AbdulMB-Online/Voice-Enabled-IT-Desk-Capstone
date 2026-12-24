@@ -122,6 +122,7 @@ from deskagent.contracts.review import (
     CriticVerdict,
     Receipt,
 )
+from deskagent.contracts.run import CallCheckpoint, RunInfo
 from deskagent.contracts.service_records import (
     Article,
     ArticleSummary,
@@ -241,6 +242,7 @@ __all__ = [
     "BlockReason",
     "Building",
     "BuildingId",
+    "CallCheckpoint",
     "CallContext",
     "CallEnding",
     "CallFacts",
@@ -357,6 +359,7 @@ __all__ = [
     "ReviewRequest",
     "RoutingTargets",
     "RuleRef",
+    "RunInfo",
     "SendResult",
     "Service",
     "ServiceId",

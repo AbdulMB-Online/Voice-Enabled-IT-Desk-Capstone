@@ -12,6 +12,7 @@ from deskagent.ports.caller import (
     CallQueue,
 )
 from deskagent.ports.catalog import CatalogReader
+from deskagent.ports.checkpoints import Checkpoints
 from deskagent.ports.clock import Clock
 from deskagent.ports.directory import DirectoryReader
 from deskagent.ports.errors import (
@@ -77,6 +78,7 @@ __all__ = [
     "CallerChannel",
     "CallerNotVerified",
     "CatalogReader",
+    "Checkpoints",
     "Clock",
     "ConversationAgent",
     "CriticAgent",
