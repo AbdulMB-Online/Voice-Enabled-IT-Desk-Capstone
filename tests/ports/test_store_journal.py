@@ -1,10 +1,20 @@
+from pathlib import Path
+
 import pytest
-from support.stores import StoreHarness
+from support.stores import FileJournalHarness, MemoryHarness, StoreHarness
 
 from deskagent.contracts import CallId, JournalEntry, JournalState, WriteKind
 from deskagent.ports import StoreConflict, StoreUnavailable
 
 CALL = CallId("CALL-1")
+
+
+@pytest.fixture(params=["memory", "files"])
+def stores(request: pytest.FixtureRequest, tmp_path: Path) -> StoreHarness:
+    """The run folder keeps a journal of its own, so a crash cannot lose it."""
+    return MemoryHarness() if request.param == "memory" else FileJournalHarness(tmp_path)
+
+
 PENDING = JournalEntry(call_id=CALL, key="key-1", kind=WriteKind.TICKET, target="RES-1")
 
 COMMITTED, UNKNOWN, NOT_RECORDED = (

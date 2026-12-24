@@ -1,0 +1,106 @@
+"""A whole queue worked over the fake service, which can be stopped and picked up again."""
+
+from collections.abc import Callable
+from pathlib import Path
+
+from deskagent.adapters.caller_text import screen_events
+from deskagent.adapters.clock import FixedClock
+from deskagent.adapters.fake import FakeDesk, fake_ports
+from deskagent.adapters.files import create_run, reopen_run
+from deskagent.adapters.memory import MemoryStores
+from deskagent.agents.plugged_in import PluggedInTicket
+from deskagent.contracts import Agent, CallId, EmployeeId, QueueId
+from deskagent.graph.overlay import Overlays
+from deskagent.guardrails.gateway import GuardGateway
+from deskagent.orchestration.orchestrator import Orchestrator
+from deskagent.orchestration.queue_runner import QueueRunner, RunReport
+from deskagent.orchestration.recovery import InterruptedCalls
+from deskagent.orchestration.team import CallAgents, CallSetup
+from support.book import real_book
+from support.call_agents import (
+    SIGNED_IN,
+    ScriptedConversation,
+    ScriptedCritic,
+    ScriptedIdentity,
+    ScriptedTeam,
+    ScriptedTriage,
+    handoff,
+    the_facts,
+)
+from support.calls import WillingCaller
+from support.gateway import STARTED
+from support.limits import limits
+from support.loader import load_world
+from support.stores import INFO
+from support.world import SCRIPTS, small_dataset
+
+CALLS = tuple(CallId(call) for call in SCRIPTS)
+
+
+class QueueTest:
+    """The desk outlives a crash, as the real service does. The runner and its memory do not."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder / "run"
+        self.desk = FakeDesk(load_world(small_dataset()))
+        for call_id, script in SCRIPTS.items():
+            self.desk.set_caller(CallId(call_id), EmployeeId(script["caller"]))
+        self.caller = WillingCaller(self.desk)
+        self.service = fake_ports(self.desk, self.caller)
+        self.overlays = Overlays()
+        self.make: Callable[[CallSetup], CallAgents] = self.hands_off
+        self.at_once = 4
+
+    def hands_off(self, setup: CallSetup) -> CallAgents:
+        facts = the_facts().model_copy(update={"call_id": setup.call_id})
+        return CallAgents(
+            conversation=ScriptedConversation(setup.ports_for(Agent.CONVERSATION), facts),
+            identity=ScriptedIdentity(SIGNED_IN),
+            triage=ScriptedTriage(handoff()),
+            ticket=PluggedInTicket(setup.ports_for(Agent.TICKET), setup.call_id, setup.book),
+            critic=ScriptedCritic(setup.ports_for(Agent.CRITIC)),
+        )
+
+    async def run(self, *, recover: bool = False) -> RunReport:
+        self.run_folder = (reopen_run if recover else create_run)(self.folder, INFO)
+        stores = MemoryStores().ports()
+        clock = FixedClock(STARTED)
+        checkpoints, journal = self.run_folder.checkpoints, self.run_folder.journal
+        gateway = GuardGateway(
+            self.service,
+            journal=journal,
+            traces=stores.traces,
+            clock=clock,
+            screen_events=screen_events,
+        )
+        settings = limits(at_once=self.at_once)
+        runner = QueueRunner(
+            queue=self.service.queue,
+            orchestrator=Orchestrator(
+                gateway=gateway,
+                team=ScriptedTeam(self.make),
+                overlays=self.overlays,
+                checkpoints=checkpoints,
+                records=stores.record_writes,
+                clock=clock,
+                book_for=real_book,
+                settings=settings,
+            ),
+            interrupted=InterruptedCalls(
+                gateway=gateway,
+                checkpoints=checkpoints,
+                journal=journal,
+                records=stores.record_writes,
+                clock=clock,
+                follow_up=QueueId("Q-APP-FOLLOWUP"),
+            ),
+            checkpoints=checkpoints,
+            at_once=self.at_once,
+        )
+        return await runner.run(recover=recover)
+
+    def handoffs(self) -> list[str]:
+        return sorted(write.call_id for write in self.desk.writes if write.kind == "handoff")
+
+    def pushes(self) -> int:
+        return sum(self.desk.state(call).attempts for call in CALLS)

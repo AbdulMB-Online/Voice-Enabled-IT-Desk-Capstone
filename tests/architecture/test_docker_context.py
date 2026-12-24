@@ -25,6 +25,7 @@ def test_docker_context_allows_only_what_the_checks_read() -> None:
         "uv.lock",
         "env.example",
         "deskagent",
+        "harness",
         "tests",
         "scripts",
         "tools",

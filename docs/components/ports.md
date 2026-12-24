@@ -27,6 +27,8 @@ The stores are grouped in `StorePorts`:
 | `WriteJournal` | Each write, before it is sent and after | `journal` |
 | `TraceSink`, `TraceReader` | What happened on a call | `traces`, `trace_reads` |
 
+`Checkpoints` holds each call's result, so a run can be finished after a crash. It and the journal are kept in memory for tests, and in the run folder (`adapters/files/`) for a real run. The interfaces of the agents themselves are in `ports/agents.py`: see [orchestrator](orchestrator.md).
+
 ## Using them
 
 - Every method is `async` and takes a context first: `CallContext(call_id=..., client=Agent.TRIAGE)`, or `RequestContext(client=...)` for reference records outside a call.

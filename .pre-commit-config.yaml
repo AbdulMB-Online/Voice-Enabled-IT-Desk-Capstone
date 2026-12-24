@@ -6,10 +6,10 @@ repos:
         entry: uv run ruff check
         language: system
         types: [python]
-        files: ^(deskagent|tests)/
+        files: ^(deskagent|harness|tests)/
       - id: ruff-format
         name: ruff format
         entry: uv run ruff format --check
         language: system
         types: [python]
-        files: ^(deskagent|tests)/
+        files: ^(deskagent|harness|tests)/

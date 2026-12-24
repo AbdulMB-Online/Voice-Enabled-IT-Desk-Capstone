@@ -18,7 +18,7 @@ The person who writes tickets (Sanket) does not write the Critic that checks the
 
 ## Order of work
 
-Abdul's tickets are in the order that unblocks the others. Voice and the full evals come last. Unit tests, and the checker once calls run end to end, are part of every ticket and do not wait for the evals.
+Abdul's tickets are in the order that unblocks the others. Voice and the full evals come last, then the live graph view (VOI-28). Unit tests, and the checker once calls run end to end, are part of every ticket and do not wait for the evals.
 
 ### Abdul
 
@@ -31,11 +31,12 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-5 | Guard gateway: allowed calls, authority check, confirmation ledger, secret filter | VOI-3, VOI-4 | Every blocked case in the guardrail tests is blocked before a request leaves | Done |
 | VOI-6 | Timeouts, retries with jitter, circuit breakers | VOI-2 | Tests show retries never stack and scripted 403, 429, 503 and 504 responses never trip a breaker | To do |
 | VOI-7 | LLM adapter with fallback models, and the prompt loader | VOI-4, VOI-6 | Every role has at least one fallback. Killing the first model moves to the next, and the trace shows which one answered | To do |
-| VOI-8 | Orchestrator, running on stubs, plus the queue runner | VOI-4, VOI-5 | The 13 steps and both loops run on stubs. The checker runs from one command | To do |
+| VOI-8 | Orchestrator, running on stubs, plus the queue runner and the per-call overlay | VOI-4, VOI-5 | The 13 steps and both loops run on stubs. The checker runs from one command. The overlay is empty after hangup, and two calls running together never see each other's records | In review |
 | VOI-9 | Database: graph, call records, traces | VOI-4 | PostgreSQL passes the same contract tests as the in-memory stores | To do |
 | VOI-10 | Critic, replacing the always-yes stub | VOI-7, VOI-8 | A bad write is refused. A second no hands the call off. No model available means no write | To do |
 | VOI-11 | Fallback behaviour when a dependency is down | VOI-6, VOI-8 | Every row of the degradation table has a passing fault test | To do |
 | VOI-12 | Live voice | VOI-8, VOI-16 | A build-set call, read aloud by a person, changes the outcome after an interruption or correction | To do |
+| VOI-28 | Live graph view, a page in the dashboard. Do this last | VOI-8, VOI-9, VOI-18, VOI-22 | During a build-set incident call, the page lights up the path from service to incident. Overlay nodes are gone after hangup, and no private field reaches the page | To do |
 
 ### Dheepthi
 
@@ -66,7 +67,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 1. **CALL-B001 and CALL-B011 end to end:** VOI-8, VOI-14, VOI-15, VOI-20, VOI-21. B001 is a phone call that adds a note to a ticket, so the caller must be verified first. B011 is a new request with a misheard workspace name
 2. **CALL-B033 end to end:** adds VOI-16, VOI-22. A phone call where the caller interrupts to say others are affected too
 3. **All 355 build-set calls pass every gate in the checker:** adds VOI-10, VOI-23, VOI-24. The always-yes Critic stub must be gone by now. Then run the hidden 49 calls once
-4. **Finished:** VOI-11, VOI-12, VOI-17, VOI-18, VOI-25, VOI-26, then an unattended rehearsal on a clean machine by all three, ending with the hidden 49 calls
+4. **Finished:** VOI-11, VOI-12, VOI-17, VOI-18, VOI-25, VOI-26, VOI-28, then an unattended rehearsal on a clean machine by all three, ending with the hidden 49 calls
 
 ## While VOI-2 to VOI-4 are in progress
 
