@@ -26,6 +26,7 @@ def test_docker_context_allows_only_what_the_checks_read() -> None:
         "env.example",
         "deskagent",
         "tests",
+        "scripts",
         "tools",
         "evals",
         "data/build",
