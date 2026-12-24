@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 
+from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
     AccessLevel,
     Employee,
@@ -30,6 +31,7 @@ CONFIG = TriageConfig(
     access_words=frozenset({"access"}),
     access_group=GroupId("GRP-ACCESS"),
     symptom_codes=frozenset({"save_failure", "slow_response"}),
+    security=load_triage_config().security,
 )
 
 

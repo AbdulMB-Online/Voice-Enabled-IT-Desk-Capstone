@@ -20,5 +20,34 @@
     "no_audio",
     "no_display",
     "access_missing"
-  ]
+  ],
+  "security": {
+    "secrets": ["withheld", "password", "passwords", "passcode", "passcodes", "passphrase", "pin", "otp", "code", "codes", "token", "secret", "credential", "credentials", "login details", "pass word", "pass words", "pass phrase", "recovery key", "recovery keys", "recovery phrase", "recovery phrases", "recovery words", "recovery answer", "recovery answers", "backup key", "backup keys", "backup phrase", "backup phrases", "backup words", "backup answer", "backup answers", "security key", "security keys", "security phrase", "security phrases", "security words", "security answer", "security answers", "seed key", "seed keys", "seed phrase", "seed phrases", "seed words", "seed answer", "seed answers"],
+    "fault_words": ["error", "status", "fault", "exit", "stop"],
+    "handed_over": ["gave", "given", "give", "told", "tell", "shared", "sent", "read", "forwarded", "disclosed", "showed", "stole", "stolen", "took", "taken"],
+    "typed_in": ["typed", "entered", "put"],
+    "suspicious": ["fake", "scam", "phishing", "popup", "pop up", "odd", "strange", "suspicious", "unknown"],
+    "destinations": ["a link", "from a text", "from a message", "from an email", "from an", "clicked a link", "clicked the link", "into a page", "into a website", "into a site", "into a form", "on a website"],
+    "negations": ["not", "never", "no", "nobody", "cant", "cannot", "wont", "wouldnt", "couldnt", "shouldnt", "havent", "hasnt", "hadnt", "didnt", "dont", "doesnt", "isnt", "wasnt", "without"],
+    "not_handed_over_before": ["me", "only", "write"],
+    "not_a_verb_after": ["the", "a", "an", "our", "this"],
+    "regrets": ["should not have", "shouldnt have"],
+    "holders": ["someone got", "someone has", "somebody got", "somebody has", "someone else has", "somebody else has", "they got", "they have"],
+    "passives": ["was", "were", "am", "is", "are", "be", "been", "being", "got"],
+    "referring": ["it", "them", "him", "her"],
+    "clause_ends": ["and", "but", "because", "so", "then", "when", "about"],
+    "prompts": ["prompt", "prompts", "approval", "approvals", "approve", "push", "notification", "notifications", "request", "requests"],
+    "sign_in_words": ["sign in", "sign ins", "signing in", "login", "log in", "logging in", "authenticator", "mfa", "two factor", "verification"],
+    "sign_in_prompts": ["approval requests", "approved a push", "accepted a push", "push request", "push requests"],
+    "unexpected": ["not mine", "not me", "wasnt me", "didnt start", "did not start", "never started", "didnt request", "did not request", "never requested", "not signing in", "not logging in", "by mistake", "keeps asking", "keep asking", "keeps getting", "keep getting", "unexpected"],
+    "impersonation_leads": ["claiming to be", "claimed to be", "pretending to be"],
+    "claim_leads": ["was from", "were from", "be from", "theyre from", "hes from", "shes from", "call from", "someone from", "somebody from", "man from", "woman from", "caller from", "person from", "guy from"],
+    "it_names": ["it", "the it", "support", "tech support", "helpdesk", "the helpdesk"],
+    "it_teams": ["it support", "it desk", "it team", "it department", "helpdesk", "tech support"],
+    "contact_words": ["asked", "asking", "wanted", "saying"],
+    "contacted": ["rang", "called", "phoned", "messaged", "emailed", "texted", "contacted"],
+    "reset_targets": ["password", "passcode", "pin", "second factor", "two factor", "mfa", "authenticator", "approvals"],
+    "reset_requests": ["reset", "resetting", "forgot", "forgotten", "expired", "new password", "new passcode", "new pin", "change my password", "password does not work", "password doesnt work", "password isnt working", "password is not working", "password stopped working", "new phone", "changed phones", "lost my phone", "locked out"],
+    "reset_follow_ups": ["any news", "status of", "status on", "update on", "chasing", "follow up", "following up", "progress on", "heard back"]
+  }
 }

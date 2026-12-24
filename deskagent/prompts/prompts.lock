@@ -8,5 +8,10 @@
     "version": 1,
     "file": "same_symptom.v1.md",
     "sha256": "2cb28fde076e74931dfa6a6ceebb5e2ad57548f66325dc1a462149a4e98559f8"
+  },
+  "compromise": {
+    "version": 1,
+    "file": "compromise.v1.md",
+    "sha256": "2738ecae30a16efb3c995b774ae6832d449eba685e72226dd3da1a0b25bdc64c"
   }
 }

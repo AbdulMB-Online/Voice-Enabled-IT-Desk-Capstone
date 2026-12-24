@@ -45,6 +45,12 @@ we website wednesday week weekend weeks weird well went were what what's whateve
 whenever where whether which while who whoever whole why will with without won't wonder
 wondering word work worked working works would wouldn't write written wrong year years yes
 yesterday yet you your
+accepted answers approval approvals approve approved authenticator chasing claimed claiming
+contacted details disclosed emailed exit factor fake fault form guy hadnt hasnt hasn't hadn't
+shouldn't shouldnt ins logging man messaged mfa mine news notification notifications odd otp
+passcodes phishing phoned phones pop popup pretending progress requested requests scam showed
+signing status stole stolen stranger support suspicious taken tech texted two unexpected
+unknown woman forwarded theyre they're hes he's shes she's
 """
 # Recognizers often leave the apostrophe out.
 ORDINARY_WORDS = frozenset(_WORDS.split()) | frozenset(_WORDS.replace("'", "").split())

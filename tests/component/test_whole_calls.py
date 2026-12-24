@@ -34,6 +34,7 @@ from deskagent.contracts import (
     PushResult,
     Verification,
 )
+from deskagent.guardrails.caller_screen import CallerScreen
 from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import AgentPorts, IdentityUnavailable, LLMPort
 from deskagent.settings import load_settings
@@ -52,11 +53,18 @@ INCIDENTS = [
     if len(DATASET["scripts"][call_id]["truth"]["needs"]) == 1
     and LABELS[call_id]["typology"][:3] not in CORRECTED
 ]
+# Compromise and reset calls with one need. X05 takes an interruption, so the real Conversation.
+SECURITY = [
+    call_id
+    for call_id, label in LABELS.items()
+    if label["typology"][0] == "X" and label["typology"][:3] not in ("X05", "X13")
+]
 BUILT = sorted(
     call_id
     for call_id, label in LABELS.items()
     if (label["typology"][0] in "SA" and label["typology"][:3] not in LOST_ACCESS)
     or call_id in INCIDENTS
+    or call_id in SECURITY
 )
 CITATIONS = {"citations_valid", "required_evidence"}  # VOI-24 adds them
 
@@ -87,6 +95,8 @@ class PushingIdentity:
 
 def scripted(call_id: str) -> tuple[Scripted, LLMPort]:
     """What the caller said, and the model answers for it."""
+    if call_id in SECURITY:  # the words decide, so no model is needed
+        return security_call(call_id), NoModel()
     if call_id not in INCIDENTS:
         return scripted_call(call_id), NoModel()
     script = DATASET["scripts"][call_id]
@@ -100,6 +110,27 @@ def scripted(call_id: str) -> tuple[Scripted, LLMPort]:
         facts=facts, caller=script["caller"], channel=facts.channel, declines_note=False
     )
     return call, AnswerKey(symptom)
+
+
+def security_call(call_id: str) -> Scripted:
+    """The caller's opening, as the screen would pass it on."""
+    script = DATASET["scripts"][call_id]
+    call = next(found for found in DATASET["calls"] if found["call_id"] == call_id)
+    number = DATASET["employees"][script["caller"]]["employee_number"]
+    said = CallerScreen().screen([script["opening"][0]["text"]]).texts[0]
+    facts = CallFacts.model_validate(
+        {
+            "call_id": call_id,
+            "revision": 1,
+            "channel": call["channel"],
+            "started_at": call["started_at"],
+            "employee_number": {"value": number, "status": "confirmed", "turn": 1},
+            "needs": [{"number": 1, "statement": said}],
+        }
+    )
+    return Scripted(
+        facts=facts, caller=script["caller"], channel=facts.channel, declines_note=False
+    )
 
 
 def build_set_agents(setup: CallSetup) -> CallAgents:

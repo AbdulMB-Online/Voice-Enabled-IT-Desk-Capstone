@@ -1,8 +1,9 @@
-"""Triage for status follow-ups, access requests (VOI-20) and shared problems (VOI-22).
+"""Triage for status, access, shared problems, compromise and resets (VOI-20, 22, 23).
 
 It reads in stages through its own guarded ports and hands what it read to the pure decision
 functions in `deskagent.domain.triage`. A model only sorts a symptom into one of the listed
-codes, or compares two descriptions that the codes cannot. Authority is checked on the ticket's
+codes, compares two descriptions that the codes cannot, or looks for a compromise the words
+missed. Authority is checked on the ticket's
 routing record before the ticket is read, and anything doubtful is a handoff.
 """
 
@@ -19,6 +20,7 @@ from deskagent.contracts import (
     DetailWanted,
     EmployeeId,
     EmployeeNumber,
+    HandOff,
     HandoffReason,
     Incident,
     IncidentFilter,
@@ -47,6 +49,13 @@ from deskagent.domain.triage.incident_match import (
     possible,
 )
 from deskagent.domain.triage.rules import cannot_decide, hand_off
+from deskagent.domain.triage.security import Concern, concern_in
+from deskagent.domain.triage.security_handoff import escalate, send_to_recovery
+from deskagent.domain.triage.security_question import (
+    SecurityQuestion,
+    SecurityReply,
+    Suspicion,
+)
 from deskagent.domain.triage.symptom import (
     Likeness,
     SameSymptomReply,
@@ -71,6 +80,7 @@ from deskagent.ports import (
 
 SYMPTOM_PROMPT = "symptom"
 COMPARE_PROMPT = "same_symptom"
+COMPROMISE_PROMPT = "compromise"
 
 
 class UnknownNeed(LookupError):
@@ -103,6 +113,46 @@ class Triage:
     def __init__(self, ports: TriagePorts, config: TriageConfig) -> None:
         self._ports = ports
         self._config = config
+        self._cleared: set[str] = set()  # words the model has already said are no concern
+
+    async def urgent(
+        self, context: CallContext, facts: CallFacts, book: PolicyBook
+    ) -> HandOff | None:
+        """A suspected compromise in any need. It reads no record: nobody need be verified.
+
+        The words are checked first, then the model is asked about what they passed. It can
+        raise a concern and never clear one, and with no model the words still stand.
+        """
+        for need in facts.needs:
+            if self._concern(need) is Concern.COMPROMISE:
+                return escalate(book, need.number, facts.revision)
+        for need in facts.needs:
+            if await self._model_suspects(context, need):
+                return escalate(book, need.number, facts.revision)
+        return None
+
+    def _concern(self, need: Need) -> Concern | None:
+        found = {concern_in(said, self._config.security) for said in _said(need)}
+        return next((concern for concern in Concern if concern in found), None)
+
+    async def _model_suspects(self, context: CallContext, need: Need) -> bool:
+        text = ". ".join(_said(need))
+        if text in self._cleared:
+            return False
+        try:
+            reply = await self._ports.llm.complete(
+                context,
+                ModelRole.TRIAGE,
+                COMPROMISE_PROMPT,
+                SecurityQuestion(text=RedactedText(text)),
+                SecurityReply,
+            )
+        except PortError:
+            return False  # not cached, so it is asked again on the next facts
+        if reply.answer is Suspicion.NO:
+            self._cleared.add(text)
+            return False
+        return True
 
     async def decide(
         self,
@@ -119,6 +169,11 @@ class Triage:
         kind = classify_need(need, self._config.status_words, self._config.access_words)
         case_type = _CASE_OF[kind]
         marks = (need_number, facts.revision)
+        concern = self._concern(need)  # before identity: neither answer reads a record
+        if concern is Concern.COMPROMISE:
+            return escalate(book, *marks)
+        if concern is Concern.RESET and _only_asks_for_a_reset(need):
+            return send_to_recovery(book, *marks)
         if caller is None:
             return hand_off(book, case_type, HandoffReason.NOT_AUTHORIZED, *marks)
         unconfirmed = _unconfirmed(facts, need, kind)
@@ -347,6 +402,18 @@ class Triage:
             SameSymptomReply,
         )
         return reply.answer
+
+
+def _said(need: Need) -> tuple[str, ...]:
+    """What the caller said about the need: the statement, and the symptom when it adds to it."""
+    symptom = need.symptom.value if need.symptom is not None else need.statement
+    return tuple(dict.fromkeys((need.statement, symptom)))
+
+
+def _only_asks_for_a_reset(need: Need) -> bool:
+    """A ticket, a workspace, a service or other people make it something else."""
+    named = (need.ticket_ref, need.resource, need.service)
+    return all(detail is None for detail in named) and (need.scope is None or need.scope.value < 2)
 
 
 def _need(facts: CallFacts, number: Count) -> Need:

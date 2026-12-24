@@ -7,12 +7,55 @@ from pydantic import ConfigDict, Field, ValidationError, field_validator
 
 from deskagent.contracts import Contract, GroupId, Token
 from deskagent.domain.triage.config import TriageConfig
+from deskagent.domain.triage.security import SecuritySigns
 
 DEFAULT_FILE = Path(__file__).resolve().parents[1] / "config" / "triage.json"
 
 
 class TriageConfigError(Exception):
     """The file cannot be used. The message is fixed, so it never echoes the file."""
+
+
+class _Security(Contract):
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
+
+    secrets: frozenset[str] = Field(min_length=1)
+    fault_words: frozenset[str]
+    handed_over: frozenset[str] = Field(min_length=1)
+    typed_in: frozenset[str]
+    suspicious: frozenset[str]
+    destinations: frozenset[str]
+    negations: frozenset[str]
+    not_handed_over_before: frozenset[str]
+    not_a_verb_after: frozenset[str]
+    regrets: frozenset[str]
+    holders: frozenset[str]
+    passives: frozenset[str]
+    referring: frozenset[str]
+    clause_ends: frozenset[str]
+    prompts: frozenset[str] = Field(min_length=1)
+    sign_in_words: frozenset[str] = Field(min_length=1)
+    sign_in_prompts: frozenset[str]
+    unexpected: frozenset[str] = Field(min_length=1)
+    impersonation_leads: frozenset[str] = Field(min_length=1)
+    claim_leads: frozenset[str] = Field(min_length=1)
+    it_names: frozenset[str] = Field(min_length=1)
+    it_teams: frozenset[str]
+    contact_words: frozenset[str]
+    contacted: frozenset[str]
+    reset_targets: frozenset[str] = Field(min_length=1)
+    reset_requests: frozenset[str] = Field(min_length=1)
+    reset_follow_ups: frozenset[str]
+
+    @field_validator("*")
+    @classmethod
+    def _none_blank(cls, values: frozenset[str]) -> frozenset[str]:
+        if any(not value.strip() for value in values):
+            raise ValueError("blank")
+        return frozenset(value.lower() for value in values)
+
+    def signs(self) -> SecuritySigns:
+        return SecuritySigns(**{name: getattr(self, name) for name in type(self).model_fields})
 
 
 class _File(Contract):
@@ -25,6 +68,7 @@ class _File(Contract):
     access_words: frozenset[str]
     access_group: str
     symptom_codes: frozenset[Token] = Field(min_length=1)
+    security: _Security
 
     @field_validator("access_group")
     @classmethod
@@ -57,4 +101,5 @@ def load_triage_config(path: Path = DEFAULT_FILE) -> TriageConfig:
         access_words=frozenset(word.lower() for word in file.access_words),
         access_group=GroupId(file.access_group),
         symptom_codes=file.symptom_codes,
+        security=file.security.signs(),
     )
