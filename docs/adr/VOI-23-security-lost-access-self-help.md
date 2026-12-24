@@ -1,0 +1,59 @@
+# Triage: security, lost access and self-help
+
+**Date:** 2026-12-24 · **Status:** Accepted by Sanket in the grilling session. Review by Abdul (orchestrator, LLM adapter, rule file) and Dheepthi (what Conversation records) is still to come. It builds on [VOI-20](VOI-20-triage-status-access.md) and [VOI-22](VOI-22-incident-matching.md).
+
+**Context:** Three kinds of call were still undecided: a suspected compromise or a credential reset, lost access, and a problem only the caller has.
+
+**Delivery:** three pull requests, in this order: security and resets, lost access, self-help. Only the first is built.
+
+## Security and resets
+
+- **Two checks, either can raise it.** Configured words are matched first (`security` in `triage.json`). Then the `triage` model role is asked about the words they passed (prompt `compromise`). The model can raise a concern and never clear one. With no model, the words still stand. The same words are asked about once a call, unless the model failed.
+- **Words are matched by what they do,** such as a secret plus handing it over, not as whole sentences.
+- **The verb must act on the secret:** it follows within a few words, in the same clause, and is not denied. Typing also needs somewhere suspect.
+- **A withheld word counts as a secret only when the sentence names none.** The caller screen also withholds ordinary words there, such as "drive" and "invoice".
+- **A claim to be IT needs a contact,** such as a call or a request. "Claiming to be" and "pretending to be" are enough alone.
+- **The screen's ordinary words gained the words the rules match on.** The ones its tests require hidden (`key`, `phrase`, `words`, `seed`, `backup`) stay hidden.
+- **A follow-up about a reset is not a reset,** and neither is a need with a service or two or more people.
+- **Ambiguous means yes.** The model's `unsure` escalates. Only a clear denial or an ordinary mention stays out.
+- **No identity is needed,** and no record is read. The labels accept either order on a phone call.
+- **A compromise ends the call,** with no further write, and wins over a reset.
+- **A reset goes to `Q-IDENTITY-RECOVERY`.** The queue is `recovery_queue` in the rule file, next to `security_queue`. A need that names a ticket or a workspace is not a reset. A recovered call that was handed to this queue is reported as a security case.
+- **A blocked rule drops the citation, never the handoff.** Failing to cite must not leave a compromise with the desk. This is the one place a blocked rule does not mean `CANNOT_DECIDE`.
+- Triage reads what Conversation recorded about each need. A concern Conversation raises that Triage cannot place still ends the call (VOI-8).
+
+## Lost access (next)
+
+- **The migration wave is read from incident text** with a fixed pattern, not a model. An incident that names a migration wave the pattern cannot read hands off.
+- The incident must be open at the time of the call and on a component the resource's service depends on. There is no site test, because DESK-ACCESS-2026 section 4 asks for none.
+- One covering incident links, with an affected count of 1. Two hand off. None opens an incident ticket for `GRP-IAM`.
+- An unclear removal reason still hands off.
+
+## Self-help (after that)
+
+- **The caller is verified first,** because the device record is private.
+- Code filters articles to current ones for the service, the laptop image and the model. An "Applies to" line it cannot read rules the article out.
+- **The symptom picks among what is left,** as VOI-22 does: codes, then a comparison when either is `other`. No keyword matching, so these calls hand off until VOI-7. Two matching articles hand off.
+- **No article fits:** no steps are given, and an incident ticket is opened for the service's group.
+- One step at a time. "Fixed" at any step records a resolved ticket for `GRP-DESK`. All steps failing opens a ticket for the service's group. No answer hands off.
+- A problem only the caller has is not compared with open incidents. The affected count means people at the caller's location with the same symptom.
+- **Two laptops:** Triage asks for the device and matches the caller's words against the model and image of their own devices. Exactly one match is used. Conversation cannot do this, because only Triage may read devices. Conversation must return the words as unresolved.
+
+## Existing tickets
+
+An open incident ticket of the caller's for the same service or workspace gets a note instead of a second ticket. Symptoms are not compared, because the desk's own tickets do not describe one. Two or more hand off.
+
+**Rejected:** a model alone for security (nothing is caught without one); words alone (they miss unseen phrasing); keyword matching for articles (it would be tuned to build-set wording); comparing symptoms with existing tickets; letting Conversation read devices.
+
+**Consequences**
+
+- A false alarm costs Security Operations some time. Sentences such as "someone from IT support told me to call" escalate.
+- The words cannot catch every phrasing. Until VOI-7 there is no second check. Measured on 2026-12-24 on a fresh world with held-back wording (`--seed 7 --fresh`): the words alone caught 7 of 28 compromises and 3 of 10 resets, with no false alarm on 301 ordinary calls. All are caught on the build set, so **the build-set result overstates them and the model check is needed**. The words were not tuned to the fresh failures.
+- Each new wording costs one model call once VOI-7 lands. VOI-7 must screen it, as for all model input.
+- The words only see what the caller screen passes. A word the screen withholds cannot be matched.
+- A different fault in a service with an open ticket is added to that ticket as a note.
+- "My password was stolen" is screened to "my password was [withheld]", so only the model can catch it.
+- **Word matching has a ceiling.** Review found new misses and false alarms with each set of new sentences. The lists are not meant to grow until none are left.
+- Known false alarm: "I told facilities my password is not working", where "facilities" is screened out.
+- A single caller whose reset need names a service is treated as a fault, not a reset.
+- A security escalation before 2026-07-01 is still made, with no citation.
