@@ -51,6 +51,7 @@ from deskagent.ports import (
     RecordsWriter,
     TurnOutcomeUnknown,
 )
+from deskagent.resilience.outage import OutageWait
 from deskagent.settings import CallSettings
 
 GOODBYE = "Thank you for calling the service desk. Goodbye."
@@ -70,8 +71,10 @@ class Orchestrator:
         clock: Clock,
         book_for: Callable[[datetime], PolicyBook],
         settings: CallSettings,
+        outage: OutageWait,
     ) -> None:
         self._gateway = gateway
+        self._outage = outage
         self._team = team
         self._overlays = overlays
         self._checkpoints = checkpoints
@@ -127,7 +130,9 @@ class Orchestrator:
     ) -> CallAgents | None:
         """Leaves at least one result on the call. The agents, if they could be made."""
         try:
-            opening = await call.line.start()
+            # A start that never left is tried again, once the service answers. One that may have
+            # arrived is not.
+            opening = await self._outage.until_sent(call.line.start, call.ports.status.status)
         except TurnOutcomeUnknown:
             # Left for recovery when it is not known to have started, so it is not lost.
             status = await call.ports.status.status()

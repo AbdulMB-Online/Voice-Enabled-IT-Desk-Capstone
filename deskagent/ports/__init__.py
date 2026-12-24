@@ -18,6 +18,7 @@ from deskagent.ports.directory import DirectoryReader
 from deskagent.ports.errors import (
     ActionNotPermitted,
     AttemptLimitReached,
+    AuthorityNotChecked,
     Blocked,
     CallerNotVerified,
     CallNotActive,
@@ -74,6 +75,7 @@ __all__ = [
     "ActionNotPermitted",
     "AgentPorts",
     "AttemptLimitReached",
+    "AuthorityNotChecked",
     "Blocked",
     "CallNotActive",
     "CallQueue",

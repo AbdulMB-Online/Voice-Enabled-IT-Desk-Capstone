@@ -35,6 +35,12 @@ class ServiceResilience:
         return cls(
             breaker=breaker,
             reads=ReadRetry(dependency, settings.reads, timer, chance, listener),
-            outage=OutageWait(breaker, timer, settings.breaker.wait_for_recovery_seconds),
+            outage=OutageWait(
+                breaker,
+                timer,
+                settings.breaker.wait_for_recovery_seconds,
+                settings.resend,
+                chance,
+            ),
             resend=ResendWait(settings.resend, timer, chance),
         )

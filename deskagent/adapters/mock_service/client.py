@@ -90,10 +90,10 @@ class ServiceClient:
                 raise ServiceUnreachable
             return _read(response, shape, unusable=UnexpectedReply)
 
-        async def attempt(time_left: float) -> ReplyT:
-            return await self._breaker.send(context, Request.READ, lambda: once(time_left))
-
-        return await self._reads.run(context, attempt)
+        # The breaker is outside the retries, so it counts a read once, by how the read ended.
+        return await self._breaker.send(
+            context, Request.READ, lambda: self._reads.run(context, once)
+        )
 
     async def post(
         self,

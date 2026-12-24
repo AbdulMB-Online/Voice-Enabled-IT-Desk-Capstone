@@ -30,6 +30,7 @@ from deskagent.guardrails.call_guard import CallGuard, values_in
 from deskagent.guardrails.handoff_texts import HANDOFF_TEXTS
 from deskagent.ports import (
     ActionNotPermitted,
+    AuthorityNotChecked,
     Blocked,
     CallNotActive,
     CircuitOpen,
@@ -90,7 +91,7 @@ class CallWrites:
         async with guard.allow(agent, _OPERATIONS[action.kind]):
             await self._wait_before_a_resend(key)
             context = guard.context(agent)
-            await guard.require_write(context, action)
+            await self._require_authority(context, action)
             # Nothing waits from here until the write is reserved, so it can be reserved once.
             self._refuse_a_second(key)
             self._check_text(key, proposal, action, template)
@@ -156,6 +157,13 @@ class CallWrites:
         if key in self._resend_due:
             await self._guard.resend.wait()
             self._resend_due.discard(key)  # only now, so a wait cut short is still owed
+
+    async def _require_authority(self, context: CallContext, action: ConfirmableWrite) -> None:
+        """The check reads records. If it gets no answer, no write was tried, so none is resent."""
+        try:
+            await self._guard.require_write(context, action)
+        except ServiceUnreachable:
+            raise AuthorityNotChecked from None
 
     def _refuse_a_second(self, key: str) -> None:
         if self._states.get(key, JournalState.NOT_RECORDED) is not JournalState.NOT_RECORDED:

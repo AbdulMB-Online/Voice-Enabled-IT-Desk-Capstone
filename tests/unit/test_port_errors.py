@@ -24,6 +24,7 @@ ERRORS = [
     ports.StoreUnavailable,
     ports.ActionNotPermitted,
     ports.CircuitOpen,
+    ports.AuthorityNotChecked,
 ]
 
 

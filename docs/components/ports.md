@@ -98,8 +98,9 @@ When the answer to something we sent is lost, it may still have happened:
 | `TurnOutcomeUnknown` | The caller may have heard it. The agent decides |
 | `ServiceUnreachable` | A read failed after its retries, or nothing was sent |
 | `CircuitOpen`, a kind of `ServiceUnreachable` | The breaker refused it, so nothing was sent. Do not send it again; hand off |
+| `AuthorityNotChecked`, not a transport failure | The gateway could not read who may make a write, so nothing was sent. Hand off |
 
-These are all `TransportFailure`, the only errors a circuit breaker counts, apart from `CircuitOpen`, which it raises itself. `UnexpectedReply` is a read we could not understand. `desk.lose_next_push_answer(call_id)` makes the fake lose the answer to a push.
+Except for the last, these are all `TransportFailure`, the only errors a circuit breaker counts, apart from `CircuitOpen`, which it raises itself. `UnexpectedReply` is a read we could not understand. `desk.lose_next_push_answer(call_id)` makes the fake lose the answer to a push.
 
 Cancelling a task does not recall a request already sent, so treat a cancelled write as one with an unknown outcome.
 

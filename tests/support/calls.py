@@ -54,6 +54,7 @@ from support.call_agents import (
 from support.gateway import STARTED, GuardedWorld, speech
 from support.limits import limits
 from support.resilience import no_wait
+from support.service import resilience_for, service_settings
 
 
 class WillingCaller(FakeCaller):
@@ -143,6 +144,7 @@ class CallTest:
             clock=FixedClock(STARTED),
             book_for=real_book,
             settings=self.settings,
+            outage=resilience_for(service_settings("http://127.0.0.1:8770")).outage,
         )
 
     @property

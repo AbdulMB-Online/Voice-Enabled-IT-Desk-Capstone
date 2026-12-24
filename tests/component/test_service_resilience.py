@@ -50,6 +50,7 @@ from deskagent.ports import (
     ServiceUnreachable,
     Timer,
     UnexpectedReply,
+    WriteAnswerLost,
     WriteOutcomeUnknown,
 )
 from deskagent.resilience.service import ServiceResilience
@@ -234,6 +235,52 @@ async def test_five_requests_with_no_answer_open_the_breaker() -> None:
         result = await at.outcome(write)
 
     assert (result, at.sent) == (CircuitOpen, 5)
+
+
+async def test_read_counts_once_after_its_retries_run_out() -> None:
+    """Two reads of one broken record are six requests, and must not stop everyone else."""
+    answers = in_turn(*[reply(500, "<html>")] * 6, reply(200, RESOURCE))
+    async with desk(answers) as at:
+        for _ in range(2):
+            await at.outcome(read)
+        found = await at.outcome(read)
+
+    assert (getattr(found, "resource_id", found), at.sent) == ("RES-1", 7)
+
+
+async def test_five_reads_with_no_answer_open_the_breaker() -> None:
+    async with desk(hang_up) as at:
+        for _ in range(5):
+            await at.outcome(read)
+        result = await at.outcome(read)
+
+    assert (result, at.sent) == (CircuitOpen, 15)
+
+
+async def test_read_answered_on_a_retry_ends_a_run_of_failures() -> None:
+    lost = [hang_up] * 4
+    async with desk(in_turn(*lost, hang_up, reply(200, RESOURCE), hang_up)) as at:
+        for _ in range(4):
+            await at.outcome(write)
+        await at.outcome(read)
+        await at.outcome(write)
+        result = await at.outcome(write)
+
+    assert result is WriteAnswerLost
+
+
+async def test_probe_that_is_answered_on_a_retry_closes_the_breaker() -> None:
+    answers = in_turn(*[hang_up] * 6, reply(200, RESOURCE))
+    async with desk(answers) as at:
+        await at.lose_five_writes()
+        at.timer.advance(OPEN_SECONDS)
+        await at.outcome(read)
+
+    assert at.heard.events[1:] == [
+        ResilienceEvent.PROBING,
+        ResilienceEvent.RETRY,
+        ResilienceEvent.CLOSED,
+    ]
 
 
 @pytest.mark.parametrize("request_", [read, write, verify, turn, start])

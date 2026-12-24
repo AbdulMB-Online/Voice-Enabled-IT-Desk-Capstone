@@ -3,14 +3,22 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 
+import pytest
 from support.resilience import CTX, OPEN_SECONDS, answers, fails, make_breaker
-from support.timing import ManualTimer
+from support.timing import ManualTimer, ScriptedChance
 
-from deskagent.ports import ServiceUnreachable, UnexpectedReply
+from deskagent.ports import (
+    CircuitOpen,
+    ServiceUnreachable,
+    TurnOutcomeUnknown,
+    UnexpectedReply,
+)
 from deskagent.resilience.breaker import Breaker, Request
 from deskagent.resilience.outage import OutageWait
+from deskagent.settings import BackoffSettings
 
 BUDGET = 300.0
+BACKOFF = BackoffSettings(base_seconds=0.25, cap_seconds=2)
 
 
 class Service:
@@ -19,7 +27,7 @@ class Service:
     def __init__(self, budget: float = BUDGET) -> None:
         self.timer = ManualTimer()
         self.breaker: Breaker = make_breaker(self.timer)
-        self.wait = OutageWait(self.breaker, self.timer, budget)
+        self.wait = OutageWait(self.breaker, self.timer, budget, BACKOFF, ScriptedChance())
         self.answering = False
         self.unreadable = False
         self.probes = 0
@@ -193,3 +201,89 @@ async def test_outage_wait_answer_to_a_plain_request_is_not_needed() -> None:
     await service.breaker.send(CTX, Request.READ, answers())
 
     assert await service.wait.over(service.probe) is True
+
+
+# Starting a call: tried again only while it never left
+
+
+class Start:
+    """A call start through the breaker. Each send takes the next error, then it is answered."""
+
+    def __init__(self, service: Service, *errors: type[Exception]) -> None:
+        self._service = service
+        self._errors = list(errors)
+        self.sent = 0
+
+    async def __call__(self) -> object:
+        return await self._service.breaker.send(CTX, Request.ORDINARY, self._send)
+
+    async def _send(self) -> object:
+        self.sent += 1
+        if self._errors:
+            raise self._errors.pop(0)
+        return "opening"
+
+
+async def test_start_that_is_answered_is_sent_once_without_a_wait() -> None:
+    service = Service()
+    start = Start(service)
+    opening = await service.wait.until_sent(start, service.probe)
+
+    assert (opening, start.sent, service.timer.waits) == ("opening", 1, [])
+
+
+async def test_start_that_never_left_is_sent_again_after_a_growing_pause() -> None:
+    service = Service()
+    start = Start(service, *[ServiceUnreachable] * 3)
+    opening = await service.wait.until_sent(start, service.probe)
+
+    assert (opening, service.timer.waits) == ("opening", [0.25, 0.5, 1.0])
+
+
+async def test_start_waits_out_the_outage_it_ran_into() -> None:
+    service = Service()
+    service.answering = True
+    start = Start(service, *[ServiceUnreachable] * 5)
+    opening = await service.wait.until_sent(start, service.probe)
+
+    assert (opening, start.sent, service.timer.waits[-1]) == ("opening", 6, OPEN_SECONDS)
+
+
+async def test_start_the_breaker_refused_waits_only_for_the_service() -> None:
+    service = await down()
+    service.answering = True
+    start = Start(service)
+    opening = await service.wait.until_sent(start, service.probe)
+
+    assert (opening, start.sent, service.timer.waits) == ("opening", 1, [OPEN_SECONDS])
+
+
+async def test_start_gives_up_when_the_budget_of_the_outage_is_spent() -> None:
+    service = await down()
+    start = Start(service)
+    with pytest.raises(CircuitOpen):
+        await service.wait.until_sent(start, service.probe)
+
+    assert (start.sent, service.timer.elapsed()) == (0, BUDGET)
+
+
+async def test_start_that_never_leaves_gives_up_even_if_the_breaker_stays_closed() -> None:
+    """Another request answered in between keeps the breaker closed, so it cannot end the wait."""
+    service = Service()
+
+    async def start() -> None:
+        raise ServiceUnreachable  # not through the breaker, which therefore never opens
+
+    with pytest.raises(ServiceUnreachable):
+        await service.wait.until_sent(start, service.probe)
+
+    assert BUDGET <= service.timer.elapsed() <= BUDGET + BACKOFF.cap_seconds
+
+
+async def test_start_whose_answer_was_lost_is_never_sent_again() -> None:
+    service = Service()
+    start = Start(service, TurnOutcomeUnknown)
+    with pytest.raises(TurnOutcomeUnknown):
+        await service.wait.until_sent(start, service.probe)
+
+    assert (start.sent, service.timer.waits) == (1, [])

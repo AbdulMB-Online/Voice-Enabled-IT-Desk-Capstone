@@ -98,6 +98,7 @@ class QueueTest:
                 clock=clock,
                 book_for=real_book,
                 settings=settings,
+                outage=self.resilience.outage,
             ),
             interrupted=InterruptedCalls(
                 gateway=gateway,

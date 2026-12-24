@@ -71,6 +71,7 @@ When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReas
 - The gateway waits a moment, with jitter, before a counted second send: a push after an outage, a write that never left or was proved not recorded, and a handoff that never left. It sends nothing again by itself. Call `verify`, `write` or `hand_off` again as before, and the wait happens inside.
 - Every check runs again after the wait, so an approval cancelled meanwhile stops the resend.
 - After `CircuitOpen` there is no wait and nothing to send again. Hand off.
+- `write` raises `AuthorityNotChecked` when the read of who may write got no answer. It was already retried, so hand off.
 - In a test, `GuardedWorld.timer.waits` lists the waits, and `no_wait()` in `tests/support/resilience.py` is a wait that takes no time.
 
 ## Limits

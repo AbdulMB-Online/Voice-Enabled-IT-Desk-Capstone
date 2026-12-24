@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from support.faults import Faulty
 from support.gateway import NOTE, GuardedWorld, PausingJournal, blocked, speech
 from support.loader import BUILD_SET
 from support.world import ANA, CLEO
@@ -49,6 +50,8 @@ from deskagent.contracts import (
 )
 from deskagent.guardrails.writes import write_key
 from deskagent.ports import (
+    AuthorityNotChecked,
+    CircuitOpen,
     GuardedWrites,
     InvalidRequest,
     NotAuthorized,
@@ -943,3 +946,29 @@ async def test_a_first_request_names_a_caller_known_only_from_verification(
     receipt = await writes(world).write(proposal)
 
     assert receipt.kind is WriteKind.TICKET
+
+
+# When the check of who may write cannot be made
+
+
+@pytest.mark.parametrize("error", [ServiceUnreachable(), CircuitOpen()])
+async def test_a_write_whose_authority_could_not_be_checked_says_so(error: Exception) -> None:
+    world, tickets, proposal = await failing(None)
+    port = world.service.tickets
+    port.routing = Faulty(port, routing=[error]).routing  # type: ignore[method-assign]
+    with pytest.raises(AuthorityNotChecked):
+        await writes(world).write(proposal)
+
+    assert tickets.sent == 0
+
+
+async def test_a_write_whose_authority_could_not_be_checked_keeps_its_approvals() -> None:
+    world, proposal = await ready(NOTE)
+    port = world.service.tickets
+    port.routing = Faulty(port, routing=[ServiceUnreachable()]).routing  # type: ignore[method-assign]
+    with pytest.raises(AuthorityNotChecked):
+        await writes(world).write(proposal)
+
+    await writes(world).write(proposal)
+
+    assert len(world.desk.writes) == 1

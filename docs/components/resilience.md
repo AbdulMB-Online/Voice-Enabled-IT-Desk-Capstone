@@ -27,14 +27,16 @@ async with service_ports(settings.service, resilience) as service: ...
 |---|---|
 | A read with no answer (`ServiceUnreachable`) | Up to 3 times, within 12 seconds in all |
 | A read that was answered, even with a refusal or a reply we cannot read | No |
-| A push, a write, a handoff, a call start, a turn | Never from here. The one counted resend is made above the gateway, which waits first |
-| Anything the breaker refused (`CircuitOpen`) | No. Nothing was sent, and it is not tried again |
+| A push, a write, a handoff | Never from here. The one counted resend is made above the gateway, which waits first |
+| A call start that never left, or that the breaker refused | Yes, once the service answers, within the outage budget |
+| A call start whose answer was lost, or any other turn | No |
+| Anything else the breaker refused (`CircuitOpen`) | No. Nothing was sent, and it is not tried again |
 
 ## The breaker
 
 One for each outside system. Only the mock service has one so far.
 
-- **It counts** each request that is sent. A `TransportFailure` is a failure. A record or a documented refusal is an answer, so the service's scripted 403, 429, 503 and 504 never open it. A reply to a read that we cannot understand is neither.
+- **It counts** each request once. A read counts once, after its retries, so one broken record cannot open the breaker by itself in two reads. A `TransportFailure` is a failure. A record or a documented refusal is an answer, so the service's scripted 403, 429, 503 and 504 never open it. A reply to a read that we cannot understand is neither.
 - **It opens** after 5 failures in a row, or once at least half of the last 20 counted requests failed.
 - **While open** it refuses reads, pushes, record writes, call starts and ordinary turns with `CircuitOpen`. A handoff and a closing turn are still sent.
 - **After 30 seconds** it lets one read through as a probe. Only a probe that is answered closes it. One that fails leaves it open for another 30 seconds.
@@ -43,10 +45,12 @@ One for each outside system. Only the mock service has one so far.
 
 Before a call starts, the queue runner asks `OutageWait.over`. With the breaker closed it returns at once. Otherwise it waits and probes with a status read for that call. One outage has one budget of 5 minutes, shared by every waiting call. When it is spent, calls not yet started are left unfinished: run again with `--recover`.
 
+A call can also run into the outage with its start. The orchestrator starts it through `OutageWait.until_sent`, which waits the same way and tries again. It does so only after `ServiceUnreachable`, which proves the start never left.
+
 ## For your adapter (VOI-7, VOI-9, VOI-12, VOI-17)
 
 - Turn the library's own retries off, and build a `Breaker` with your dependency's name. The name goes into traces, so it must be a short lowercase name and never an address.
-- Wrap each request in `breaker.send(context, kind, work)`. Raise a `TransportFailure` for "no usable answer" and nothing else, or the breaker will count refusals.
+- Wrap each request in `breaker.send(context, kind, work)`, with any retries inside `work`, so that it counts once. Raise a `TransportFailure` for "no usable answer" and nothing else, or the breaker will count refusals.
 - Use `ReadRetry` only for requests that are safe to repeat.
 - Take the `Timer` and `Chance` ports, never `asyncio.sleep` or `random`, so tests do not wait.
 
@@ -63,5 +67,6 @@ Each retry and breaker change is logged as `service: retry, attempt 2` or `servi
 - State is kept per process and is safe within one event loop, not across threads.
 - A service that answers reads with replies we cannot understand never opens the breaker. Each such read fails closed in its own call.
 - While the breaker is open, a call that ends still tries its handoff and its closing turn, at up to one timeout each.
+- An outage is noticed after five failed requests, and a read that hangs takes up to 12 seconds to fail. On a single live call that can be a minute.
 - A probe that hangs holds the waiting calls for its own deadline, so a wait can run over its budget by up to 12 seconds.
 - There are no bulkheads. `calls.at_once` is the only cap on requests to the service.

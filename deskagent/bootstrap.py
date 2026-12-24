@@ -131,6 +131,7 @@ async def make_runner(
         clock=clock,
         book_for=book_for,
         settings=settings.calls,
+        outage=backing.resilience.outage,
     )
     interrupted = InterruptedCalls(
         gateway=gateway,

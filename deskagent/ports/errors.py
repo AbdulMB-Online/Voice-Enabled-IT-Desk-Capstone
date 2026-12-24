@@ -43,6 +43,15 @@ class InvalidRequest(PortError):
     message = "the request is missing something or names something unknown"
 
 
+class AuthorityNotChecked(PortError):
+    """The read that says who may write got no answer, and it was already retried.
+
+    Not a ServiceUnreachable: that would look like a write that never left, which may be resent.
+    """
+
+    message = "who may make this write could not be checked, so nothing was sent"
+
+
 class CallNotActive(PortError):
     message = "the call has not started or has ended"
 

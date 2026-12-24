@@ -16,6 +16,7 @@ from deskagent.contracts import (
     CallCheckpoint,
     CallContext,
     CallId,
+    CallStart,
     CallStatus,
     Outcome,
 )
@@ -97,12 +98,27 @@ async def test_queue_a_call_that_breaks_does_not_stop_the_others(tmp_path: Path)
     assert test.handoffs() == sorted(CALLS)
 
 
+async def test_queue_a_start_that_never_left_is_tried_again(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    caller = Faulty(test.caller, start=[ServiceUnreachable()])
+    test.service = replace(test.service, caller=caller)
+
+    report = await test.run()
+
+    assert (report.unfinished, caller.calls.count("start")) == ((), len(CALLS) + 1)
+
+
 async def test_queue_a_call_that_never_started_is_reported_as_unfinished(tmp_path: Path) -> None:
     test = QueueTest(tmp_path)
     test.at_once = 1
-    test.service = type(test.service)(
-        **{**vars(test.service), "caller": Faulty(test.caller, start=[ServiceUnreachable()])}
-    )
+    start = test.caller.start
+
+    async def refuse_the_first(context: CallContext) -> CallStart:
+        if context.call_id == CALLS[0]:
+            raise ServiceUnreachable
+        return await start(context)
+
+    test.caller.start = refuse_the_first  # type: ignore[method-assign]
 
     report = await test.run()
 
@@ -488,3 +504,34 @@ async def test_recovery_does_not_wait_to_hand_off_an_interrupted_call(tmp_path: 
     await test.run(recover=True)
 
     assert (CALLS[1] in test.handoffs(), test.desk.state(CALLS[1]).ended) == (True, True)
+
+
+class CallerInAnOutage:
+    """The fake caller behind the breaker. No start leaves until the outage has lasted a while."""
+
+    def __init__(self, test: QueueTest, seconds: float) -> None:
+        self._test, self._seconds = test, seconds
+        self.turn = test.caller.turn
+
+    async def start(self, context: CallContext) -> CallStart:
+        return await self._test.resilience.breaker.send(
+            context, Request.ORDINARY, lambda: self._start(context)
+        )
+
+    async def _start(self, context: CallContext) -> CallStart:
+        if self._test.timer.elapsed() < self._seconds:
+            raise ServiceUnreachable
+        return await self._test.caller.start(context)
+
+
+@pytest.mark.parametrize("seconds", [0.1, 5, 100])
+async def test_queue_works_the_calls_that_ran_into_the_outage_first(
+    tmp_path: Path, seconds: float
+) -> None:
+    test = QueueTest(tmp_path)
+    watched(test)
+    test.service = replace(test.service, caller=CallerInAnOutage(test, seconds))
+
+    report = await test.run()
+
+    assert (report.unfinished, test.handoffs()) == ((), sorted(CALLS))

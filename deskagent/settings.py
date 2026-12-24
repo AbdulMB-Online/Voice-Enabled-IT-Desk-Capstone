@@ -88,7 +88,7 @@ class ServiceSettings(Section):
     connect_timeout_seconds: PositiveFloat
     read_timeout_seconds: PositiveFloat
     reads: ReadSettings
-    resend: BackoffSettings  # the wait before a second push, write or handoff
+    resend: BackoffSettings  # before a second push, write or handoff, or a start that never left
     breaker: BreakerSettings
 
     @field_validator("url")

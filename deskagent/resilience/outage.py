@@ -6,17 +6,57 @@ One outage has one budget, shared by everyone waiting. Decisions: docs/adr/VOI-6
 import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable
+from typing import TypeVar
 
-from deskagent.ports import PortError, Timer
+from deskagent.ports import Chance, CircuitOpen, PortError, ServiceUnreachable, Timer
+from deskagent.resilience.backoff import full_jitter
 from deskagent.resilience.breaker import Breaker
+from deskagent.settings import BackoffSettings
+
+ResultT = TypeVar("ResultT")
 
 
 class OutageWait:
-    def __init__(self, breaker: Breaker, timer: Timer, budget_seconds: float) -> None:
+    def __init__(
+        self,
+        breaker: Breaker,
+        timer: Timer,
+        budget_seconds: float,
+        backoff: BackoffSettings,
+        chance: Chance,
+    ) -> None:
         self._breaker = breaker
         self._timer = timer
         self._budget = budget_seconds
+        self._backoff = backoff
+        self._chance = chance
         self._one_at_a_time = asyncio.Lock()
+
+    async def until_sent(
+        self,
+        start: Callable[[], Awaitable[ResultT]],
+        probe: Callable[[], Awaitable[object]],
+    ) -> ResultT:
+        """Starts a call, trying again while the start never left. Only for a call start.
+
+        ServiceUnreachable proves that nothing was sent. Any other error ends it at once: after
+        a lost answer the call may have started. When the budget runs out, the last error is
+        raised. The budget also limits the tries of one call while the breaker stays closed.
+        """
+        began = self._timer.elapsed()
+        pauses = 0
+        while True:
+            try:
+                return await start()
+            except ServiceUnreachable as error:
+                if self._timer.elapsed() - began >= self._budget:
+                    raise
+                # The breaker's own refusal needs no pause: what follows waits for the service.
+                if not isinstance(error, CircuitOpen) and not self._breaker.is_open:
+                    await self._timer.sleep(full_jitter(self._backoff, pauses, self._chance))
+                    pauses += 1
+                if not await self.over(probe):
+                    raise
 
     async def over(self, probe: Callable[[], Awaitable[object]]) -> bool:
         """True once the breaker is closed. False when this outage has used up its budget.

@@ -141,5 +141,5 @@ The one second send of a push, a write or a handoff that a safety rule allows. I
 _Avoid_: retry
 
 **Waiting call**:
-A call not yet started because the desk is waiting for the service to answer again. Nothing has been sent for it.
+A call not yet started because the desk is waiting for the service to answer again. The service has not received its start.
 _Avoid_: queued call, and **Interrupted call**, which was under way
