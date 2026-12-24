@@ -40,7 +40,7 @@ It exits 0 when the configuration is valid and 2 with a `config error:` line whe
 
 Reaching one hands the call off.
 
-`identity.retry_wait_seconds` (2, and 0 offline) is the wait before the second push: [Identity](identity.md).
+The `identity` settings are in [Identity](identity.md).
 
 ## Logging
 

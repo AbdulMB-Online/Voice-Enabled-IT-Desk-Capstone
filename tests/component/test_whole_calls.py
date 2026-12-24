@@ -14,6 +14,7 @@ from support.call_agents import ScriptedConversation, ScriptedCritic, ScriptedTe
 from support.incident_facts import IN_SCOPE as SHARED_PROBLEMS
 from support.incident_facts import AnswerKey
 from support.incident_facts import facts as incident_facts
+from support.limits import IDENTITY, NO_PAUSES
 from support.service import mock_service
 from support.small_queue import write_queue
 from support.stores import INFO
@@ -88,7 +89,7 @@ def build_set_agents(setup: CallSetup) -> CallAgents:
     ports_for, (script, llm) = setup.ports_for, scripted(setup.call_id)
     return CallAgents(
         conversation=ScriptedConversation(ports_for(Agent.CONVERSATION), script.facts),
-        identity=Identity(ports_for(Agent.IDENTITY), asyncio.sleep, retry_wait_seconds=0),
+        identity=Identity(ports_for(Agent.IDENTITY), NO_PAUSES, IDENTITY),
         triage=PluggedInTriage(ports_for(Agent.TRIAGE), llm, load_triage_config(), setup.book),
         ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, setup.book),
         critic=ScriptedCritic(ports_for(Agent.CRITIC)),

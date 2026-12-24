@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import random
 import sys
 import threading
 from datetime import datetime
@@ -16,7 +17,7 @@ from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
 from deskagent.adapters.no_model import NoModel
 from deskagent.adapters.redaction import make_redactor
-from deskagent.agents.identity import Identity
+from deskagent.agents.identity import Identity, Pauses
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.stand_ins import StandInConversation, StandInCritic
 from deskagent.agents.triage_config import load_triage_config
@@ -52,13 +53,17 @@ class DeskTeam:
             conversation=StandInConversation(ports_for(Agent.CONVERSATION)),
             identity=Identity(
                 ports_for(Agent.IDENTITY),
-                asyncio.sleep,
-                retry_wait_seconds=self._identity.retry_wait_seconds,
+                Pauses(exactly=asyncio.sleep, up_to=_sleep_up_to),
+                self._identity,
             ),
             triage=PluggedInTriage(ports_for(Agent.TRIAGE), self._llm, self._triage, book),
             ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, book),
             critic=StandInCritic(ports_for(Agent.CRITIC)),
         )
+
+
+async def _sleep_up_to(seconds: float) -> None:
+    await asyncio.sleep(random.uniform(0, seconds))
 
 
 async def work_queue(settings: Settings, folder: Path, *, recover: bool) -> tuple[RunReport, Path]:

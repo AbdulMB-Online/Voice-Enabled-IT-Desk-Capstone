@@ -81,6 +81,8 @@ class CallSettings(Section):
 
 class IdentitySettings(Section):
     retry_wait_seconds: NonNegativeFloat  # before the second and last push, after an outage
+    tries_when_unreachable: PositiveInt  # for a read, or a push that never left
+    unreachable_wait_seconds: NonNegativeFloat  # at most, before the next. Doubles each time
 
 
 class Settings(BaseSettings):

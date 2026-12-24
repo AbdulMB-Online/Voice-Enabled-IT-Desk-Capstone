@@ -22,6 +22,8 @@ calls:
   rounds_without_progress: 3
 identity:
   retry_wait_seconds: 2
+  tries_when_unreachable: 3
+  unreachable_wait_seconds: 0.5
 """
 
 

@@ -18,6 +18,7 @@ from support.call_agents import (
     the_facts,
 )
 from support.gateway import NOTE, GuardedWorld, speech
+from support.limits import IDENTITY, NO_PAUSES
 
 from deskagent.adapters.no_model import NoModel
 from deskagent.agents.identity import Identity
@@ -75,16 +76,12 @@ ADD_NOTE = Proceed(
 )
 
 
-async def no_wait(seconds: float) -> None:
-    """In place of a real wait."""
-
-
 CONVERSATIONS: dict[str, Callable[[GuardedWorld], ConversationAgent]] = {
     "stand-in": lambda world: StandInConversation(world.ports(Agent.CONVERSATION)),
     "scripted": lambda world: ScriptedConversation(world.ports(Agent.CONVERSATION), FACTS),
 }
 IDENTITIES: dict[str, Callable[[GuardedWorld], IdentityAgent]] = {
-    "real": lambda world: Identity(world.ports(Agent.IDENTITY), no_wait, retry_wait_seconds=2),
+    "real": lambda world: Identity(world.ports(Agent.IDENTITY), NO_PAUSES, IDENTITY),
     "scripted": lambda world: ScriptedIdentity(SIGNED_IN),
 }
 TRIAGES: dict[str, Callable[[GuardedWorld], TriageAgent]] = {
