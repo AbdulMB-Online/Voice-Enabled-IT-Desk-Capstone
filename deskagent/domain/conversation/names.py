@@ -33,29 +33,38 @@ def words(text: str) -> tuple[str, ...]:
     return tuple(re.findall(r"[a-z0-9]+", text.lower().replace("'", "")))
 
 
-def similarity(text: str, name: str) -> float:
-    """How well the closest run of spoken words fits the name, from 0 to 1, ignoring spaces."""
+def closest_run(text: str, name: str) -> tuple[tuple[str, ...], float]:
+    """The run of spoken words that fits the name best, and how well, ignoring spaces."""
     spoken, wanted = words(text), words(name)
     target = "".join(wanted)
     if not target:
-        return 0.0
+        return (), 0.0
     longest = len(wanted) + _EXTRA_WORDS
     runs = (
-        "".join(spoken[start:end])
+        spoken[start:end]
         for start in range(len(spoken))
         for end in range(start + 1, min(len(spoken), start + longest) + 1)
     )
-    return max((SequenceMatcher(None, run, target).ratio() for run in runs), default=0.0)
+    fits = ((run, SequenceMatcher(None, "".join(run), target).ratio()) for run in runs)
+    return max(fits, key=lambda fit: fit[1], default=((), 0.0))
+
+
+def similarity(text: str, name: str) -> float:
+    """From 0 to 1."""
+    return closest_run(text, name)[1]
 
 
 def rank(
     guesses: Sequence[HeardText], candidates: Iterable[Candidate], minimum: float
 ) -> tuple[Match, ...]:
-    """Best first. The minimum is on how alike the names are, before confidence is applied."""
+    """Best first. The minimum is on how alike the names are, before confidence is applied.
+
+    Of two names that fit equally, the longer explains more of what was said.
+    """
     matches = []
     for candidate in candidates:
         fits = [(similarity(guess.text, candidate.name), guess.confidence) for guess in guesses]
         scores = [alike * confidence for alike, confidence in fits if alike >= minimum]
         if scores:
             matches.append(Match(candidate.key, candidate.name, max(scores)))
-    return tuple(sorted(matches, key=lambda match: (-match.score, match.key)))
+    return tuple(sorted(matches, key=lambda match: (-match.score, -len(match.name), match.key)))

@@ -42,6 +42,7 @@ def test_digits_said_one_number_is_read(text: str, digits: str) -> None:
         "double glazing four two",
         "five one nine something",
         "something four two",
+        "four two [withheld]",
     ],
 )
 def test_digits_said_unclear_number_is_not_guessed(text: str) -> None:

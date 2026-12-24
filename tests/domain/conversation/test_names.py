@@ -71,3 +71,11 @@ def test_rank_equal_scores_are_ordered_by_key() -> None:
     ranked = rank((heard("larkspur glen"),), (GLEN, twin), minimum=0.7)
 
     assert [match.key for match in ranked] == ["RES-0", "RES-1"]
+
+
+def test_rank_longer_name_said_in_full_beats_the_name_inside_it() -> None:
+    inner, whole = Candidate("SVC-1", "Client Ledger"), Candidate("SVC-2", "Client Ledger Archive")
+
+    ranked = rank((heard("client ledger archive"),), (inner, whole), minimum=0.7)
+
+    assert [match.key for match in ranked] == ["SVC-2", "SVC-1"]

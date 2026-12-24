@@ -17,7 +17,11 @@ _ALONE = re.compile(
     r"|\b(?:nobody|noone|no one) else\b"
 )
 _ONE_AS_A_WORD = re.compile(r"\bone of (?:them|us)\b|\bno one\b")
-_OTHERS = re.compile(r"\d+ (?:others?|more|colleagues?|coworkers?)\b")
+_OTHERS = re.compile(
+    r"\d+ (?:others?|more|colleagues?|coworkers?)\b"
+    r"|\d+ (?:people )?(?:beside|next to|near|behind|around|with) me\b"
+)
+_OF_US = re.compile(r"(?<! or )(?<! to )\b(\d+) of us\b")  # not "two or three of us"
 _CALLER = re.compile(r"\b(?:me|myself|i|im)\b")
 
 # Minutes are two digits, so "one two pm" is not read as two minutes past one.
@@ -39,6 +43,9 @@ def affected_count(text: str) -> int | None:
     numbers = whole_numbers(figures)
     if not numbers:
         return 1 if alone else None
+    everyone = _OF_US.findall(figures)
+    if len(everyone) == 1 and not alone and int(everyone[0]) > 0:
+        return int(everyone[0])  # the whole group, whatever other numbers were said
     if len(numbers) > 1 or numbers[0] == 0 or alone:
         return None
     if not _OTHERS.search(figures):

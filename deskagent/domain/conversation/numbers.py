@@ -25,7 +25,9 @@ _VALUE = (
 _REPEAT = {"double": 2, "triple": 3}
 _TOO_LARGE = frozenset({"hundred", "thousand", "million", "dozen"})
 _NOT_A_DIGIT = frozenset(_TEENS + _TENS) | _TOO_LARGE
-_MISSING_DIGIT = frozenset({"something", "somethings", "whatever"})  # "five one something"
+# "five one something", or a part the secret filter took out
+_MISSING_DIGIT = frozenset({"something", "somethings", "whatever", "withheld"})
+NUMBER_WORDS = frozenset(_VALUE) | frozenset(_REPEAT) | _TOO_LARGE
 _ORDINARY_ALONE = frozenset({"one", "oh"})  # "that one", "oh, I see"
 
 

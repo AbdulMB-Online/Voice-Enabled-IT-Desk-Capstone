@@ -26,6 +26,8 @@ from deskagent.domain.conversation.details import (
         ("me and eight others are all seeing it", 9),
         ("me and two colleagues", 3),
         ("forty including me", 40),
+        ("hold on, the two people beside me have the same thing", 3),
+        ("two others here have lost it too so it's three of us", 3),
     ],
 )
 def test_affected_count_clear_answer_includes_the_caller(text: str, count: int) -> None:
