@@ -1,10 +1,10 @@
-# Triage: status follow-ups and access requests
+# Triage: status follow-ups, access requests and shared problems
 
-Decides what to do about one need on a call. Why it works this way: [VOI-20](../adr/VOI-20-triage-status-access.md). Incident matching, isolated problems and lost access are later tickets (VOI-22, VOI-23).
+Decides what to do about one need on a call. Why it works this way: [VOI-20](../adr/VOI-20-triage-status-access.md) and [VOI-22](../adr/VOI-22-incident-matching.md). Isolated problems and lost access are a later ticket (VOI-23).
 
 ```python
 config = load_triage_config()                       # deskagent/config/triage.json; refuses a bad file
-triage = Triage(TriagePorts(directory, catalog, tickets, personal), config)
+triage = Triage(TriagePorts(directory, catalog, tickets, personal, incidents, llm), config)
 book = PolicyBook.for_call(snapshot, rules, facts.started_at)
 decision = await triage.decide(context, facts, need_number, book, verified_caller)
 decision = await triage.decide(context, facts, need_number, book, verified_caller, declined=True)
@@ -16,13 +16,26 @@ decision = await triage.decide(context, facts, need_number, book, verified_calle
 |---|---|---|
 | Status | A ticket reference or a principal, or only a workspace with a status word in the statement | `update_existing` (a note is proposed), or `status_only` once the note is declined |
 | Access | A workspace and an access level | `new_request`, `update_existing` on an open request, or `status_only` once declined |
-| Incident | A symptom or a service | A handoff with `CANNOT_DECIDE` until VOI-22 and VOI-23 |
+| Incident | A symptom or a service | `link_incident` or `open_incident` for a shared problem. A problem only the caller has hands off until VOI-23 |
 | Nothing recognisable | | `NeedMore(RESOURCE)` |
 
 ## What Triage reads, and when
 
 1. **Status.** The ticket's routing record first, then `domain.authority.for_ticket`. Only an `ALLOWED` answer reads the ticket. With no ticket number it lists the requester's tickets, after the same check, and keeps those on the named workspace. One match is used, several ask for the number (`NeedMore(TICKET_REF)`), none hand off with `RECORD_NOT_FOUND`. A ticket reference that does not exist is refused exactly like someone else's, so a caller cannot find out which references exist.
 2. **Access.** The workspace, its owner, the caller's own entitlements and the caller's own tickets. Never anyone else's.
+
+## A shared problem
+
+1. It needs a service, a symptom, an affected count and where the caller is today. A missing one is asked for. A heard symptom is used; the others must be confirmed, and a keyed count is not enough.
+2. Triage walks the service's components, then keeps the incidents on one of them, at the caller's site, open when the call started.
+3. If any are left, the `triage` model role sorts the caller's symptom and each incident (after the secret filter) into a code from `symptom_codes` (prompt `symptom`).
+
+| What is left | Decision |
+|---|---|
+| Exactly one with the same code | `link_incident`, owned by the incident's group. Rules `triage.2`, `triage.3` |
+| None, or only different codes | `open_incident`, owned by the service's group. Rules `triage.2`, `triage.4` |
+| Two with the same code, `other` on either side with no match, or a component that did not load | A handoff with `CANNOT_DECIDE` |
+| The model failed | A handoff with `CANNOT_DECIDE` |
 
 ## What a refusal looks like
 
@@ -44,7 +57,7 @@ A caller's no applies only to a note. `declined=True` on a new request changes n
 
 ## Details Triage will not use
 
-A ticket number, workspace, access level, principal or deadline that is only `heard` returns `NeedMore` for that slot before any read. `confirmed` and `keyed` details are used.
+A ticket number, workspace, access level, principal or deadline that is only `heard` returns `NeedMore` for that slot before any read. `confirmed` and `keyed` details are used, except an affected count or a deadline, which must be `confirmed`: the write guard accepts nothing else.
 
 ## A request for someone else
 
@@ -70,6 +83,8 @@ A need with a principal and an access level, or a principal and an access word w
 | `domain/triage/approver.py` | The owner, or the delegate approver on a day of leave (both ends count) |
 | `domain/triage/open_request.py` | The caller's open request on a workspace. The open states are config |
 | `domain/triage/decide_access.py`, `decide_status.py` | The decisions, as pure functions over records already read |
+| `domain/triage/incident_match.py`, `decide_incident.py` | The four match tests, and link or open |
+| `domain/triage/symptom.py` | What the model is asked about a symptom, and its reply |
 | `domain/triage/authority_handoff.py`, `rules.py` | The refusal, and turning rule IDs into references or a handoff |
 | `agents/triage.py` | The staged reads and the error handling |
 | `agents/triage_config.py` | Loads `deskagent/config/triage.json` |
@@ -77,3 +92,5 @@ A need with a principal and an access level, or a principal and an access word w
 ## Tests
 
 `tests/component/test_triage_build_set.py` runs Triage on 74 build-set calls (every S and A typology except lost access) through the guard gateway, with the shipped `triage.json`, and compares each decision with its label. The facts come from `tests/support/triage_facts.py`, which reads the caller scripts. Production code never does.
+
+`tests/component/test_triage_incident_build_set.py` does the same for the 78 shared-problem calls, with the generator's own answers in place of the model.
