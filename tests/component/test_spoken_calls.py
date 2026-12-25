@@ -8,33 +8,21 @@ so every read-back, correction and yes here is read by code.
 import asyncio
 import json
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 import pytest
-from support.call_agents import ScriptedCritic, ScriptedTeam
 from support.incident_facts import CALLER_SAID, AnswerKey
 from support.service import mock_service
 from support.small_queue import write_queue
-from support.stores import INFO
+from support.spoken_run import work_all
 from support.triage_facts import DATASET, LABELS
 
-from deskagent.adapters.files import create_run
 from deskagent.adapters.no_model import NoModel
 from deskagent.agents.caller_reading import CallerWords, ReadCaller
-from deskagent.agents.conversation_config import load_settings as load_conversation_settings
-from deskagent.agents.identity import Identity
-from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
-from deskagent.agents.spoken_config import load_spoken
-from deskagent.agents.talking import TalkingConversation
-from deskagent.agents.triage_config import load_triage_config
-from deskagent.bootstrap import make_runner, open_backing
-from deskagent.contracts import Agent, CallContext, Contract, ModelRole
+from deskagent.contracts import CallContext, Contract, ModelRole
 from deskagent.domain.triage.symptom import SymptomPair, SymptomQuestion
-from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import LLMPort, ModelUnavailable
 from deskagent.ports.llm import ReplyT
-from deskagent.settings import load_settings
 
 from evaluate import evaluate  # isort: skip  (tools/, put on the path by support.service)
 
@@ -115,27 +103,8 @@ class OpeningModel:
         return await AnswerKey(symptom).complete(context, role, prompt, data, reply)
 
 
-def the_agents(setup: CallSetup) -> CallAgents:
-    ports_for = setup.ports_for
-    llm: LLMPort = OpeningModel(setup.call_id) if setup.call_id in OPENINGS else NoModel()
-    return CallAgents(
-        conversation=TalkingConversation(
-            ports_for(Agent.CONVERSATION), llm, load_conversation_settings(), load_spoken()
-        ),
-        identity=Identity(ports_for(Agent.IDENTITY)),
-        triage=PluggedInTriage(ports_for(Agent.TRIAGE), llm, load_triage_config(), setup.book),
-        ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, setup.book),
-        critic=ScriptedCritic(ports_for(Agent.CRITIC)),
-    )
-
-
-async def work_all(url: str, folder: Path) -> list[dict[str, Any]]:
-    settings = load_settings(mode="offline", service_url=url)
-    async with open_backing(settings) as backing:
-        kept = create_run(folder, INFO)
-        runner = await make_runner(settings, backing, ScriptedTeam(the_agents), kept)
-        report = await runner.run(recover=False)
-    return [entry.model_dump(mode="json") for entry in report.entries]
+def model_for(call_id: str) -> LLMPort:
+    return OpeningModel(call_id) if call_id in OPENINGS else NoModel()
 
 
 @pytest.fixture(scope="module")
@@ -145,7 +114,7 @@ def scored(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     data, _ = write_queue(folder, CALLS)
     state = folder / "state.sqlite"
     with mock_service(data, state) as url:
-        entries = asyncio.run(work_all(url, folder / "run"))
+        entries = asyncio.run(work_all(url, folder / "run", model_for))
     world = json.loads((data / "dataset.json").read_text("utf-8"))
     return evaluate(world, {call_id: LABELS[call_id] for call_id in CALLS}, entries, state)
 

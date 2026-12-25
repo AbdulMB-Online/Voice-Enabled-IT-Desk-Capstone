@@ -830,8 +830,8 @@ async def test_conversation_another_site_replaces_a_building_and_its_agreed_site
 
     later = await talk.hear(CONTEXT, building.facts, Slot.LOCATION, None, reply("corrievale"))
 
-    assert later.facts.location is not None
-    assert later.facts.location.value == Location.model_validate({"site_id": "SITE-2"})
+    place = later.facts.location
+    assert place and place.value == Location.model_validate({"site_id": "SITE-2"})
 
 
 # Asking again

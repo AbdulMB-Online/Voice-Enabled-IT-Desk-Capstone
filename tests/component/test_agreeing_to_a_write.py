@@ -410,8 +410,5 @@ async def test_wrong_ticket_found_by_its_workspace_is_asked_for_by_workspace() -
 async def test_building_that_sounds_like_a_workspace_is_taken_as_the_building() -> None:
     result = await Talk("no i'm over in north power").agree(OUTAGE, the_facts({"scope": detail(3)}))
 
-    assert result.facts.location is not None
-    assert (result.facts.location.value.building_id, result.facts.needs[0].service) == (
-        "BLD-2",
-        None,
-    )
+    place = result.facts.location
+    assert (place and place.value.building_id, result.facts.needs[0].service) == ("BLD-2", None)

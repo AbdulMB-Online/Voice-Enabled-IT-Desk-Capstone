@@ -196,8 +196,8 @@ async def test_each_detail_is_read_back_as_a_person_would_say_it(
 async def test_plain_no_to_a_building_offers_the_closest_other_one() -> None:
     result = await Talk("north tower", "no", "yes").get(Slot.LOCATION)
 
-    assert result.facts.location is not None
-    assert result.facts.location.value.building_id == "BLD-2"
+    place = result.facts.location
+    assert place and place.value.building_id == "BLD-2"
 
 
 async def test_building_already_refused_is_not_offered_as_the_other_match() -> None:
@@ -425,8 +425,8 @@ async def test_new_facts_have_a_higher_revision() -> None:
 async def test_plain_no_to_a_site_offers_the_closest_other_one() -> None:
     result = await Talk("harbor point", "no", "yes").get(Slot.LOCATION)
 
-    assert result.facts.location is not None
-    assert result.facts.location.value == Location(site_id="SITE-2")
+    place = result.facts.location
+    assert place and place.value == Location(site_id="SITE-2")
 
 
 async def test_number_that_may_be_a_secret_stops_the_goal() -> None:
@@ -472,3 +472,32 @@ async def test_yes_that_says_the_number_again_is_a_yes() -> None:
     result = await Talk("yes one zero zero one").get(Slot.TICKET_REF, heard)
 
     assert result.end is GoalEnd.REACHED
+
+
+async def test_yes_in_words_nobody_listed_confirms_a_detail() -> None:
+    result = await Talk("bang on").get(Slot.RESOURCE, HEARD_LARCH)
+
+    assert (result.end, result.facts.needs[0].resource.status) == (
+        GoalEnd.REACHED,
+        DetailStatus.CONFIRMED,
+    )
+
+
+@pytest.mark.parametrize("part", ["it is juniper", "the harbor place", "plane", "staff"])
+async def test_part_of_another_name_is_not_an_unlisted_yes(part: str) -> None:
+    """The caller may be correcting us, and only half of the name was heard."""
+    talk = Talk(part, "yes")
+
+    await talk.get(Slot.RESOURCE, HEARD_LARCH)
+
+    assert len(talk.turns) == 2
+
+
+async def test_unlisted_yes_to_an_employee_number_has_to_be_given_twice() -> None:
+    """A push goes to that person's phone, and it cannot be taken back."""
+    heard = the_facts({}, employee_number=detail("E10001", "heard"), channel="phone")
+    talk = Talk("bang on", "bang on", call="CALL-PUSH")
+
+    result = await talk.get(Slot.EMPLOYEE_ID, heard)
+
+    assert (result.end, len(talk.turns)) == (GoalEnd.REACHED, 2)

@@ -4,7 +4,7 @@ import pytest
 from support.conversation import heard
 
 from deskagent.contracts import HeardText
-from deskagent.domain.conversation.consent import About, Consent, consent
+from deskagent.domain.conversation.consent import About, Consent, consent, nothing_against
 
 
 def answer(*guesses: str | HeardText, about: About = About.WRITE, restated: str = "") -> Consent:
@@ -158,3 +158,56 @@ def test_consent_no_followed_by_more_is_marked() -> None:
 
 def test_consent_nothing_said_is_unclear() -> None:
     assert consent([], About.WRITE) is Consent.UNCLEAR
+
+
+@pytest.mark.parametrize(
+    "text", ["bang on", "affirmative", "you nailed it", "indeed it is", "that would be the one"]
+)
+def test_nothing_against_short_reply_without_an_objection_is_true(text: str) -> None:
+    """No list of ways to agree is ever complete."""
+    assert nothing_against([(heard(text),)], longest=5)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not quite",
+        "that doesn't sound familiar",
+        "what was that",
+        "could you repeat it",
+        "is it really",
+        "close but bigger",
+        "only on mondays",
+        "maybe so",
+        "it should be upstairs",
+        "the other place",
+        "i moved desks",
+        "my screen froze",
+        "hello",
+        "wait a moment",
+        "bang on fifteen",
+        "bang on 15",
+        "it is withheld",
+        "okay",
+        "um",
+        "",
+    ],
+)
+def test_nothing_against_objection_question_or_news_is_false(text: str) -> None:
+    assert not nothing_against([(heard(text),)], longest=5)
+
+
+def test_nothing_against_long_reply_is_false() -> None:
+    assert not nothing_against([(heard("the big place upstairs beside reception"),)], longest=5)
+
+
+def test_nothing_against_any_guess_with_an_objection_is_false() -> None:
+    assert not nothing_against([(heard("bang on", 0.9), heard("wrong one", 0.2))], longest=5)
+
+
+def test_nothing_against_every_utterance_has_to_be_free_of_objections() -> None:
+    assert not nothing_against([(heard("bang on"),), (heard("wait"),)], longest=5)
+
+
+def test_nothing_against_nothing_said_is_false() -> None:
+    assert not nothing_against([], longest=5)
