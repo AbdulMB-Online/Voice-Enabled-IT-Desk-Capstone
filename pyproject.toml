@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Voice-enabled IT service desk agent"
 requires-python = ">=3.11"
 dependencies = [
+    "anthropic[bedrock]>=2.25.0",
     "httpx>=0.29.0",
+    "openai>=3.76.1",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.5",
@@ -110,6 +112,8 @@ forbidden_modules = [
     "elevenlabs",
     "google",
     "httpx",
+    "httpx2",
+    "openai",
     "pipecat",
     "psycopg",
     "requests",

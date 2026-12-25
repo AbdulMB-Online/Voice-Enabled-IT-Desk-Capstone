@@ -216,6 +216,6 @@ Open question:  search -> Neo4j -> sections -> model quotes them              (n
 - A fallback model must pass the same evals before it joins the list.
 - Traces record which model answered and why earlier ones were skipped.
 
-**Open point:** fallbacks on the same cloud fail together if that cloud is down. Using both Bedrock and Vertex would cover it, if the team can get both.
+**Open point, closed 2026-12-25:** fallbacks on the same cloud fail together if that cloud is down. Azure OpenAI now comes first and Claude on Bedrock second. See `docs/adr/VOI-7-llm-adapter.md`.
 
 ---

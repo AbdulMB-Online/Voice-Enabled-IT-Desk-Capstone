@@ -9,7 +9,8 @@ PROMPTS = Path(__file__).resolve().parents[2] / "deskagent" / "prompts"
 
 def test_prompts_lock_matches_every_prompt_file() -> None:
     lock = json.loads((PROMPTS / "prompts.lock").read_text(encoding="utf-8"))
-    pinned = {entry["file"]: entry["sha256"] for entry in lock.values()}
+    versions = [version for prompt in lock.values() for version in prompt["versions"].values()]
+    pinned = {version["file"]: version["sha256"] for version in versions}
     found = {
         path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in PROMPTS.glob("*.md")
     }

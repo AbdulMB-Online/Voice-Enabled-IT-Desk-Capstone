@@ -6,7 +6,7 @@ Code: `deskagent/settings.py`, `deskagent/bootstrap.py`, `deskagent/cli.py`. Dec
 
 Later layers win:
 
-1. `deskagent/config/base.yaml`
+1. `deskagent/config/base.yaml`, then `models.yaml`
 2. `deskagent/config/<mode>.yaml`
 3. `DESK_` environment variables, with `__` between levels, such as `DESK_LOGGING__LEVEL`
 4. Command-line flags: `--mode`, `--service-url`
@@ -56,6 +56,10 @@ All under `service`. What they do: [resilience](resilience.md).
 | `breaker.wait_for_recovery_seconds` | 300 | How long calls not yet started wait, in all, for one outage |
 
 How many times a push, a write or a handoff may be sent is not a setting. Those limits are safety rules and stay in code.
+
+## Models
+
+In `models.yaml`: the models of each role, their time limits and their rests. What they do, and the variables for keys: [models](llm.md). A list, such as the models of one role, is one variable written as JSON. A role with a single model stops the app.
 
 ## Logging
 

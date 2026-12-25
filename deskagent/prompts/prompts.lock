@@ -1,22 +1,59 @@
 {
-  "symptom": {
-    "version": 1,
-    "file": "symptom.v1.md",
-    "sha256": "8c077069b9a9f453a973a6566136fa2c13c69349a762ca823a43a28199f6e0a7"
-  },
-  "same_symptom": {
-    "version": 1,
-    "file": "same_symptom.v1.md",
-    "sha256": "2cb28fde076e74931dfa6a6ceebb5e2ad57548f66325dc1a462149a4e98559f8"
-  },
   "compromise": {
-    "version": 1,
-    "file": "compromise.v1.md",
-    "sha256": "2738ecae30a16efb3c995b774ae6832d449eba685e72226dd3da1a0b25bdc64c"
+    "current": 2,
+    "versions": {
+      "1": {
+        "file": "compromise.v1.md",
+        "sha256": "2738ecae30a16efb3c995b774ae6832d449eba685e72226dd3da1a0b25bdc64c"
+      },
+      "2": {
+        "file": "compromise.v2.md",
+        "sha256": "95180c2aa7c169fc9b7b3fa0be6ded20880c4e0ddd229617df9a80c1359688e0"
+      }
+    }
   },
   "read_caller": {
-    "version": 1,
-    "file": "read_caller.v1.md",
-    "sha256": "916fd9810341da64aac1ed57a5a8c49a0077504e7e511683370bc5659bcbe11e"
+    "current": 1,
+    "versions": {
+      "1": {
+        "file": "read_caller.v1.md",
+        "sha256": "916fd9810341da64aac1ed57a5a8c49a0077504e7e511683370bc5659bcbe11e"
+      }
+    }
+  },
+  "ready": {
+    "current": 1,
+    "versions": {
+      "1": {
+        "file": "ready.v1.md",
+        "sha256": "9810a465fd5a6d4a10be01e92212d2af5738ee8d4e95a4e07375da097a709499"
+      }
+    }
+  },
+  "same_symptom": {
+    "current": 2,
+    "versions": {
+      "1": {
+        "file": "same_symptom.v1.md",
+        "sha256": "2cb28fde076e74931dfa6a6ceebb5e2ad57548f66325dc1a462149a4e98559f8"
+      },
+      "2": {
+        "file": "same_symptom.v2.md",
+        "sha256": "55ed6859b22e0b5a4c397f5b87c8e0ea0c88f84627fa5333430ff31dd7989680"
+      }
+    }
+  },
+  "symptom": {
+    "current": 2,
+    "versions": {
+      "1": {
+        "file": "symptom.v1.md",
+        "sha256": "8c077069b9a9f453a973a6566136fa2c13c69349a762ca823a43a28199f6e0a7"
+      },
+      "2": {
+        "file": "symptom.v2.md",
+        "sha256": "0eac461c05f9c88f59c6c926598f1e1ef6cbe55ccebc7206447a91d33027aa23"
+      }
+    }
   }
 }

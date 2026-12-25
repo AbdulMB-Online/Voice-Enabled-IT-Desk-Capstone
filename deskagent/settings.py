@@ -1,4 +1,4 @@
-"""Typed settings, built from four layers: base file, mode file, DESK_ variables, flags.
+"""Typed settings, built in layers: base and models files, mode file, DESK_ variables, flags.
 
 Later layers win. Anything missing, unknown or misplaced stops the app with a ConfigError
 that names the setting and never shows its value.
@@ -8,10 +8,11 @@ import os
 from collections.abc import Iterator, Mapping
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Any, Literal, Self, TypeVar, get_args
+from typing import Annotated, Any, Literal, Self, TypeVar, get_args, get_origin
 
 import yaml
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -30,6 +31,9 @@ from pydantic_settings import (
     SettingsConfigDict,
     SettingsError,
 )
+
+from deskagent.contracts import ModelRole
+from deskagent.contracts.traces import Dependency
 
 CONFIG_DIR = Path(__file__).parent / "config"
 PREFIX = "DESK_"
@@ -73,13 +77,18 @@ class ReadSettings(Section):
     backoff: BackoffSettings
 
 
-class BreakerSettings(Section):
-    """When to stop sending to the service, and how long calls wait for it to come back."""
+class BreakerRules(Section):
+    """When to stop sending to one outside system, and when to test it again."""
 
     failures_in_a_row: PositiveInt
     window: PositiveInt  # the last requests the failure rate is taken over, once it is full
     failure_rate: Annotated[float, Field(gt=0, le=1)]
     open_seconds: PositiveFloat  # before one read is let through as a probe
+
+
+class BreakerSettings(BreakerRules):
+    """The service's breaker, and how long calls wait for the service to come back."""
+
     wait_for_recovery_seconds: PositiveFloat  # for one outage, shared by every waiting call
 
 
@@ -114,6 +123,139 @@ class CallSettings(Section):
     rounds_without_progress: PositiveInt  # the same question to Triage, having learned nothing
 
 
+class CooldownSettings(Section):
+    """When a model rests because its provider said it was asked too often."""
+
+    limits_in_a_row: PositiveInt
+    rest_seconds: PositiveFloat
+
+
+class Provider(StrEnum):
+    AZURE = "azure"
+    BEDROCK = "bedrock"
+
+
+Effort = Literal["low", "medium", "high"]
+
+
+class ModelChoice(Section):
+    """One model a role may use. On Azure, `model` is the size of a deployment."""
+
+    provider: Provider
+    model: Annotated[str, Field(min_length=1)]
+    effort: Effort
+
+
+class RoleSettings(Section):
+    """How long a role may take, and the models that may answer for it, in order."""
+
+    deadline_seconds: PositiveFloat  # for the whole list
+    fallback_reserve_seconds: PositiveFloat  # kept back for each model still to be tried
+    attempts: PositiveInt  # for each model, the first one included
+    max_output_tokens: PositiveInt
+    models: Annotated[tuple[ModelChoice, ...], Field(min_length=2)]  # one and a fallback
+
+    @model_validator(mode="after")
+    def _the_fallback_is_another_model(self) -> Self:
+        used = [(choice.provider, choice.model) for choice in self.models]
+        if len(set(used)) != len(used):
+            raise ValueError("a role must not list the same model twice")
+        return self
+
+
+class RolesSettings(Section):
+    """One entry for every ModelRole, so a role without a model stops the app."""
+
+    conversation: RoleSettings
+    triage: RoleSettings
+    critic: RoleSettings
+    summary: RoleSettings
+
+    def of(self, role: ModelRole) -> RoleSettings:
+        settings: RoleSettings = getattr(self, role.value)
+        return settings
+
+
+class ModelsSettings(Section):
+    shortest_try_seconds: PositiveFloat  # a model is not asked with less time than this
+    probe_seconds: PositiveFloat
+    recordings_folder: Path
+    backoff: BackoffSettings
+    cooldown: CooldownSettings
+    breaker: BreakerRules
+    roles: RolesSettings
+
+    @model_validator(mode="after")
+    def _every_model_gets_a_turn(self) -> Self:
+        for role in ModelRole:
+            settings = self.roles.of(role)
+            kept_back = settings.fallback_reserve_seconds * (len(settings.models) - 1)
+            shortest = self.shortest_try_seconds
+            for_the_first = settings.deadline_seconds - kept_back
+            if min(for_the_first, settings.fallback_reserve_seconds) < shortest:
+                raise ValueError(
+                    f"roles.{role.value}: deadline_seconds and fallback_reserve_seconds must leave"
+                    " the first model and each fallback at least shortest_try_seconds"
+                )
+        return self
+
+
+def _safe_endpoint(url: HttpUrl | None) -> HttpUrl | None:
+    if url is None:
+        return None
+    if url.username or url.password:
+        raise ValueError("must not contain a username or password")
+    if url.scheme != "https" and url.host not in ("127.0.0.1", "localhost"):
+        raise ValueError("must use https, because the key is sent to it")
+    return url
+
+
+Endpoint = Annotated[HttpUrl | None, AfterValidator(_safe_endpoint)]
+
+
+class AzureDeployment(Section):
+    """One model deployed in Azure. Its own endpoint and key replace the shared ones."""
+
+    model: Dependency  # the name in logs and traces
+    deployment: Annotated[str, Field(min_length=1)]
+    endpoint: Endpoint = None
+    api_key: SecretStr | None = None
+
+
+class AzureSettings(Section):
+    endpoint: Endpoint = None
+    api_key: SecretStr | None = None
+    small: AzureDeployment
+    medium: AzureDeployment
+    large: AzureDeployment
+
+    def deployment(self, size: str) -> AzureDeployment:
+        found: AzureDeployment = getattr(self, size)
+        return found
+
+    def endpoint_for(self, size: str) -> HttpUrl | None:
+        return self.deployment(size).endpoint or self.endpoint
+
+    def key_for(self, size: str) -> SecretStr | None:
+        return self.deployment(size).api_key or self.api_key
+
+
+AZURE_SIZES = ("small", "medium", "large")
+
+
+class BedrockSignIn(StrEnum):
+    API_KEY = "api_key"
+    AWS_CREDENTIALS = "aws_credentials"
+
+
+class BedrockSettings(Section):
+    region: Annotated[str, Field(pattern=r"^[a-z0-9-]+$")]
+    endpoint: Endpoint = None  # a private one; by default the region's public one
+    sign_in: BedrockSignIn
+    api_key: SecretStr | None = None
+    profile: str | None = None  # a named AWS profile, for aws_credentials
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix=PREFIX,
@@ -127,6 +269,27 @@ class Settings(BaseSettings):
     service: ServiceSettings
     logging: LoggingSettings
     calls: CallSettings
+    models: ModelsSettings
+    azure: AzureSettings
+    bedrock: BedrockSettings
+
+    @model_validator(mode="after")
+    def _every_model_can_be_reached(self) -> Self:
+        choices = [choice for role in ModelRole for choice in self.models.roles.of(role).models]
+        sizes = {choice.model for choice in choices if choice.provider is Provider.AZURE}
+        if not sizes <= set(AZURE_SIZES):
+            raise ValueError(f"an azure model must be one of: {', '.join(AZURE_SIZES)}")
+        if self.mode is Mode.OFFLINE:
+            return self
+        if any(self.azure.endpoint_for(size) is None for size in sizes):
+            raise ValueError("no Azure endpoint: set DESK_AZURE__ENDPOINT")
+        if any(self.azure.key_for(size) is None for size in sizes):
+            raise ValueError("no Azure key: set DESK_AZURE__API_KEY")
+        on_bedrock = any(choice.provider is Provider.BEDROCK for choice in choices)
+        by_key = self.bedrock.sign_in is BedrockSignIn.API_KEY
+        if on_bedrock and by_key and self.bedrock.api_key is None:
+            raise ValueError("no Bedrock key: set DESK_BEDROCK__API_KEY")
+        return self
 
     @classmethod
     def settings_customise_sources(
@@ -153,10 +316,9 @@ def load_settings(
 ) -> SettingsT:
     _reject_unknown_variables(settings_type)
     chosen = _choose_mode(mode)
-    files = _merge(
-        _read_file(config_dir / "base.yaml", settings_type),
-        _read_file(config_dir / f"{chosen}.yaml", settings_type),
-    )
+    files: dict[str, Any] = {}
+    for name in ("base", "models", chosen.value):
+        files = _merge(files, _read_file(config_dir / f"{name}.yaml", settings_type))
     flags: dict[str, Any] = {"mode": chosen}
     if service_url is not None:
         flags["service"] = {"url": service_url}
@@ -206,6 +368,9 @@ def _sections_in(annotation: object) -> list[type[BaseModel]]:
 
 def _paths(model: type[BaseModel]) -> Iterator[tuple[tuple[str, ...], bool]]:
     for name, field in model.model_fields.items():
+        if any(get_origin(part) in (list, tuple) for part in _types_in(field.annotation)):
+            yield (name,), False  # a list is set as a whole, written as JSON
+            continue
         sections = _sections_in(field.annotation)
         yield (name,), bool(sections)
         for section in sections:

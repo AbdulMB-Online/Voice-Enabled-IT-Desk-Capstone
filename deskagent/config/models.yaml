@@ -1,0 +1,58 @@
+# The models each role may use, in order, and where they run. No keys here: see env.example.
+# The order is Proposed until our evals confirm it: docs/adr/VOI-7-llm-adapter.md
+azure:
+  # `model` is what traces show. `deployment` is the name given to it in Azure.
+  small: {model: gpt-6-luna, deployment: gpt-6-luna}
+  medium: {model: gpt-6.1-terra, deployment: gpt-6.1-terra}
+  large: {model: gpt-6.2-sol, deployment: gpt-6.2-sol}
+bedrock:
+  region: us-east-2
+  sign_in: api_key  # or aws_credentials
+models:
+  shortest_try_seconds: 0.5  # with less time left than this, a model is not asked
+  probe_seconds: 20  # for the one request that checks each model at startup
+  recordings_folder: evals/recordings
+  backoff:
+    base_seconds: 0.25
+    cap_seconds: 2
+  cooldown:
+    limits_in_a_row: 3
+    rest_seconds: 30
+  breaker:
+    failures_in_a_row: 3
+    window: 10
+    failure_rate: 0.5
+    open_seconds: 30
+  roles:
+    conversation:
+      deadline_seconds: 4  # for all its models together
+      fallback_reserve_seconds: 1.5  # kept back for each model still to be tried; the first stops before it
+      attempts: 1  # for each model
+      max_output_tokens: 4000  # what the model thinks counts too
+      models:
+        - {provider: azure, model: small, effort: low}
+        - {provider: bedrock, model: anthropic.claude-haiku-5-5, effort: low}
+    triage:
+      deadline_seconds: 6
+      fallback_reserve_seconds: 2.5
+      attempts: 2
+      max_output_tokens: 4000
+      models:
+        - {provider: azure, model: medium, effort: medium}
+        - {provider: bedrock, model: anthropic.claude-sonnet-5-5, effort: medium}
+    critic:
+      deadline_seconds: 6
+      fallback_reserve_seconds: 3
+      attempts: 2
+      max_output_tokens: 8000
+      models:
+        - {provider: azure, model: large, effort: medium}
+        - {provider: bedrock, model: anthropic.claude-opus-5-5, effort: medium}
+    summary:
+      deadline_seconds: 6
+      fallback_reserve_seconds: 2
+      attempts: 2
+      max_output_tokens: 4000
+      models:
+        - {provider: azure, model: small, effort: low}
+        - {provider: bedrock, model: anthropic.claude-haiku-5-5, effort: low}

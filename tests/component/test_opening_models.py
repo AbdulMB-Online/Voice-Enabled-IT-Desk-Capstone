@@ -1,0 +1,218 @@
+"""What each mode answers with, and the check made before a live or deployed run."""
+
+import json
+import time
+from collections.abc import Awaitable, Callable
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+
+import pytest
+from support.broken_service import Behaviour, Broken, broken_service, in_turn, stall
+from support.clouds import KEY, as_json, azure_says, bedrock_says
+from support.models import CTX, NOW
+from support.models_config import URL
+from support.resilience import Heard
+
+from deskagent.adapters.clock import FixedClock
+from deskagent.adapters.llm.opening import ModelsNotReady, check_models, open_models
+from deskagent.adapters.memory import MemoryStores
+from deskagent.contracts import ModelRole, RedactedText
+from deskagent.domain.triage.symptom import SymptomQuestion, SymptomReply
+from deskagent.observability.model_report import ModelReport
+from deskagent.ports import LLMPort, ModelUnavailable
+from deskagent.settings import ConfigError, Settings, load_settings
+
+READY = '{"ready": true}'
+AZURE_UP = as_json(200, azure_says(READY))
+BEDROCK_UP = as_json(200, bedrock_says(READY))
+DOWN = as_json(503, {})
+BAD_KEY = as_json(401, {})
+LUNA, TERRA, SOL = "azure.gpt-6-luna", "azure.gpt-6.1-terra", "azure.gpt-6.2-sol"
+HAIKU, SONNET, OPUS = (
+    f"bedrock.anthropic.claude-{name}-5-5" for name in ("haiku", "sonnet", "opus")
+)
+
+QUESTION = SymptomQuestion(text=RedactedText("the screen stays blank"), codes=("display", "sound"))
+ANSWER = {"code": "display"}
+
+Load = Callable[..., Settings]
+
+
+@pytest.fixture
+def load(monkeypatch: pytest.MonkeyPatch) -> Load:
+    """The shipped settings, pointed at local servers."""
+
+    def start(azure: str, bedrock: str, mode: str = "live") -> Settings:
+        monkeypatch.setenv("DESK_AZURE__ENDPOINT", azure)
+        monkeypatch.setenv("DESK_AZURE__API_KEY", KEY)
+        monkeypatch.setenv("DESK_BEDROCK__ENDPOINT", bedrock)
+        monkeypatch.setenv("DESK_BEDROCK__API_KEY", KEY)
+        monkeypatch.setenv("DESK_BEDROCK__SIGN_IN", "api_key")
+        return load_settings(mode=mode, service_url=URL)
+
+    return start
+
+
+def new_report() -> ModelReport:
+    return ModelReport(MemoryStores().ports().traces, FixedClock(NOW))
+
+
+async def with_clouds(
+    load: Load,
+    azure: Behaviour,
+    bedrock: Behaviour,
+    work: Callable[[Settings], Awaitable[object]],
+) -> tuple[object, Broken, Broken]:
+    with broken_service(azure) as one, broken_service(bedrock) as two:
+        return await work(load(one.url, two.url)), one, two
+
+
+async def only_open(settings: Settings) -> None:
+    async with open_models(settings, new_report(), Heard()):
+        pass
+
+
+async def ask(llm: LLMPort) -> SymptomReply:
+    return await llm.complete(CTX, ModelRole.TRIAGE, "symptom", QUESTION, SymptomReply)
+
+
+async def test_check_models_asks_each_model_once(load: Load) -> None:
+    checked, azure, bedrock = await with_clouds(load, AZURE_UP, BEDROCK_UP, check_models)
+
+    assert (dict(checked.problems), len(azure.paths), len(bedrock.paths)) == (
+        dict.fromkeys((LUNA, TERRA, SOL, HAIKU, SONNET, OPUS)),
+        3,
+        3,
+    )
+
+
+async def test_check_models_says_what_is_wrong_with_each(load: Load) -> None:
+    checked, _, _ = await with_clouds(load, BAD_KEY, BEDROCK_UP, check_models)
+
+    assert (checked.problems[SOL], checked.problems[OPUS]) == ("misconfigured", None)
+
+
+async def test_opening_models_warns_about_one_that_does_not_answer(
+    load: Load, caplog: pytest.LogCaptureFixture
+) -> None:
+    await with_clouds(load, DOWN, BEDROCK_UP, only_open)
+
+    assert sorted(record.getMessage() for record in caplog.records) == [
+        f"{name} did not pass the startup check: unreachable" for name in (LUNA, TERRA, SOL)
+    ]
+
+
+async def test_opening_models_stops_when_a_role_has_none(load: Load) -> None:
+    with pytest.raises(ModelsNotReady) as caught:
+        await with_clouds(load, DOWN, BAD_KEY, only_open)
+
+    message = str(caught.value)
+    assert ("critic" in message, f"{SOL}: unreachable" in message, KEY in message) == (
+        True,
+        True,
+        False,
+    )
+
+
+async def test_opening_models_offline_contacts_nobody(load: Load) -> None:
+    with broken_service(AZURE_UP) as azure, broken_service(BEDROCK_UP) as bedrock:
+        await only_open(load(azure.url, bedrock.url, mode="offline"))
+
+    assert (azure.paths, bedrock.paths) == ([], [])
+
+
+async def test_opening_models_offline_has_no_answer_that_was_not_recorded(load: Load) -> None:
+    async with open_models(load(URL, URL, mode="offline"), new_report(), Heard()) as llm:
+        with pytest.raises(ModelUnavailable):
+            await ask(llm)
+
+
+async def test_opening_models_offline_cannot_record(load: Load, tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match="offline"):
+        async with open_models(
+            load(URL, URL, mode="offline"), new_report(), Heard(), record_to=tmp_path
+        ):
+            pass
+
+
+async def test_opening_models_live_falls_back_and_records_for_offline(
+    load: Load, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said = json.dumps(ANSWER)
+    azure = in_turn(AZURE_UP, AZURE_UP, AZURE_UP, as_json(400, {}))
+    bedrock = in_turn(BEDROCK_UP, BEDROCK_UP, BEDROCK_UP, as_json(200, bedrock_says(said)))
+    live, replayed = new_report(), new_report()
+
+    async def record(settings: Settings) -> None:
+        async with open_models(settings, live, Heard(), record_to=tmp_path / "kept") as llm:
+            await ask(llm)
+
+    await with_clouds(load, azure, bedrock, record)
+    monkeypatch.setenv("DESK_MODELS__RECORDINGS_FOLDER", str(tmp_path / "kept"))
+    async with open_models(load(URL, URL, mode="offline"), replayed, Heard()) as llm:
+        reply = await ask(llm)
+
+    assert (
+        reply.model_dump(mode="json"),
+        dict(live.use.answered),
+        dict(replayed.use.answered),
+    ) == (
+        ANSWER,
+        {SONNET: 1},
+        {SONNET: 1},
+    )
+
+
+async def test_opening_models_reply_that_does_not_fit_fails_the_check(load: Load) -> None:
+    wrong = as_json(200, azure_says('{"ready": "perhaps"}'))
+    checked, _, _ = await with_clouds(load, wrong, BEDROCK_UP, check_models)
+
+    assert checked.problems[SOL] == "did_not_fit"
+
+
+async def test_opening_models_folder_for_recordings_must_be_writable(
+    load: Load, tmp_path: Path
+) -> None:
+    (tmp_path / "file").write_text("", encoding="utf-8")
+
+    with pytest.raises(ConfigError, match="recordings"):
+        async with open_models(
+            load(URL, URL), new_report(), Heard(), record_to=tmp_path / "file" / "kept"
+        ):
+            pass
+
+
+async def test_opening_models_on_one_cloud_needs_no_sign_in_to_the_other(
+    load: Load, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    only_azure = [
+        {"provider": "azure", "model": size, "effort": "low"} for size in ("small", "medium")
+    ]
+    for role in ModelRole:
+        monkeypatch.setenv(f"DESK_MODELS__ROLES__{role.name}__MODELS", json.dumps(only_azure))
+    checked, _, _ = await with_clouds(load, AZURE_UP, DOWN, check_models)
+
+    assert dict(checked.problems) == {LUNA: None, TERRA: None}
+
+
+async def test_opening_models_critics_first_model_stops_in_time_for_its_backup(
+    load: Load, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first model never answers, and the backup needs longer than another role's reserve."""
+    monkeypatch.setenv("DESK_MODELS__ROLES__CRITIC__DEADLINE_SECONDS", "1.8")
+    monkeypatch.setenv("DESK_MODELS__ROLES__CRITIC__FALLBACK_RESERVE_SECONDS", "1.2")
+    azure = in_turn(AZURE_UP, AZURE_UP, AZURE_UP, stall)
+    backup = as_json(200, bedrock_says(json.dumps(ANSWER)))
+    report = new_report()
+
+    def slow_backup(request: BaseHTTPRequestHandler) -> None:
+        time.sleep(0.6)
+        backup(request)
+
+    async def work(settings: Settings) -> None:
+        async with open_models(settings, report, Heard()) as llm:
+            await llm.complete(CTX, ModelRole.CRITIC, "symptom", QUESTION, SymptomReply)
+
+    await with_clouds(load, azure, in_turn(*[BEDROCK_UP] * 3, slow_backup), work)
+
+    assert dict(report.use.answered) == {OPUS: 1}

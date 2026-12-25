@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from support.models_config import MODELS_YAML
 
 BASE_YAML = """\
 logging:
@@ -52,6 +53,7 @@ def config_dir(tmp_path: Path) -> Callable[..., Path]:
 
     def write(**files: str) -> Path:
         texts = {"base": BASE_YAML, "offline": "", "live": "", "deployed": "", **files}
+        texts.setdefault("models", MODELS_YAML)
         for name, text in texts.items():
             (tmp_path / f"{name}.yaml").write_text(text, encoding="utf-8")
         return tmp_path

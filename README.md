@@ -48,6 +48,8 @@ make harness-run   # starts the service, works every build-set call and runs the
 
 The results go to a new folder under `.state/harness/`. Agents that are not built yet hand calls off, so gates fail for now. Details: [docs/components/orchestrator.md](docs/components/orchestrator.md).
 
+This asks no model and needs no keys. To use real models, see [docs/components/llm.md](docs/components/llm.md).
+
 ## Run the service
 
 The tools need Python 3.10 or later and use only the standard library. Your solution can use any stack.

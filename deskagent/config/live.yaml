@@ -1,1 +1,3 @@
 # Values that differ in live mode. Later tickets add to this file.
+bedrock:
+  sign_in: aws_credentials  # a developer's own AWS sign-on, or a role

@@ -1,9 +1,10 @@
 """Creates a run's folder, or opens the folder of a run that was cut short."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -14,6 +15,7 @@ from deskagent.contracts import RunInfo, SubmissionEntry
 from deskagent.ports import Checkpoints, RunFolderError, StoreUnavailable, WriteJournal
 
 _INFO, _CALLS, _JOURNAL, _SUBMISSION = "run.json", "calls", "journal", "submissions.json"
+_MODELS = "models.json"
 
 
 @dataclass(frozen=True)
@@ -23,12 +25,19 @@ class RunFolder:
     submission: Path
 
     def write_submission(self, entries: Sequence[SubmissionEntry]) -> Path:
-        listed = [entry.model_dump(mode="json") for entry in entries]
+        self._write(self.submission, [entry.model_dump(mode="json") for entry in entries])
+        return self.submission
+
+    def write_model_use(self, use: Mapping[str, Any]) -> None:
+        """Counts only, from the last time the run was started or recovered."""
+        self._write(self.submission.with_name(_MODELS), use)
+
+    @staticmethod
+    def _write(path: Path, held: object) -> None:
         try:
-            replace_text(self.submission, json.dumps(listed, indent=1) + "\n")
+            replace_text(path, json.dumps(held, indent=1) + "\n")
         except OSError:
             raise StoreUnavailable from None
-        return self.submission
 
 
 def create_run(folder: Path, info: RunInfo) -> RunFolder:

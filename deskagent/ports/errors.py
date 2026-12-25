@@ -72,8 +72,20 @@ class ModelUnavailable(PortError):
     message = "no model could be reached in time"
 
 
+class ModelInputBlocked(ModelUnavailable):
+    """No provider was contacted. To an agent this is the same as having no model."""
+
+    message = "the request may hold a secret, so no model was asked"
+
+
 class ModelRefused(PortError):
     message = "every model declined to answer"
+
+
+class ModelBlocked(ModelRefused):
+    """A provider's safety policy stopped the request, so no other model was asked."""
+
+    message = "a safety policy stopped the request to a model"
 
 
 class ReplyDidNotFit(PortError):

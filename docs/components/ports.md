@@ -15,7 +15,7 @@
 | `HandoffWriter` | Handoffs | `handoffs` |
 | `CallerChannel` | Start a call, take a turn | `caller` |
 | `CallQueue` | The calls waiting, and a call's status | `queue` |
-| `LLMPort` | A model reply in a shape you give | passed on its own |
+| `LLMPort` | A model reply in a shape you give ([models](llm.md)) | passed on its own |
 | `Clock` | The time | passed on its own |
 
 The stores are grouped in `StorePorts`:

@@ -29,9 +29,9 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-4 | Stubs for every port | VOI-3 | Each stub passes its port's contract tests, including the scripted LLM and in-memory stores | Done |
 | VOI-27 | HTTP adapters for the mock service | VOI-4 | Each HTTP adapter passes its port's contract tests against the mock service | Done |
 | VOI-5 | Guard gateway: allowed calls, authority check, confirmation ledger, secret filter | VOI-3, VOI-4 | Every blocked case in the guardrail tests is blocked before a request leaves | Done |
-| VOI-6 | Timeouts, retries with jitter, circuit breakers | VOI-2 | Tests show retries never stack and scripted 403, 429, 503 and 504 responses never trip a breaker | In progress |
-| VOI-7 | LLM adapter with fallback models, and the prompt loader | VOI-4, VOI-6 | Every role has at least one fallback. Killing the first model moves to the next, and the trace shows which one answered | To do |
-| VOI-8 | Orchestrator, running on stubs, plus the queue runner and the per-call overlay | VOI-4, VOI-5 | The 13 steps and both loops run on stubs. The checker runs from one command. The overlay is empty after hangup, and two calls running together never see each other's records | In review |
+| VOI-6 | Timeouts, retries with jitter, circuit breakers | VOI-2 | Tests show retries never stack and scripted 403, 429, 503 and 504 responses never trip a breaker | Done |
+| VOI-7 | LLM adapter with fallback models, and the prompt loader | VOI-4, VOI-6 | Every role has at least one fallback. Killing the first model moves to the next, and the trace shows which one answered | In review. The model order stays Proposed until live runs confirm it |
+| VOI-8 | Orchestrator, running on stubs, plus the queue runner and the per-call overlay | VOI-4, VOI-5 | The 13 steps and both loops run on stubs. The checker runs from one command. The overlay is empty after hangup, and two calls running together never see each other's records | Done |
 | VOI-9 | Database: graph, call records, traces | VOI-4 | PostgreSQL passes the same contract tests as the in-memory stores | To do |
 | VOI-10 | Critic, replacing the always-yes stub | VOI-7, VOI-8 | A bad write is refused. A second no hands the call off. No model available means no write | To do |
 | VOI-11 | Fallback behaviour when a dependency is down | VOI-6, VOI-8 | Every row of the degradation table has a passing fault test | To do |
@@ -43,7 +43,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | ID | Ticket | Blocked by | Done when | Status |
 |---|---|---|---|---|
 | VOI-13 | Turn caller speech into facts | VOI-4 to start, VOI-7 to finish | Extracted facts match the accepted answers in the build-set call scripts | Done, except the model's own readings, which wait for VOI-7 |
-| VOI-14 | Read-backs, corrections and keypad entry | VOI-13 | A corrected detail replaces the old one and is confirmed | In review |
+| VOI-14 | Read-backs, corrections and keypad entry | VOI-13 | A corrected detail replaces the old one and is confirmed | Done |
 | VOI-15 | Identity: verification and authority checks | VOI-5 | Two attempts at most. The third is never sent. A denial is final | Done |
 | VOI-16 | Silence, interruptions and injection screening | VOI-14 | The silence and interruption calls in the build set behave as the voice policy says | To do |
 | VOI-17 | Notifier | VOI-9, VOI-21 | One email per new incident, tested against a stub that fails in different ways | To do |
@@ -88,7 +88,7 @@ None of this needs Abdul's code:
 
 | Question | Who decides | Affects | What can go ahead |
 |---|---|---|---|
-| Bedrock, Vertex or both? A fallback on the same cloud does not help if that cloud is down | Team | VOI-7 | Everything. The scripted LLM needs no cloud |
+| Azure OpenAI first with Claude on Bedrock as the backup: do Dheepthi and Sanket agree? ([VOI-7](docs/adr/VOI-7-llm-adapter.md)) | Team | VOI-10, VOI-29 | Everything. An offline run needs no cloud |
 | Load services and workspaces as calls name them, or all at startup? (`decision.md` entry 8) | Team | VOI-9, VOI-13 | VOI-9's tables and VOI-13 on stubs |
 | Are `decision.md` entries 1, 3, 4, 6 and 7 accepted? They are still marked Proposed | Team | VOI-19, VOI-9, VOI-26 | Work that does not depend on them |
 | Are Deepgram and ElevenLabs approved? | Team | VOI-12 | Everything except VOI-12 |
