@@ -197,6 +197,10 @@ class DetailReader:
         """What the facts hold for a match this reader found."""
         return self._finder.place_of(key) if slot is Slot.LOCATION else key
 
+    async def names_something(self, context: RequestContext, guesses: Sequence[HeardText]) -> bool:
+        """Whether a word that was said is in the name of any workspace, service or place."""
+        return await self._finder.has_a_word_of(context, guesses)
+
     async def names_another_site(
         self, context: RequestContext, guesses: Sequence[HeardText], place: Location
     ) -> bool:

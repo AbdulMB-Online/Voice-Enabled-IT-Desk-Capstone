@@ -7,6 +7,8 @@
 **Decision**
 
 - **Rules decide what is a yes, never a model.** The build plan had the model read it first. A model that hears a yes in "yes, but contributor" would cause an unconfirmed write, so it may only pick out what the caller changed. A mixed answer, "okay" alone, or guesses that disagree are not a yes.
+- **A yes to a read-back may be in words that no rule knows; a yes to a write may not.** People agree in endless ways, so a list always misses some. A reply that no rule can read counts as a yes to a read-back if it is short, was not said over the question, and holds nothing that denies, doubts, asks, sets a condition, corrects or brings news, no number, and no word from a workspace, service or place name. This is freer because nothing is written, and the write question names the action and target again and still needs a listed yes. Added after review: in a world with unseen wording, every call was handed off.
+- **For the employee number, such a yes has to be given twice.** A push goes to that person's phone and cannot be taken back.
 - **An interruption is never a yes, but can be a no or a correction.** The question was not heard to its end.
 - **A correction drops the old value at once.** The new one is only heard, so it is read back before use, and the higher revision cancels any earlier yes. This replaces VOI-13's rule that an agreed detail is kept. The agreed employee number is the exception: a push was sent for it, and `DESK-AUTH-2026` allows no other number after a denial.
 - **The keypad comes after the first failure,** not up front and not after two. A caller who cannot use it goes back to voice without losing a try. A keyed employee number has to exist in the directory.
@@ -21,10 +23,13 @@
 - **The guard accepts a confirmed time the way it is said.** Facts hold 16:30 and the desk says "4:30 pm". The minutes are always said, so a bare "4" never becomes a known number.
 - **`contracts/` does not change.**
 
-**Rejected:** the model and the rules both having to agree on a yes (the rules alone are stricter and need no model); asking which value is right after a correction (the caller just said); replacing the old value only after the new one is agreed (the old one is known to be wrong); offering every close match (too much to hear at once); naming the approver in the question.
+**Rejected:** the model and the rules both having to agree on a yes (the rules alone are stricter and need no model); asking which value is right after a correction (the caller just said); replacing the old value only after the new one is agreed (the old one is known to be wrong); offering every close match (too much to hear at once); naming the approver in the question; adding each missed phrase to the list (it hides the problem and spends the held-back wording); letting a model read the yes (none is connected before VOI-7, and the desk has to work when every model is down).
 
 **Consequences**
 
+- A short remark that neither agrees nor objects, such as "the big one", can confirm a detail that was read back. The write question is then the check. A call that only reads something has no such second question.
+- A write still needs a listed yes, so an unlisted one is asked again and then goes to a person. Some refusals ("please refrain") are also only unclear, which writes nothing.
+- `tests/component/test_fresh_world.py` runs a world of held-back wording. Its phrases must never be copied into the code, the config or a test.
 - A real yes with other words in it is asked again, which costs a turn.
 - A caller who corrects a detail to a wrong value has to correct it again.
 - Until VOI-16, one silent turn hands the call off, and words that nothing could read are not kept, also when they hint at a compromise.

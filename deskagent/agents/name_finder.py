@@ -120,10 +120,40 @@ class NameFinder:
         self, context: RequestContext, guesses: Sequence[HeardText]
     ) -> tuple[Match, ...]:
         """There are few sites, and the service lists them all."""
+        listed = await self._listed_sites(context)
+        return rank(guesses, listed, self._settings.minimum_similarity)
+
+    async def _listed_sites(self, context: RequestContext) -> tuple[Candidate, ...]:
         if self._sites is None:
             listed = await self._catalog.sites(context)
             self._sites = tuple(Candidate(site.site_id, site.name) for site in listed)
-        return rank(guesses, self._sites, self._settings.minimum_similarity)
+        return self._sites
+
+    async def has_a_word_of(self, context: RequestContext, guesses: Sequence[HeardText]) -> bool:
+        """Whether any name in the catalog holds a word that was said, however unlike the rest."""
+        said = {word for guess in guesses for word in words(guess.text)}
+        said -= self._settings.filler_words
+        if any(said & set(words(site.name)) for site in await self._listed_sites(context)):
+            return True
+        for word in sorted(said):
+            if len(word) >= _SHORTEST_SEARCH and await self._is_in_a_name(context, word):
+                return True
+        return False
+
+    async def _is_in_a_name(self, context: RequestContext, word: str) -> bool:
+        try:
+            workspaces = await self._catalog.search_resources(context, word)
+            services = await self._catalog.search_services(context, word)
+            buildings = await self._catalog.search_buildings(context, word)
+        except Blocked as blocked:
+            if blocked.reason is not BlockReason.SUSPECTED_SECRET:
+                raise
+            return True  # not looked up, so it may be one
+        names = [record.name for record in workspaces.results]
+        names += [record.name for record in services.results]
+        names += [record.name for record in buildings]
+        cut_off = workspaces.truncated or services.truncated
+        return cut_off or any(word in words(name) for name in names)
 
     async def _matches(
         self, kind: str, search: _Search, guesses: Sequence[HeardText]

@@ -3,7 +3,7 @@
 from typing import Any
 
 from deskagent.agents.conversation import Answer, Conversation
-from deskagent.agents.replies import as_one_change, consent_in, digits_in, gone
+from deskagent.agents.replies import as_one_change, consent_in, digits_in, gone, interrupted
 from deskagent.agents.spoken_config import NOT_READ_BACK
 from deskagent.agents.wording import Wording
 from deskagent.contracts import (
@@ -144,6 +144,7 @@ class _Attempt:
         if answer is Consent.NO:
             self._turned_down(reply.turn)
             return None
+        said_before = heard.value == self._unclear
         self._unclear = heard.value
         before = self._facts
         understood = await self._reader.hear(
@@ -163,6 +164,15 @@ class _Attempt:
             return GoalEnd.REACHED
         if answer is not Consent.UNCLEAR:
             self._turned_down(reply.turn)
+            return None
+        a_push_follows = self._slot is Slot.EMPLOYEE_ID  # so once is not enough
+        if (
+            (said_before or not a_push_follows)
+            and not interrupted(reply)
+            and await self._reader.could_be_a_yes(self._context, reply)
+        ):
+            self._facts = confirmed(self._facts, self._slot, need_number=self._need)
+            return GoalEnd.REACHED
         return None
 
     def _there_is_none(self) -> GoalEnd:

@@ -31,6 +31,7 @@ from deskagent.contracts import (
     Slot,
 )
 from deskagent.domain.conversation.config import ConversationSettings
+from deskagent.domain.conversation.consent import nothing_against
 from deskagent.domain.conversation.details import speaks_to
 from deskagent.domain.conversation.filling import (
     add_need,
@@ -97,6 +98,15 @@ class Conversation:
         """The ports of one call. The guard ties them to it, so nothing here outlives the call."""
         finder = NameFinder(ports.catalog, ports.directory, settings.names)
         return cls(DetailReader(finder, ports.directory, settings), llm, settings)
+
+    async def could_be_a_yes(self, context: CallContext, reply: HeardReply) -> bool:
+        """Whether a reply to a read-back agrees in words that no rule knows."""
+        spoken = _speech(reply.events)
+        if not nothing_against(spoken, self._settings.longest_unlisted_yes):
+            return False
+        # Part of a name may be a correction that was only half heard.
+        guesses = [guess for each in spoken for guess in each]
+        return not await self._reader.names_something(context, guesses)
 
     def runners_up(self, slot: Slot, need_number: int | None) -> tuple[Match, ...]:
         """What else the name could have been, best first, for when the caller says no."""

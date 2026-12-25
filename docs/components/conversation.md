@@ -18,6 +18,7 @@ await talking.finish(ending, facts)
 | The caller | What happens |
 |---|---|
 | Says a clear yes | The detail is confirmed: `REACHED` |
+| Says something short that no rule knows, with nothing against it ("bang on") | Also a yes. For the employee number, only when given twice |
 | Gives another value, waiting or interrupting | It replaces the old one and is read back in turn |
 | Says a plain no to a name | The closest other match is offered once ("Did you mean Juniper Lane?"), then the name is asked for again |
 | Says a plain no to a number, or it was unclear | The keypad is offered. A number keyed in is not read back |
@@ -48,6 +49,8 @@ A symptom and "did it work before" are not read back. A device is `UNRESOLVED`. 
 Naming another workspace for a note drops the ticket that was found for the old one.
 
 **What counts as a yes** is decided by rules in `domain/conversation/consent.py`, never by a model. Every word has to be a yes, filler, or part of the question. "Okay" alone, a condition, a yes with a change, guesses that disagree, and a yes said over the question are not a yes.
+
+A read-back is freer, because nothing is written. `nothing_against` accepts a reply of up to `longest_unlisted_yes` words (5) that no rule could read, if nothing in it denies, doubts, asks, corrects or brings news. The agent also checks that no word is part of a name in the catalog, since that may be a correction that was half heard. A write never uses this.
 
 **What is said** comes from `deskagent/config/spoken.json`. It is checked at startup: every prompt is there, holds no number of its own, has the right blanks, and stays under 40 words with everything filled in.
 
@@ -175,5 +178,7 @@ Words that show doubt ("I don't think it's just me") are unclear, never an answe
 ## Tests
 
 `tests/component/test_spoken_calls.py` runs 28 build-set calls end to end on the mock service, scored by the client's checker. 14 have a model scripted for the opening only, and 14 use no model. The Critic is scripted to say yes.
+
+`tests/component/test_fresh_world.py` runs a whole queue in wording held back from the build set, with no model. Never copy its phrases into the code, the config or a test.
 
 `tests/component/test_conversation_build_set.py` puts every spoken answer in the build set through the agent, behind the guard gateway and with no model. The model's reading of the openings is tested only on the scripted model until VOI-7 can record real answers.

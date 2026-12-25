@@ -2,7 +2,7 @@
 
 Rules decide this, never a model. A yes is a yes only when nothing else was said with it, so a
 condition or a change ("yes, but contributor") is never taken as one. A no writes nothing, so
-it may be read more freely.
+it may be read more freely. So may a yes to a read-back, with `nothing_against`.
 """
 
 import re
@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from enum import StrEnum
 
 from deskagent.contracts import HeardText
-from deskagent.domain.conversation.numbers import pieces
+from deskagent.domain.conversation.numbers import NUMBER_WORDS, pieces
 
 
 class About(StrEnum):
@@ -69,6 +69,29 @@ _FILLER = frozenset(
     | {"i", "id", "would", "like", "do", "go", "ahead", "for", "me", "now", "got", "hang", "on"}
 )
 
+# Any of these in a reply means that it may not be a yes. They are the words that deny, doubt,
+# ask, set a condition, correct, or bring news. They are not phrases for one answer.
+_OBJECTING = frozenset(
+    {"no", "nope", "nah", "not", "nor", "never", "none", "nothing", "nobody", "neither", "cannot"}
+    | {"dont", "doesnt", "didnt", "isnt", "arent", "wasnt", "werent", "aint", "cant", "couldnt"}
+    | {"wont", "wouldnt", "shouldnt", "hasnt", "havent", "hadnt", "without", "hardly"}
+    | {"what", "whats", "who", "whos", "whose", "which", "when", "where", "why", "how"}
+    | {"pardon", "repeat", "again", "hello", "hi", "hey", "huh", "eh"}
+    | {"maybe", "perhaps", "probably", "possibly", "might", "may", "think", "guess", "suppose"}
+    | {"unsure", "doubt", "wonder", "sorry", "hmm"}
+    | {"but", "if", "unless", "except", "although", "though", "or", "than", "until", "only"}
+    | {"almost", "nearly", "close", "partly", "half", "should", "supposed", "used"}
+    | {"wrong", "incorrect", "mistake", "false", "change", "changed", "meant", "mean", "instead"}
+    | {"rather", "actually", "other", "another", "different", "else", "also", "and"}
+    | {"wait", "hang", "hold", "stop", "cancel", "forget", "leave", "need", "want", "help"}
+    | {"i", "im", "ive", "id", "ill", "me", "my", "mine", "we", "our", "us", "he", "she", "they"}
+    | {"withheld", "something"}
+    | NUMBER_WORDS - {"one", "oh"}  # "that is the one"
+)
+_ASKING = re.compile(
+    r"(?:is|are|was|were|do|does|did|can|could|will|would|have|has) (?:it|that|this|you|there)\b"
+)
+
 
 def consent(
     utterances: Sequence[Sequence[HeardText]],
@@ -87,6 +110,27 @@ def consent(
     if _Said.NO_AND_MORE in said or {_Said.NO, _Said.OTHERWISE} <= set(said):
         return Consent.NO_AND_MORE
     return Consent.NO if _Said.NO in said else Consent.UNCLEAR
+
+
+def nothing_against(utterances: Sequence[Sequence[HeardText]], longest: int) -> bool:
+    """Whether a short reply could be a yes in words that no rule knows.
+
+    Good enough for a detail that was read back, never for a write. People agree in endless
+    ways, but object, ask and correct with a small set of words, so those are looked for.
+    """
+    guesses = [guess for each in utterances for guess in each]
+    return bool(guesses) and all(_free_of_objections(guess.text, longest) for guess in guesses)
+
+
+def _free_of_objections(text: str, longest: int) -> bool:
+    said = pieces(text)
+    return (
+        len(said) <= longest
+        and bool(set(said) - _FILLER)  # "okay" may only mean that they heard it
+        and not set(said) & _OBJECTING
+        and not any(word.isdecimal() for word in said)
+        and _ASKING.match(" ".join(said)) is None
+    )
 
 
 def _likeliest(guesses: Sequence[HeardText], about: About, restated: frozenset[str]) -> _Said:
