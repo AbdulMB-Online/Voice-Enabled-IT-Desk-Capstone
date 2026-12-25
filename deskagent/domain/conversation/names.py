@@ -8,6 +8,7 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from itertools import pairwise
 
 from deskagent.contracts import HeardText, RedactedText
 from deskagent.domain.conversation.config import NameSearch
@@ -104,6 +105,35 @@ def rank(
         if scores:
             matches.append(Match(candidate.key, candidate.name, max(scores)))
     return tuple(sorted(matches, key=lambda match: (-match.score, -len(match.name), match.key)))
+
+
+def sharing_a_word(
+    guesses: Sequence[HeardText], candidates: Iterable[Candidate], search: NameSearch
+) -> tuple[Match, ...]:
+    """The names with a word that is, or is close to, a word that was said, in the order of
+    their keys.
+
+    Looser than `rank`, which compares whole names: "juniper" names no workspace, and is still
+    about one. So it shows that a reply is about some name, never which name was meant.
+    """
+    said = {part for guess in guesses for part in _parts(guess.text, search.filler_words)}
+    matches = []
+    for candidate in candidates:
+        named = words(candidate.name)
+        alike = max((_alike(part, word) for part in said for word in named), default=0.0)
+        if alike >= search.minimum_similarity:
+            matches.append(Match(candidate.key, candidate.name, alike))
+    return tuple(sorted(matches, key=lambda match: match.key))
+
+
+def _parts(text: str, filler: frozenset[str]) -> set[str]:
+    """Each word that says something, and each two in a row as one: "lark spur" is one word."""
+    spoken = [word for word in words(text) if word not in filler]
+    return {*spoken, *(first + second for first, second in pairwise(spoken))}
+
+
+def _alike(word: str, other: str) -> float:
+    return SequenceMatcher(None, word, other, False).ratio()
 
 
 def meant(

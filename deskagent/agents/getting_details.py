@@ -144,7 +144,7 @@ class _Attempt:
         if answer is Consent.NO:
             self._turned_down(reply.turn)
             return None
-        said_before = heard.value == self._unclear
+        asked_before = heard.value == self._unclear  # so this time we asked for a yes or a no
         self._unclear = heard.value
         before = self._facts
         understood = await self._reader.hear(
@@ -165,9 +165,9 @@ class _Attempt:
         if answer is not Consent.UNCLEAR:
             self._turned_down(reply.turn)
             return None
-        a_push_follows = self._slot is Slot.EMPLOYEE_ID  # so once is not enough
+        # One remark that no rule can read may be anything, so it only counts the second time.
         if (
-            (said_before or not a_push_follows)
+            asked_before
             and not interrupted(reply)
             and await self._reader.could_be_a_yes(self._context, reply)
         ):

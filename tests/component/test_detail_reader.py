@@ -329,3 +329,12 @@ async def test_detail_reader_record_id_that_looks_like_a_secret_does_not_fail_th
 
 async def test_detail_reader_service_of_a_record_it_may_not_look_up_is_unknown() -> None:
     assert await reader_without_records().service_of(CONTEXT, ResourceId("RES-1")) is None
+
+
+@pytest.mark.parametrize("text", ["contributing", "read"])
+async def test_detail_reader_word_of_an_access_level_names_something(text: str) -> None:
+    assert await reader().names_something(CONTEXT, (heard(text),))
+
+
+async def test_detail_reader_words_of_no_name_or_level_name_nothing() -> None:
+    assert not await reader().names_something(CONTEXT, (heard("bang on"),))

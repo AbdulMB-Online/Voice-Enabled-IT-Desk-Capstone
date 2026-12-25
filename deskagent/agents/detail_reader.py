@@ -11,6 +11,7 @@ from datetime import date
 
 from deskagent.agents.name_finder import NameFinder
 from deskagent.contracts import (
+    AccessLevel,
     BuildingId,
     EmployeeNumber,
     HeardText,
@@ -33,7 +34,15 @@ from deskagent.domain.conversation.details import (
     speaks_to,
     worked_before,
 )
-from deskagent.domain.conversation.names import Match, closest_run, closest_span, meant, words
+from deskagent.domain.conversation.names import (
+    Candidate,
+    Match,
+    closest_run,
+    closest_span,
+    meant,
+    sharing_a_word,
+    words,
+)
 from deskagent.domain.conversation.numbers import (
     NUMBER_WORDS,
     digits_said,
@@ -198,7 +207,11 @@ class DetailReader:
         return self._finder.place_of(key) if slot is Slot.LOCATION else key
 
     async def names_something(self, context: RequestContext, guesses: Sequence[HeardText]) -> bool:
-        """Whether a word that was said is in the name of any workspace, service or place."""
+        """Whether a word that was said is in, or close to one in, the name of any workspace,
+        service, place, person or access level."""
+        levels = [Candidate(level.value, level.value) for level in AccessLevel]
+        if sharing_a_word(guesses, levels, self._settings.names):
+            return True
         return await self._finder.has_a_word_of(context, guesses)
 
     async def names_another_site(

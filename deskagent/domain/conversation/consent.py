@@ -70,7 +70,8 @@ _FILLER = frozenset(
 )
 
 # Any of these in a reply means that it may not be a yes. They are the words that deny, doubt,
-# ask, set a condition, correct, or bring news. They are not phrases for one answer.
+# ask, set a condition, correct, bring news, or ask us to wait or to say it differently. They
+# are not phrases for one answer.
 _OBJECTING = frozenset(
     {"no", "nope", "nah", "not", "nor", "never", "none", "nothing", "nobody", "neither", "cannot"}
     | {"dont", "doesnt", "didnt", "isnt", "arent", "wasnt", "werent", "aint", "cant", "couldnt"}
@@ -84,6 +85,9 @@ _OBJECTING = frozenset(
     | {"wrong", "incorrect", "mistake", "false", "change", "changed", "meant", "mean", "instead"}
     | {"rather", "actually", "other", "another", "different", "else", "also", "and"}
     | {"wait", "hang", "hold", "stop", "cancel", "forget", "leave", "need", "want", "help"}
+    | {"moment", "minute", "second", "sec", "slow", "slower", "slowly", "fast", "faster"}
+    | {"loud", "louder", "quiet", "quieter", "speak", "say", "said", "hear", "heard", "catch"}
+    | {"caught", "line", "signal", "connection"}
     | {"i", "im", "ive", "id", "ill", "me", "my", "mine", "we", "our", "us", "he", "she", "they"}
     | {"withheld", "something"}
     | NUMBER_WORDS - {"one", "oh"}  # "that is the one"
@@ -119,7 +123,10 @@ def nothing_against(utterances: Sequence[Sequence[HeardText]], longest: int) -> 
     ways, but object, ask and correct with a small set of words, so those are looked for.
     """
     guesses = [guess for each in utterances for guess in each]
-    return bool(guesses) and all(_free_of_objections(guess.text, longest) for guess in guesses)
+    # A reply in two utterances is as long as both, each by its longest guess.
+    words = sum(max(len(pieces(guess.text)) for guess in each) for each in utterances if each)
+    free = all(_free_of_objections(guess.text, longest) for guess in guesses)
+    return bool(guesses) and free and words <= longest
 
 
 def _free_of_objections(text: str, longest: int) -> bool:

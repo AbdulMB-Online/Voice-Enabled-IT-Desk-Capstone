@@ -197,6 +197,35 @@ def test_nothing_against_objection_question_or_news_is_false(text: str) -> None:
     assert not nothing_against([(heard(text),)], longest=5)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "one moment",
+        "just a second",
+        "give us a minute",
+        "slow down",
+        "too fast",
+        "louder please",
+        "speak up",
+        "say it slower",
+        "the line is bad",
+    ],
+)
+def test_nothing_against_request_to_wait_or_to_speak_differently_is_false(text: str) -> None:
+    """The caller has not taken the read-back in yet, so they cannot be agreeing to it."""
+    assert not nothing_against([(heard(text),)], longest=5)
+
+
+def test_nothing_against_reply_in_two_utterances_is_as_long_as_both() -> None:
+    said = [(heard("sounds really good"),), (heard("thanks so much pal"),)]
+
+    assert not nothing_against(said, longest=5)
+
+
+def test_nothing_against_reply_in_two_short_utterances_is_true() -> None:
+    assert nothing_against([(heard("bang on"),), (heard("you nailed it"),)], longest=5)
+
+
 def test_nothing_against_long_reply_is_false() -> None:
     assert not nothing_against([(heard("the big place upstairs beside reception"),)], longest=5)
 

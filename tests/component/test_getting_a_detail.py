@@ -474,8 +474,8 @@ async def test_yes_that_says_the_number_again_is_a_yes() -> None:
     assert result.end is GoalEnd.REACHED
 
 
-async def test_yes_in_words_nobody_listed_confirms_a_detail() -> None:
-    result = await Talk("bang on").get(Slot.RESOURCE, HEARD_LARCH)
+async def test_yes_in_words_nobody_listed_confirms_a_detail_when_given_twice() -> None:
+    result = await Talk("bang on", "bang on").get(Slot.RESOURCE, HEARD_LARCH)
 
     assert (result.end, result.facts.needs[0].resource.status) == (
         GoalEnd.REACHED,
@@ -483,14 +483,66 @@ async def test_yes_in_words_nobody_listed_confirms_a_detail() -> None:
     )
 
 
-@pytest.mark.parametrize("part", ["it is juniper", "the harbor place", "plane", "staff"])
+async def test_yes_in_words_nobody_listed_is_not_enough_given_once() -> None:
+    """One remark that no rule can read may be anything. So a yes or a no is asked for."""
+    result = await Talk("bang on").get(Slot.RESOURCE, HEARD_LARCH, tries=1)
+
+    assert (result.end, result.facts.needs[0].resource.status) == (
+        GoalEnd.GAVE_UP,
+        DetailStatus.HEARD,
+    )
+
+
+@pytest.mark.parametrize(
+    "part", ["it is juniper", "the harbor place", "plane", "staff", "plain", "junipers", "towers"]
+)
 async def test_part_of_another_name_is_not_an_unlisted_yes(part: str) -> None:
-    """The caller may be correcting us, and only half of the name was heard."""
-    talk = Talk(part, "yes")
+    """The caller may be correcting us, and only half of the name was heard, or misheard."""
+    talk = Talk("bang on", part, "yes")
 
     await talk.get(Slot.RESOURCE, HEARD_LARCH)
 
-    assert len(talk.turns) == 2
+    assert len(talk.turns) == 3
+
+
+@pytest.mark.parametrize(
+    ("slot", "heard", "other"),
+    [
+        (Slot.PRINCIPAL, {"principal": "E10002"}, "cleo"),  # another person
+        (Slot.ACCESS_LEVEL, {"access_level": "read-only"}, "contributing"),  # another level
+    ],
+)
+async def test_word_of_another_person_or_level_is_not_an_unlisted_yes(
+    slot: Slot, heard: dict[str, object], other: str
+) -> None:
+    held = the_facts({name: detail(value, "heard") for name, value in heard.items()})
+    talk = Talk("bang on", other, "yes")
+
+    await talk.get(slot, held)
+
+    assert len(talk.turns) == 3
+
+
+async def test_unlisted_yes_said_over_the_second_read_back_is_asked_again() -> None:
+    """The caller had not heard the question to its end."""
+    talk = Talk("bang on", speech("bang on", barge_in=True), "yes")
+
+    await talk.get(Slot.RESOURCE, HEARD_LARCH)
+
+    assert len(talk.turns) == 3
+
+
+@pytest.mark.parametrize("wait", ["one moment", "slow down", "louder please"])
+async def test_request_to_wait_said_twice_does_not_confirm_the_employee_number(wait: str) -> None:
+    """No push may follow a number the caller has not agreed to."""
+    heard = the_facts({}, employee_number=detail("E10001", "heard"), channel="phone")
+
+    result = await Talk(wait, wait, call="CALL-PUSH").get(Slot.EMPLOYEE_ID, heard, tries=2)
+
+    assert (result.end, result.facts.employee_number.status) == (
+        GoalEnd.GAVE_UP,
+        DetailStatus.HEARD,
+    )
 
 
 async def test_unlisted_yes_to_an_employee_number_has_to_be_given_twice() -> None:

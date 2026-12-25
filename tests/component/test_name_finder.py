@@ -225,7 +225,15 @@ async def test_name_finder_has_a_word_of_any_place_service_or_workspace(said: st
     assert await finder_in(WORLD).has_a_word_of(CONTEXT, (heard(said),))
 
 
-@pytest.mark.parametrize("said", ["the", "juni", "splendid"])
+@pytest.mark.parametrize("said", ["plain", "junipers", "porters", "lark spur", "leila", "oseis"])
+async def test_name_finder_has_a_word_of_a_name_when_one_is_misheard_or_is_a_persons(
+    said: str,
+) -> None:
+    """A correction is often misheard too, and may be the name of who a request is for."""
+    assert await finder_in(WORLD).has_a_word_of(CONTEXT, (heard(said),))
+
+
+@pytest.mark.parametrize("said", ["the", "jun", "splendid"])
 async def test_name_finder_has_no_word_of_a_name_when_only_filler_or_a_piece_is_said(
     said: str,
 ) -> None:
