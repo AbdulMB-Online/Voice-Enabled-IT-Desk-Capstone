@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Awaitable
 from datetime import datetime
+from typing import Any
 
 import pytest
 from pydantic import SecretStr
@@ -96,8 +97,8 @@ class PausingJournal(MemoryJournal):
 class GuardedWorld:
     """Ana is signed in on CALL-APP unless a test picks another call."""
 
-    def __init__(self, call: str = "CALL-APP") -> None:
-        data = small_dataset()
+    def __init__(self, call: str = "CALL-APP", data: dict[str, Any] | None = None) -> None:
+        data = data or small_dataset()
         self.call_id = CallId(call)
         self.desk = FakeDesk(load_world(data))
         script = data["scripts"][call]

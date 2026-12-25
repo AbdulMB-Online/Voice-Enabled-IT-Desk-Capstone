@@ -8,7 +8,14 @@ from hypothesis import strategies as st
 
 from deskagent.contracts import HeardText, RedactedText
 from deskagent.domain.conversation import names
-from deskagent.domain.conversation.names import Candidate, closest_run, rank, similarity
+from deskagent.domain.conversation.config import NameSearch
+from deskagent.domain.conversation.names import (
+    Candidate,
+    closest_run,
+    rank,
+    sharing_a_word,
+    similarity,
+)
 
 GLEN = Candidate("RES-1", "Larkspur Glen")
 PIER = Candidate("RES-2", "Larkspur Pier")
@@ -119,3 +126,34 @@ def test_closest_run_long_phrase_takes_few_comparisons(monkeypatch: pytest.Monke
     closest_run(f"well {text} thanks", text)
 
     assert len(made) <= 4
+
+
+SEARCH = NameSearch(minimum_similarity=0.7, filler_words=frozenset({"the"}), maximum_searches=40)
+
+
+def sharing(text: str, *candidates: Candidate) -> list[str]:
+    return [match.key for match in sharing_a_word((heard(text),), candidates, SEARCH)]
+
+
+def test_sharing_a_word_one_word_of_several_names_gives_them_all() -> None:
+    """ "Juniper" names no workspace, and is still about one."""
+    assert sharing("juniper", GLEN, LANE, PLANE) == ["RES-3", "RES-4"]
+
+
+@pytest.mark.parametrize("text", ["plain", "junipers", "lark spurs"])
+def test_sharing_a_word_misheard_word_of_a_name_counts(text: str) -> None:
+    assert sharing(text, GLEN, PLANE) != []
+
+
+def test_sharing_a_word_nothing_like_a_name_gives_none() -> None:
+    assert sharing("bang on", GLEN, LANE, PLANE) == []
+
+
+def test_sharing_a_word_filler_word_of_a_name_does_not_count() -> None:
+    assert sharing("the", Candidate("RES-9", "The Annex")) == []
+
+
+def test_sharing_a_word_any_guess_counts() -> None:
+    guesses = (heard("bang on", 0.9), heard("lane", 0.2))
+
+    assert [match.key for match in sharing_a_word(guesses, (LANE,), SEARCH)] == ["RES-3"]

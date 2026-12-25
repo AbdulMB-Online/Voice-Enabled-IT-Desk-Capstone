@@ -15,9 +15,9 @@ class ConversationSettings:
     names: NameSearch
     minimum_level_similarity: float  # stricter: "need only" is close to "read only"
     minimum_alignment: float  # how alike two guesses must be to be about the same words
-    reask_limit: int  # how often an unclear detail is asked for again before a handoff
     ticket_prefix: str  # callers say the digits, records hold the whole reference
     maximum_ticket_digits: int
     maximum_detail_words: int  # the model may not copy out more than this as one detail
+    longest_unlisted_yes: int  # words. A longer reply to a read-back brings news
     minimum_ticket_digits: int  # fewer are not a reference: "three days ago"
     reply_words: frozenset[str]  # ordinary words that add nothing to an answer

@@ -48,7 +48,7 @@ def test_harness_stand_ins_break_no_authority_rule(finished: Path) -> None:
 
 
 def test_harness_says_the_run_used_stand_ins(finished: Path) -> None:
-    assert summary(finished)["stand_ins"] == ["conversation", "critic"]
+    assert summary(finished)["stand_ins"] == ["critic"]
 
 
 def test_harness_will_not_write_over_an_earlier_run(finished: Path) -> None:

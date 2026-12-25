@@ -1,6 +1,68 @@
-# Conversation: caller speech to facts
+# Conversation: talking to the caller
 
-Turns what the recognizer heard into `CallFacts`. Why it works this way: [VOI-13](../adr/VOI-13-caller-facts.md). Read-backs, corrections and keypad entry are VOI-14. Silence and interruptions are VOI-16.
+The only agent that speaks to the caller. It turns what the recognizer heard into `CallFacts`, reads details back, takes corrections and keypad numbers, and gets a yes or no to each write. Why it works this way: [VOI-13](../adr/VOI-13-caller-facts.md) for understanding, [VOI-14](../adr/VOI-14-read-backs.md) for the talking. Asking again after a silence, and the rest of what an interruption can mean, are VOI-16.
+
+## The agent
+
+`agents/talking.py` implements `ConversationAgent` from `ports/agents.py`. `bootstrap.py` makes one for each call.
+
+```python
+talking = TalkingConversation(ports, llm, load_settings(), load_spoken())
+facts = await talking.open(opening)
+result = await talking.pursue(goal, facts)    # GetDetail or AgreeToWrite, as many turns as it takes
+await talking.finish(ending, facts)
+```
+
+**Getting a detail.** A detail already heard is read back straight away. Otherwise it is asked for, then read back.
+
+| The caller | What happens |
+|---|---|
+| Says a clear yes | The detail is confirmed: `REACHED` |
+| Says something short that no rule knows, with nothing against it ("bang on") | Asked for a yes or a no. If the next reply has nothing against it either, the detail is confirmed |
+| Gives another value, waiting or interrupting | It replaces the old one and is read back in turn |
+| Says a plain no to a name | The closest other match is offered once ("Did you mean Juniper Lane?"), then the name is asked for again |
+| Says a plain no to a number, or it was unclear | The keypad is offered. A number keyed in is not read back |
+| Cannot use the keypad | Back to voice. This costs no try |
+| Says something unclear | The read-back is repeated: "Please say yes or no" |
+| Says there is none, such as no deadline | The detail is removed: `REACHED` |
+| Changes something else instead of answering | `CHANGED`, and Triage decides again |
+
+| Does not have the ticket number | `GAVE_UP`: a person follows up |
+
+On the phone, the employee-number read-back says that a push will follow. A number that is already agreed is not asked about again, because an agreed employee number is fixed for the call.
+
+Each value turned down and each answer that cannot be used costs one of the goal's `tries`. After the last one the result is `GAVE_UP`.
+
+A symptom and "did it work before" are not read back. A device is `UNRESOLVED`. A ticket that is missing and one that is somebody else's get the same words, and a keyed ticket number goes to Triage either way, which refuses it with the right reason.
+
+**Agreeing to a write.** The question names the action, the target, and what the caller gave that goes in the record. A deadline that was only heard is left out. If Triage sent a ticket status, that is said first. The caller can interrupt it with a no (`DECLINED`) or a change (`CHANGED`).
+
+| The caller | Result |
+|---|---|
+| Says a clear yes, without interrupting | `REACHED`, with a `Confirmation` |
+| Says no, at any point | `DECLINED` |
+| Changes a detail, with or without a yes | `CHANGED`. The new value is only heard, so Triage has it read back |
+| Says it is not the right one | Asked once which one it should be, then `CHANGED`, or `DECLINED` if they name no other. A ticket that was found by its workspace is asked for by workspace |
+| Is unclear | Asked once more in plainer words, then `GAVE_UP`: nothing is written and a person follows up |
+| Says nothing, or hangs up | `SILENT` or `HUNG_UP`, also after "which one?" |
+
+Naming another workspace for a note drops the ticket that was found for the old one.
+
+**What counts as a yes** is decided by rules in `domain/conversation/consent.py`, never by a model. Every word has to be a yes, filler, or part of the question. "Okay" alone, a condition, a yes with a change, guesses that disagree, and a yes said over the question are not a yes.
+
+A read-back is freer, because nothing is written. `nothing_against` accepts a reply of up to `longest_unlisted_yes` words (5, counted over the whole reply) that no rule could read, if nothing in it denies, doubts, asks, corrects, brings news, or asks us to wait or to speak differently ("one moment", "slow down"). The agent also checks that no word is in, or close to one in, the name of a workspace, service, place, person or access level, since that may be a correction that was half heard or misheard ("plain" for Juniper Plane). Such a reply counts only at the second read-back of the same value, which says "Please say yes or no": one remark that no rule can read may be anything. A write never uses this.
+
+A misheard word is only found when its first three letters survived, because that is how the catalog is searched: "male" alone is not taken for Staff Mail.
+
+**What is said** comes from `deskagent/config/spoken.json`. It is checked at startup: every prompt is there, holds no number of its own, has the right blanks, and stays under 40 words with everything filled in.
+
+**Saying goodbye.** What was done for each need, with its reference, and then the goodbye, in as few turns as fit under 40 words.
+
+`TryStep` gives up for now, because Triage cannot ask for a step until VOI-23 is finished.
+
+## Understanding a reply
+
+`agents/conversation.py` is the reader behind the agent.
 
 ```python
 settings = load_settings()     # deskagent/config/conversation.json; refuses a bad file
@@ -15,17 +77,15 @@ Never share a `Conversation` or its name search between calls. The guarded ports
 
 Both return an `Understood`: the new `facts` and an `answer`. Only the orchestrator records the facts, with `approvals.facts_are`. The revision goes up once for a reply that changed anything.
 
-| `answer` | What the orchestrator does |
+| `answer` | What it means |
 |---|---|
 | `RECORDED` | Read the detail back before using it. It is only heard |
 | `NOTHING_TO_RECORD` | The caller answered, such as "no deadline". Do not ask again |
-| `CONFLICTS` | The answer differs from what the caller agreed to or keyed in, which is kept. `said` holds the new words. Ask which is right |
-| `ASK_AGAIN` | Unclear. Ask once more |
-| `HAND_OFF` | Unclear after `reask_limit` more tries. Hand off |
+| `ASK_AGAIN` | Unclear, or about something else |
 | `UNRESOLVED` | A device. `said` holds the caller's words, for an agent that may read devices |
-| `NOT_SPOKEN` | Silence, keypad or hangup. Nothing was counted |
+| `NOT_SPOKEN` | Silence, keypad or hangup |
 
-`conflicts` lists every agreed detail the reply spoke against, also when the question itself was answered: "just me, on Larkspur Glen" is `RECORDED` with a conflict on `resource`.
+Three more calls serve the agent: `key_in` records keypad digits, `second_choice` puts in the next closest name, and `correct` finds what the caller changed when they were asked something else.
 
 `degraded` is true when a model was needed and none answered, so code alone read what was said. The caller's words are still kept. Which models failed is for the trace, which the LLM adapter writes (VOI-7).
 
@@ -41,7 +101,7 @@ A failed lookup raises a `PortError` and changes nothing. A model that is down, 
 | Detail | Read as |
 |---|---|
 | `resource`, `service`, `location`, `principal` | The closest name in the catalog or directory. Two records with the same name are unclear. So is a building the caller puts in a site it is not in, because the site decides which incidents match. A site named for another reason ("normally at Corrievale, but today in Potter House") does not count |
-| `service` when the caller names a workspace | Both are recorded, or neither, with `CONFLICTS`, if the caller already agreed to a different one. Its runners-up are under `resource` |
+| `service` when the caller names a workspace | Both are recorded. Its runners-up are under `resource` |
 | `employee_id`, `principal` by number | A number the directory knows. A less likely guess is not used once a likelier one ruled a number out |
 | `ticket_ref` | The digits with `ticket_prefix`, from `minimum_ticket_digits` to `maximum_ticket_digits` of them. A year is not a reference. Conversation cannot check that the ticket exists |
 | `scope` | People affected, counting the caller. A number that is not about people, such as a floor, or that the caller denies ("not ten people"), is unclear |
@@ -59,21 +119,27 @@ When the caller says there is none ("it's my own", "no deadline"), a value that 
 
 Words the caller ruled out ("not Larkspur Glen") or left open ("this one or that one") are not recorded. This also holds for words the model copied out: "three pm" from "some time after three pm" is dropped. The model never changes what code read for the detail we asked about.
 
-A new workspace also replaces a heard service it does not belong to, and a new service drops a heard workspace of another one. If the caller had agreed to the other, it is a conflict.
+A new workspace also replaces a heard service it does not belong to, and a new service drops a heard workspace of another one.
 
 A whole problem with a different service or workspace, raised in reply to a question, becomes its own need. A different name alone may be a correction, so it stays with the need.
 
 A problem the caller only mentions again does not become a second need, when it is about the same workspace or service. What was missing is added, and the first symptom is kept. A different ticket, person or access level, or a fault beside an access request, is a new need.
 
-A detail the caller confirmed or keyed in is never replaced by speech. If they agreed to a site and then name a building in it, the building is only heard, but another site is still a conflict.
+A new value replaces the old one, even one the caller agreed to, and is only heard until it is read back. The agreed employee number is the exception.
 
 `conversation.runners_up(slot, need_number)` gives the other names it could have been, for when the caller says no.
 
-## The agent port
-
-`ports/agents.py` defines `ConversationAgent`, with `open`, `pursue` and `finish`. This class is the reader behind it. VOI-14 adds the piece that implements the port on top.
-
 ## Known limits
+
+Of the talking:
+
+- One silent turn hands the call off, until VOI-16.
+- Words that nothing could read are not kept. If a caller mentions a shared login code while being asked something else, Triage does not hear of it until VOI-16 (scenarios X05 and M18).
+- With no model, the opening is kept as one need in the caller's words, and the details are asked for one at a time. A deadline or ticket number said only in the opening is then lost.
+- Without a model, a change is looked for only among the details that belong to the write. "It's for my colleague" is then unclear, so it is asked again and handed off.
+- "Yes" said over the end of the question is asked again.
+
+Of the reading:
 
 Words that show doubt ("I don't think it's just me") are unclear, never an answer. So is a request that is "for me" when somebody else is mentioned, or a name of which only a shared word was said.
 
@@ -103,8 +169,18 @@ Words that show doubt ("I don't think it's just me") are unclear, never an answe
 | `agents/name_finder.py` | Searches the catalog and directory, and keeps the results for the call |
 | `agents/detail_reader.py` | One detail from what was said about it |
 | `agents/caller_reading.py` | What the model is given and returns |
-| `agents/conversation.py` | The agent |
+| `agents/conversation.py` | What a reply or an opening says, as facts |
+| `domain/conversation/consent.py` | Whether a reply is a yes, a no, or neither |
+| `domain/conversation/spoken.py` | Times and counts as people say them |
+| `agents/spoken_config.py`, `agents/wording.py` | What is said, and filling it in |
+| `agents/replies.py` | Silence, keypad and consent in one reply |
+| `agents/getting_details.py`, `agents/agreeing.py` | The two kinds of goal |
+| `agents/talking.py` | The agent the orchestrator uses |
 
 ## Tests
+
+`tests/component/test_spoken_calls.py` runs 28 build-set calls end to end on the mock service, scored by the client's checker. 14 have a model scripted for the opening only, and 14 use no model. The Critic is scripted to say yes.
+
+`tests/component/test_fresh_world.py` runs a whole queue in wording held back from the build set, with no model. Never copy its phrases into the code, the config or a test.
 
 `tests/component/test_conversation_build_set.py` puts every spoken answer in the build set through the agent, behind the guard gateway and with no model. The model's reading of the openings is tested only on the scripted model until VOI-7 can record real answers.

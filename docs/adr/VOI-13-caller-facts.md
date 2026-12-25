@@ -11,7 +11,7 @@
 - **The best match over all guesses is recorded as heard, never confirmed.** The score is the likeness of the names, ignoring spaces, times the recognizer's confidence. A minimum likeness applies before confidence. Runners-up stay inside Conversation, for when the caller says no.
 - **Code answers first when we asked for one detail.** The model reads the opening, and any reply with meaningful words left over after the match. If no model answers, Conversation asks for one detail at a time.
 - **All 12 slots are in VOI-13.** Keypad entry, corrections and read-backs are VOI-14.
-- **A name that matches nothing is asked for twice more, then the call is handed off.** No policy sets a limit, so this is our choice.
+- **A name that matches nothing is asked for twice more, then the call is handed off.** No policy sets a limit, so this is our choice. Since [VOI-14](VOI-14-read-backs.md) the goal counts the tries, not the reader.
 - **`Need.statement` holds the caller's exact words.** Triage looks for words in it to tell a status check from a request, so a paraphrase could change the decision. Code rejects any extracted text that is not in one of the guesses.
 - **The statement comes only from the likeliest guess**, or guesses if equally likely. An unlikely "status update" must not turn a request into a status check.
 - **A building the caller puts in another site is unclear**, and so is a time on another day. The site decides incident matching, and the facts hold no day. Both also apply when the model copies out only half of it. A site named for another reason does not block the building, and "Friday" is today on a call that starts on a Friday.
@@ -19,7 +19,7 @@
 - **A long phrase is found by its whole words, in one pass.** Comparing it with every run of words, as for names, took 45 seconds for 140 words and blocked every other call.
 - **`Understood.degraded` tells the orchestrator that no model answered.** The trace alone is not enough, because an agent cannot read it.
 - **A workspace given as the service records both.** The service comes from the workspace's own record.
-- **New speech never overwrites a confirmed or keyed detail.** An unclear number is left empty and asked for again. If a workspace or its service contradicts one the caller agreed to, neither is recorded, and the orchestrator is told that the answer conflicts.
+- **An unclear number is left empty and asked for again.** This entry also said that new speech never overwrites an agreed detail. [VOI-14](VOI-14-read-backs.md) replaced that: a correction drops the old value at once, and is read back before use.
 - **The model cannot settle what the caller ruled out or left open.** Its words are checked against the words around them, so a dropped "not", "or" or "after" is caught. It never changes what code read for the asked detail, and cannot use a less likely guess against a likelier one.
 - **A likelier guess that is unclear stops the reading.** A less likely guess is not used to settle it.
 - **`contracts/` does not change.** Conversation takes the current facts, the slot it asked about and the reply, and returns new facts with a higher revision. Only the orchestrator records them.

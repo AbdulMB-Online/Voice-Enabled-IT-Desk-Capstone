@@ -6,11 +6,12 @@ only ever a best guess, and the caller has to agree to it before anything uses i
 
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from deskagent.agents.name_finder import NameFinder
 from deskagent.contracts import (
+    AccessLevel,
     BuildingId,
     EmployeeNumber,
     HeardText,
@@ -33,7 +34,15 @@ from deskagent.domain.conversation.details import (
     speaks_to,
     worked_before,
 )
-from deskagent.domain.conversation.names import Match, closest_run, closest_span, meant, words
+from deskagent.domain.conversation.names import (
+    Candidate,
+    Match,
+    closest_run,
+    closest_span,
+    meant,
+    sharing_a_word,
+    words,
+)
 from deskagent.domain.conversation.numbers import (
     NUMBER_WORDS,
     digits_said,
@@ -74,6 +83,7 @@ class Reading:
     named: Slot | None = None  # which detail the runners-up are for
     unfit: tuple[Slot, ...] = ()  # details of the need that this answer does not go with
     none: bool = False  # the caller said there is none, so one heard earlier was wrong
+    score: float = 1.0  # how alike the name is to what was said
 
 
 class DetailReader:
@@ -171,7 +181,7 @@ class DetailReader:
         if service_id is None:
             return workspace
         values = (*workspace.values, (Slot.SERVICE, service_id))
-        return Reading(values, workspace.used, workspace.runners_up, Slot.RESOURCE)
+        return replace(workspace, values=values)
 
     async def _location(
         self, context: RequestContext, guesses: Sequence[HeardText]
@@ -186,11 +196,23 @@ class DetailReader:
             if await self.names_another_site(context, guesses, place):
                 return None  # the site decides which incidents match, so it is not guessed
             used = buildings.used | (sites.used if sites else frozenset())
-            return Reading(((Slot.LOCATION, place),), used, buildings.runners_up, Slot.LOCATION)
+            return replace(buildings, values=((Slot.LOCATION, place),), used=used)
         if sites is None:
             return None
         place = Location(site_id=SiteId(str(sites.values[0][1])))
-        return Reading(((Slot.LOCATION, place),), sites.used, sites.runners_up, Slot.LOCATION)
+        return replace(sites, values=((Slot.LOCATION, place),))
+
+    def value_of(self, slot: Slot, key: str) -> object:
+        """What the facts hold for a match this reader found."""
+        return self._finder.place_of(key) if slot is Slot.LOCATION else key
+
+    async def names_something(self, context: RequestContext, guesses: Sequence[HeardText]) -> bool:
+        """Whether a word that was said is in, or close to one in, the name of any workspace,
+        service, place, person or access level."""
+        levels = [Candidate(level.value, level.value) for level in AccessLevel]
+        if sharing_a_word(guesses, levels, self._settings.names):
+            return True
+        return await self._finder.has_a_word_of(context, guesses)
 
     async def names_another_site(
         self, context: RequestContext, guesses: Sequence[HeardText], place: Location
@@ -259,7 +281,8 @@ class DetailReader:
         if not matches or any(words(m.name) == words(matches[0].name) for m in matches[1:]):
             return None
         used = frozenset[str]().union(*(_words_of(g.text, matches[0].name) for g in guesses))
-        return Reading(((slot, matches[0].key),), used, tuple(matches[1:]), slot)
+        best = matches[0]
+        return Reading(((slot, best.key),), used, tuple(matches[1:]), slot, score=best.score)
 
     async def service_of(
         self, context: RequestContext, resource_id: ResourceId

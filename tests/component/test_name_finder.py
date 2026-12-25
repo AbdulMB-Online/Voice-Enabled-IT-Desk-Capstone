@@ -1,6 +1,7 @@
 """Finding catalog names through a search that is exact and returns ten at most (VOI-13)."""
 
 import pytest
+from support.conversation import WORLD
 
 from deskagent.adapters.fake import FakeDesk, FakeWorld, fake_ports
 from deskagent.agents.name_finder import NameFinder
@@ -12,6 +13,7 @@ from deskagent.contracts import (
     RedactedText,
     RequestContext,
     ResourceMatches,
+    Site,
 )
 from deskagent.contracts.enums import BlockReason
 from deskagent.domain.conversation.config import NameSearch
@@ -56,6 +58,9 @@ class Counting:
             self._failures -= 1
             raise ServiceUnreachable
         return await self._catalog.search_resources(context, name)
+
+    async def sites(self, context: RequestContext) -> tuple[Site, ...]:
+        return await self._catalog.sites(context)
 
 
 def finder_for(catalog: object) -> NameFinder:
@@ -213,3 +218,47 @@ async def test_name_finder_long_reply_stops_at_the_most_searches_allowed() -> No
     await names(catalog, heard(text))
 
     assert len(catalog.asked) == SEARCH.maximum_searches
+
+
+@pytest.mark.parametrize("said", ["corrievale", "porter", "staff", "juniper"])
+async def test_name_finder_has_a_word_of_any_place_service_or_workspace(said: str) -> None:
+    assert await finder_in(WORLD).has_a_word_of(CONTEXT, (heard(said),))
+
+
+@pytest.mark.parametrize("said", ["plain", "junipers", "porters", "lark spur", "leila", "oseis"])
+async def test_name_finder_has_a_word_of_a_name_when_one_is_misheard_or_is_a_persons(
+    said: str,
+) -> None:
+    """A correction is often misheard too, and may be the name of who a request is for."""
+    assert await finder_in(WORLD).has_a_word_of(CONTEXT, (heard(said),))
+
+
+@pytest.mark.parametrize("said", ["the", "jun", "splendid"])
+async def test_name_finder_has_no_word_of_a_name_when_only_filler_or_a_piece_is_said(
+    said: str,
+) -> None:
+    finder = finder_for(catalog_of("The Annex", "Juniper Lane"))
+
+    assert not await finder.has_a_word_of(CONTEXT, (heard(said),))
+
+
+async def test_name_finder_word_with_too_many_results_may_be_in_a_name() -> None:
+    """Only ten come back, so the name it is in may not be among them."""
+    finder = finder_for(catalog_of(*(f"Jasper{letter} Field" for letter in "abcdefghijkl")))
+
+    assert await finder.has_a_word_of(CONTEXT, (heard("jasper"),))
+
+
+async def test_name_finder_word_the_guard_will_not_look_up_may_be_in_a_name() -> None:
+    finder = finder_for(
+        Refusing(catalog_of("Tulipa Court"), "splendid", BlockReason.SUSPECTED_SECRET)
+    )
+
+    assert await finder.has_a_word_of(CONTEXT, (heard("splendid"),))
+
+
+async def test_name_finder_any_other_refusal_reaches_the_caller_of_has_a_word_of() -> None:
+    finder = finder_for(Refusing(catalog_of("Tulipa Court"), "splendid", BlockReason.WRONG_CALL))
+
+    with pytest.raises(Blocked):
+        await finder.has_a_word_of(CONTEXT, (heard("splendid"),))

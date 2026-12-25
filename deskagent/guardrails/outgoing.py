@@ -5,14 +5,23 @@ from collections.abc import Iterable, Sequence
 from itertools import permutations
 
 from deskagent.contracts import BlockReason, Slot
+from deskagent.domain.conversation.spoken import twelve_hour
 from deskagent.guardrails.numbers import made_of, number_groups, plain
 from deskagent.ports import Blocked
 
 _LETTERS_OR_DIGITS = re.compile(r"[^\W\d_]+|\d+")
+_CLOCK_TIME = re.compile(r"\d\d:\d\d", re.ASCII)
 
 
 def _numbers_in(values: Iterable[str]) -> frozenset[str]:
     return frozenset(group.joined for value in values for group in number_groups(value))
+
+
+def _as_spoken(values: Iterable[str]) -> frozenset[str]:
+    """Also a time as people say it: 16:30 is "4:30 pm"."""
+    written = tuple(values)
+    times = [twelve_hour(value) for value in written if _CLOCK_TIME.fullmatch(value)]
+    return _numbers_in((*written, *times))
 
 
 class OutgoingText:
@@ -31,11 +40,11 @@ class OutgoingText:
 
     def set_facts(self, *values: str) -> None:
         """Every confirmed fact. Replaces the last set, so a corrected value is forgotten."""
-        self._facts = _numbers_in(values)
+        self._facts = _as_spoken(values)
 
     def allow_read_back(self, slot: Slot, value: str) -> None:
         """A heard value that matched a record. Good only for reading back that detail."""
-        self._read_backs[slot] = _numbers_in([value])
+        self._read_backs[slot] = _as_spoken([value])
 
     def suspect(self, *, numbers: Iterable[str] = (), words: Iterable[str] = ()) -> None:
         self._suspect_numbers |= {number for number in numbers if number}

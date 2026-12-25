@@ -5,8 +5,7 @@ answer, but it only copies out words: code checks they were said and looks the r
 Everything is recorded as heard. A failed lookup is raised, for the orchestrator to handle.
 """
 
-from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
@@ -19,6 +18,7 @@ from deskagent.contracts import (
     CallContext,
     CallFacts,
     CallOpening,
+    DetailStatus,
     HeardEvent,
     HeardReply,
     HeardSpeech,
@@ -28,17 +28,15 @@ from deskagent.contracts import (
     Need,
     RedactedText,
     ResourceId,
-    SiteId,
     Slot,
 )
 from deskagent.domain.conversation.config import ConversationSettings
+from deskagent.domain.conversation.consent import nothing_against
 from deskagent.domain.conversation.details import speaks_to
 from deskagent.domain.conversation.filling import (
     add_need,
     asks_something_else,
     cleared,
-    has_agreed,
-    keeps_another,
     of_the_call,
     put,
     revised,
@@ -64,9 +62,7 @@ _ASKING = frozenset(
 class Answer(StrEnum):
     RECORDED = "recorded"  # heard, and still to be read back
     NOTHING_TO_RECORD = "nothing_to_record"  # such as "no deadline", so do not ask again
-    CONFLICTS = "conflicts"  # differs from what the caller agreed to, which is kept
     ASK_AGAIN = "ask_again"
-    HAND_OFF = "hand_off"  # asked as often as we may
     UNRESOLVED = "unresolved"  # understood, but Conversation may not look it up
     NOT_SPOKEN = "not_spoken"  # silence, keypad or hangup
 
@@ -75,8 +71,7 @@ class Answer(StrEnum):
 class Understood:
     facts: CallFacts
     answer: Answer
-    said: RedactedText | None = None  # the caller's words, when unresolved or in conflict
-    conflicts: tuple[Slot, ...] = ()  # every agreed detail the caller now spoke against
+    said: RedactedText | None = None  # the caller's words, when unresolved
     degraded: bool = False  # a model was needed and none answered, so code alone read this
 
 
@@ -86,20 +81,16 @@ class _Merged:
 
     facts: CallFacts
     answer: Reading | None  # to the detail we asked about
-    clash: bool  # whether that answer goes against an agreed one
-    against: tuple[Slot, ...]
 
 
 class Conversation:
-    """One per call: it counts unclear replies and keeps the names that came second."""
+    """One per call: it keeps the names that came second."""
 
     def __init__(self, reader: DetailReader, llm: LLMPort, settings: ConversationSettings) -> None:
         self._reader = reader
         self._llm = llm
         self._settings = settings
-        self._unclear: Counter[tuple[Slot, int | None]] = Counter()
         self._today: date | None = None  # the day the call started, never the clock
-        self._site: SiteId | None = None  # agreed, even once a building in it is only heard
         self._runners_up: dict[tuple[Slot, int | None], tuple[Match, ...]] = {}
 
     @classmethod
@@ -108,9 +99,89 @@ class Conversation:
         finder = NameFinder(ports.catalog, ports.directory, settings.names)
         return cls(DetailReader(finder, ports.directory, settings), llm, settings)
 
+    async def could_be_a_yes(self, context: CallContext, reply: HeardReply) -> bool:
+        """Whether a reply to a read-back agrees in words that no rule knows."""
+        spoken = _speech(reply.events)
+        if not nothing_against(spoken, self._settings.longest_unlisted_yes):
+            return False
+        # Part of a name may be a correction that was only half heard.
+        guesses = [guess for each in spoken for guess in each]
+        return not await self._reader.names_something(context, guesses)
+
     def runners_up(self, slot: Slot, need_number: int | None) -> tuple[Match, ...]:
         """What else the name could have been, best first, for when the caller says no."""
         return self._runners_up.get(_key(slot, need_number), ())
+
+    async def correct(
+        self,
+        context: CallContext,
+        facts: CallFacts,
+        slots: Sequence[Slot],
+        need_number: int,
+        reply: HeardReply,
+    ) -> CallFacts:
+        """What the caller changed when asked something else.
+
+        Code looks among these details, the likeliest first, and the model for anything.
+        """
+        self._today = facts.started_at.date()
+        after = facts
+        first = slots[0]
+        for guesses in _speech(reply.events):
+            read = None  # what code found for the first of them
+            readings = {}
+            for slot in slots:
+                reading = await self._reader.read(context, slot, guesses, self._today)
+                # "I don't know the number" does not take the ticket away.
+                if reading is not None and (reading.values or slot is Slot.DEADLINE):
+                    readings[slot] = reading
+            for slot, reading in _closest_name(readings).items():
+                reading = await self._completed(context, after, reading, need_number)
+                after = self._record(after, slot, reading, reply.turn, need_number)
+                read = reading if slot is first else read
+            words = await self._ask_model(context, first, guesses)
+            if words is not None:
+                merged = await self._merge(
+                    context, after, words, guesses, first, need_number, reply.turn, read
+                )
+                after = merged.facts
+        return revised(facts, after)
+
+    async def key_in(
+        self,
+        context: CallContext,
+        facts: CallFacts,
+        slot: Slot,
+        need_number: int | None,
+        digits: RedactedText,
+        turn: int,
+    ) -> CallFacts | None:
+        """None when the digits cannot be such a number."""
+        exact = HeardText(text=digits, confidence=1)
+        reading = await self._reader.read(context, slot, [exact])
+        if reading is None or not reading.values:
+            return None
+        value = dict(reading.values)[slot]
+        keyed = DetailStatus.KEYED
+        return revised(
+            facts, put(facts, slot, value, turn=turn, need_number=need_number, status=keyed)
+        )
+
+    def second_choice(
+        self,
+        facts: CallFacts,
+        slot: Slot,
+        need_number: int | None,
+        turn: int,
+        refused: Collection[object],
+    ) -> CallFacts:
+        """With the closest other name put in, still only heard, if there is one."""
+        found = self.runners_up(slot, need_number)
+        others = (self._reader.value_of(slot, match.key) for match in found)
+        value = next((other for other in others if other not in refused), None)
+        if value is None:
+            return facts
+        return revised(facts, put(facts, slot, value, turn=turn, need_number=need_number))
 
     async def open(self, context: CallContext, opening: CallOpening) -> Understood:
         self._today = opening.started_at.date()
@@ -128,7 +199,7 @@ class Conversation:
             if words is None:
                 unread.append(_best(guesses))
             else:
-                facts, _ = await self._add(context, facts, words, guesses, turn=0)
+                facts = await self._add(context, facts, words, guesses, turn=0)
         # What no model read is kept as one need, and so is a call in which no need was found.
         kept = unread if unread or facts.needs else [_best(guesses) for guesses in spoken]
         if kept:
@@ -151,18 +222,12 @@ class Conversation:
             return Understood(facts, Answer.NOT_SPOKEN)
         if asked is Slot.DEVICE:
             return Understood(facts, Answer.UNRESOLVED, _said(spoken))
-        if facts.location is not None and has_agreed(facts, Slot.LOCATION, need_number=None):
-            self._site = facts.location.value.site_id
         after, answer = facts, None
-        against: list[Slot] = []  # agreed details the caller spoke against
-        clash = False  # whether the one we asked about is among them
         degraded = False
         for guesses in spoken:
             reading = await self._reader.read(context, asked, guesses, self._today)
             if reading is not None:
                 reading = await self._completed(context, after, reading, need_number)
-                clash = clash or bool(self._conflicts(after, asked, reading, need_number))
-                against += self._conflicts(after, asked, reading, need_number)
                 after = self._record(after, asked, reading, reply.turn, need_number)
                 answer = reading
             if reading is None or self._says_more(asked, guesses, reading):
@@ -174,23 +239,7 @@ class Conversation:
                         context, after, words, guesses, asked, need_number, reply.turn, reading
                     )
                     after, answer = merged.facts, merged.answer or answer
-                    clash = clash or merged.clash
-                    against += merged.against
-        if clash:
-            del self._unclear[_key(asked, need_number)]
-        verdict = Answer.CONFLICTS if clash else self._verdict(asked, need_number, answer)
-        conflicts = tuple(dict.fromkeys(against))
-        said = _said(spoken) if conflicts else None
-        return Understood(revised(facts, after), verdict, said, conflicts, degraded)
-
-    def _verdict(self, asked: Slot, need_number: int | None, answer: Reading | None) -> Answer:
-        key = _key(asked, need_number)
-        if answer is not None:
-            del self._unclear[key]
-            return Answer.RECORDED if answer.values else Answer.NOTHING_TO_RECORD
-        self._unclear[key] += 1
-        within = self._unclear[key] <= self._settings.reask_limit
-        return Answer.ASK_AGAIN if within else Answer.HAND_OFF
+        return Understood(revised(facts, after), _verdict(answer), degraded=degraded)
 
     def _says_more(self, asked: Slot, guesses: Sequence[HeardText], reading: Reading) -> bool:
         return bool(leftover(asked, _best(guesses), reading.used, self._settings.reply_words))
@@ -236,9 +285,8 @@ class Conversation:
         settled = read is not None or (
             asked is Slot.WORKED_BEFORE and speaks_to(asked, _best(guesses), self._today)
         )
-        answer, clash = None, False
+        answer = None
         both = {Slot.RESOURCE, Slot.SERVICE} <= {slot for slot, _ in about}  # named together
-        against: list[Slot] = []
         for slot, said in about:
             if slot is asked and settled:
                 continue
@@ -246,14 +294,11 @@ class Conversation:
             if reading is not None:
                 if not both:
                     reading = await self._completed(context, facts, reading, need_number)
-                found = self._conflicts(facts, slot, reading, need_number)
-                against += found
                 facts = self._record(facts, slot, reading, turn, need_number)
                 if slot is asked:
-                    answer, clash = reading, bool(found)
+                    answer = reading
         later = CallerWords(needs=new)
-        facts, others = await self._add(context, facts, later, guesses, turn)
-        return _Merged(facts, answer, clash, (*against, *others))
+        return _Merged(await self._add(context, facts, later, guesses, turn), answer)
 
     async def _completed(
         self, context: CallContext, facts: CallFacts, reading: Reading, need_number: int | None
@@ -315,16 +360,12 @@ class Conversation:
         words: CallerWords,
         guesses: tuple[HeardText, ...],
         turn: int,
-    ) -> tuple[CallFacts, tuple[Slot, ...]]:
-        """Records the details of the call, and every need that is not known yet as a new one.
-
-        Also returns the agreed details that were spoken against.
-        """
+    ) -> CallFacts:
+        """Records the details of the call, and every need that is not known yet as a new one."""
         for slot, said in words.details():
             reading = await self._read_words(context, slot, said, guesses)
             if reading is not None:
                 facts = self._record(facts, slot, reading, turn, None)
-        against: list[Slot] = []
         before = facts.needs  # needs the model tells apart in one reply stay apart
         for need in words.needs:
             readings = []
@@ -344,9 +385,8 @@ class Conversation:
                 reading = (
                     each if known is None else await self._completed(context, facts, each, number)
                 )
-                against += self._conflicts(facts, slot, reading, number)
                 facts = self._record(facts, slot, reading, turn, number)
-        return facts, tuple(against)
+        return facts
 
     async def _known(
         self, context: CallContext, needs: Sequence[Need], readings: Sequence[tuple[Slot, Reading]]
@@ -398,9 +438,6 @@ class Conversation:
     def _record(
         self, facts: CallFacts, slot: Slot, reading: Reading, turn: int, need_number: int | None
     ) -> CallFacts:
-        """Nothing is recorded, not even in part, that goes against what the caller agreed to."""
-        if self._conflicts(facts, slot, reading, need_number):
-            return facts
         self._runners_up[_key(reading.named or slot, need_number)] = reading.runners_up
         if reading.none and need_number is not None:
             return cleared(facts, slot, need_number=need_number)
@@ -411,20 +448,18 @@ class Conversation:
             facts = put(facts, each, value, turn=turn, need_number=need_number)
         return facts
 
-    def _conflicts(
-        self, facts: CallFacts, slot: Slot, reading: Reading, need_number: int | None
-    ) -> tuple[Slot, ...]:
-        """The agreed details that this goes against."""
-        if reading.none:
-            return (slot,) if has_agreed(facts, slot, need_number=need_number) else ()
-        differs = [
-            each
-            for each, value in reading.values
-            if keeps_another(facts, each, value, need_number=need_number)
-            or (isinstance(value, Location) and self._site not in (None, value.site_id))
-        ]
-        unfit = [each for each in reading.unfit if has_agreed(facts, each, need_number=need_number)]
-        return (*differs, *unfit)
+
+def _closest_name(readings: Mapping[Slot, Reading]) -> dict[Slot, Reading]:
+    """One name can sound like a building and a workspace. Only the closest was meant."""
+    named = {slot: reading.score for slot, reading in readings.items() if reading.named}
+    closest = max(named, key=lambda slot: named[slot], default=None)
+    return {slot: r for slot, r in readings.items() if slot not in named or slot is closest}
+
+
+def _verdict(answer: Reading | None) -> Answer:
+    if answer is None:
+        return Answer.ASK_AGAIN
+    return Answer.RECORDED if answer.values else Answer.NOTHING_TO_RECORD
 
 
 def _key(slot: Slot, need_number: int | None) -> tuple[Slot, int | None]:

@@ -12,7 +12,7 @@
 - **At most two attempts.** The second comes only after the service said it was unavailable. Nothing follows an approval, a denial, a lost answer or a 429.
 - **A push that never left is sent once more,** and uses no attempt, so the caller keeps their second one. One the breaker refused (`CircuitOpen`) is not sent again.
 - **Identity repeats no read.** The service adapter retries the directory lookup and the status read ([VOI-6](VOI-6-resilience.md)).
-- **Conversation checks a keyed number against the directory before returning it (VOI-14),** with `may_read_back`, as it does for a heard one. Only Conversation can ask the caller again. Identity still refuses an unknown number.
+- **Conversation checks a keyed number against the directory before returning it (VOI-14),** as it does for a heard one. Only Conversation can ask the caller again. Identity still refuses an unknown number.
 - **The guard gateway waits before a second push** (`service.resend`, [VOI-6](VOI-6-resilience.md)). Identity adds no wait of its own.
 - **A lost answer is settled by reading the call's status once.** If it names this employee, they are verified. If not, or if the status cannot be read, the result is `unavailable`, because we cannot tell a denial from a lost push.
 - **An attempt is a push request the service received,** even if it answered that it was unavailable.
@@ -26,7 +26,6 @@
 
 - A caller who corrects their number after an outage is handed off, because the gateway allows the second attempt only for the same employee (VOI-5).
 - A caller who gives another number after being verified stays the employee the service verified.
-- Until VOI-14 checks keyed numbers, a mistyped one leaves the caller unverified for the call. No conversation with a keypad exists before then.
 - The wait before the second attempt is random and at most 0.25 seconds, so only a very brief outage passes in that time. It was 2 seconds here before VOI-6 was merged. `service.resend.base_seconds` lengthens it, for writes and handoffs too.
 - One call can send three push requests: one that never left, one answered with an outage, and the second attempt. The service receives two at most.
 - The caller hears silence while the push is out and during the wait.

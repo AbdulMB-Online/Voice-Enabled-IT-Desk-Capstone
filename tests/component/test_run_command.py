@@ -54,7 +54,7 @@ def test_run_command_names_the_agents_that_only_stand_in(
 ) -> None:
     run()
 
-    assert "stand-ins: conversation, critic\n" in capsys.readouterr().out
+    assert "stand-ins: critic\n" in capsys.readouterr().out
 
 
 def test_run_command_can_put_the_submission_elsewhere(
