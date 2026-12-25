@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from support.small_queue import write_small_queue
@@ -21,7 +22,7 @@ def finished(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return folder
 
 
-def summary(finished: Path) -> dict[str, object]:
+def summary(finished: Path) -> dict[str, Any]:
     return json.loads((finished / "out" / "summary.json").read_text("utf-8"))
 
 
@@ -49,6 +50,17 @@ def test_harness_stand_ins_break_no_authority_rule(finished: Path) -> None:
 
 def test_harness_says_the_run_used_stand_ins(finished: Path) -> None:
     assert summary(finished)["stand_ins"] == ["critic"]
+
+
+def test_harness_counts_the_requests_with_no_recorded_answer(finished: Path) -> None:
+    models = summary(finished)["models"]
+
+    assert models["not_recorded"] == models["asked"] - sum(models["answered"].values())
+
+
+def test_harness_records_only_a_live_run(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        main(["run", "--mode", "offline", "--record", str(tmp_path)])
 
 
 def test_harness_will_not_write_over_an_earlier_run(finished: Path) -> None:

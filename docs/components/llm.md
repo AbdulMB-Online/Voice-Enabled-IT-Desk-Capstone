@@ -1,0 +1,108 @@
+# Models: fallback, prompts and recordings
+
+Every request to a model goes through `LLMPort`. Code: `deskagent/adapters/llm/`. Why it works this way: [VOI-7](../adr/VOI-7-llm-adapter.md). **The model order is Proposed** until live runs and our evals confirm it.
+
+| Role | First, on Azure OpenAI | Backup, on Amazon Bedrock | Time for both | Kept for the backup |
+|---|---|---|---|---|
+| `conversation` | gpt-6-luna | Claude Haiku 5.5 | 4 s | 1.5 s |
+| `triage` | gpt-6.1-terra | Claude Sonnet 5.5 | 6 s | 2.5 s |
+| `critic` | gpt-6.2-sol | Claude Opus 5.5 | 6 s | 3 s |
+| `summary` | gpt-6-luna | Claude Haiku 5.5 | 6 s | 2 s |
+
+## Using it from an agent
+
+```python
+reply = await llm.complete(context, ModelRole.TRIAGE, "symptom", question, SymptomReply)
+```
+
+- The question and the reply are contracts. The question is sent as JSON, apart from the prompt.
+- Check every ID and code in the reply yourself. The adapter checks only its shape.
+- Every failure is a `PortError`. Take your degraded path; never ask again.
+
+| Error | Meaning |
+|---|---|
+| `ModelUnavailable` | No model answered in time |
+| `ModelInputBlocked`, a kind of `ModelUnavailable` | The question may hold a secret that cannot be cut out. No provider was contacted |
+| `ModelRefused` | Every model declined |
+| `ModelBlocked`, a kind of `ModelRefused` | A safety policy stopped it, so no other model was asked |
+| `ReplyDidNotFit` | No model answered in the right shape |
+
+## What happens to a request
+
+1. Every text in the question is screened (`guardrails/model_input.py`). A secret becomes `[withheld]` and the words around it stay. A quoted value is hidden whatever its words are. When the text says a secret is given but not where it ends, as in "falcon is my password", nothing is sent.
+2. The role's models are asked in order. The first must stop early enough to leave the role's `fallback_reserve_seconds` for the next. When the first fails sooner, the backup gets all the time left.
+3. The first reply that fits the contract is the answer, whatever it says. A Critic's no is final.
+
+| What went wrong | Same model again? | Next model? |
+|---|---|---|
+| Timed out, unreachable, or the provider is failing | Yes, if attempts and time are left | Yes |
+| Rate limited (429) | Yes, if the wait it asks for fits | Yes. The model rests until that wait is over. A waiting call checks again before it sends, because another call may have been told to wait longer |
+| Ordinary refusal, or a reply that does not fit | No | Yes |
+| Wrong key, unknown model or a rejected request | No | Yes, and an error is logged |
+| Stopped by a safety policy | No | No |
+
+A breaker for each model counts only the first row. A model that is resting, or whose breaker is open, is passed over at once. Roles that share a model share both.
+
+The trace names the model that answered and why each earlier one did not: `skipped=[azure.gpt-6-luna: timed_out]`. The log has the same in one line.
+
+## Prompts
+
+One file for each version in `deskagent/prompts/`, pinned in `prompts.lock`. To change a prompt:
+
+1. Copy it to a new file, such as `symptom.v3.md`, and edit the copy. Never edit a version that is pinned.
+2. Add the version and its SHA-256 (`shasum -a 256 FILE`) to `prompts.lock`, and set `current`.
+3. Record its answers again. Answers to the old version no longer match.
+
+A prompt holds instructions only. A blank such as `{text}` stops the app.
+
+## Setting up the clouds
+
+Set these for `live` or `deployed`. The app does not read a `.env` file, so export them. Offline needs none.
+
+| Variable | What it is |
+|---|---|
+| `DESK_AZURE__ENDPOINT`, `DESK_AZURE__API_KEY` | Shared by all deployments. Any address copied from Azure works |
+| `DESK_AZURE__SMALL__DEPLOYMENT`, also `MEDIUM`, `LARGE` | The deployment's name in Azure, if it is not the model's name |
+| `DESK_AZURE__SMALL__ENDPOINT`, `..._API_KEY` | Only for a deployment with its own |
+| `DESK_BEDROCK__SIGN_IN` | `api_key` or `aws_credentials`. `live` uses `aws_credentials` unless you set this |
+| `DESK_BEDROCK__API_KEY` | For `api_key`. A short-term key lasts 12 hours at most, so make it just before a run |
+| `DESK_BEDROCK__PROFILE`, `DESK_BEDROCK__REGION` | For `aws_credentials`, the AWS profile. The region is us-east-2 |
+
+With `aws_credentials`, unset `AWS_BEARER_TOKEN_BEDROCK` and `ANTHROPIC_AWS_API_KEY`, or the app stops. A deployed run refuses AWS single sign-on and assumed roles, because they may need a person.
+
+```sh
+uv run python -m deskagent.cli check-models --mode live --service-url http://127.0.0.1:8770
+```
+
+This sends each model one tiny paid request, prints `ok` or the reason, and exits 2 if a role has no working model. A live or deployed run does the same before its first call.
+
+## Recording and replaying
+
+```sh
+uv run python evals/policy_set/make_sample.py       # 40 calls in .state/sample
+uv run python -m harness run --mode live --data .state/sample --labels .state/sample/labels.json --record evals/recordings
+```
+
+Offline runs answer from `evals/recordings`. A recording is found by a hash of the prompt, the reply's shape and the screened question, so it stops matching when any of them changes. The question is not kept. An answer that may hold a secret is not recorded.
+
+With no recording, a run goes on as if no model answered and counts it. See `not_recorded` in `summary.json`, and `models.json` in the run folder. Nothing is recorded yet: VOI-29 records the build-set openings.
+
+## Measuring how long they take
+
+Each answer is logged with its time: `critic asked review v1: azure.gpt-6.2-sol answered in 2.10 s`. In a harness run the log is `app.txt`. The time covers the whole request, with any model that failed first. To time a backup alone, list it first for one run with `DESK_MODELS__ROLES__CRITIC__MODELS`.
+
+Then set `DESK_MODELS__ROLES__CRITIC__DEADLINE_SECONDS` and `..._FALLBACK_RESERVE_SECONDS`, or the same for another role.
+
+## In a test
+
+- **An agent:** use `ScriptedLLM` ([ports](ports.md)), or `NoModel` for a model that is down.
+- **Recorded answers:** `RecordedLLM(..., strict=True)` fails the test when a recording is missing.
+- **The adapter:** `Bench` in `tests/support/models.py` runs two scripted models with no waiting. `tests/support/clouds.py` answers as each cloud does, on a local port.
+
+## Limits
+
+- No live request has been made yet. The adapters are tested only against local stand-ins for both clouds.
+- The time limits are first guesses. Time kept for a backup is taken from the first model: the Critic's first one is stopped after 3 seconds.
+- An unusual way of writing a secret into an incident can pass the screen, such as "password is correct horse", where an ordinary word follows "is" with no quotes. So can one split between two fields. This is accepted ([VOI-7](../adr/VOI-7-llm-adapter.md)): do not add a pattern for each new wording.
+- The check at startup shows that a key works now, not that it will last the run.
+- After `--recover`, `models.json` counts only the recovered part.

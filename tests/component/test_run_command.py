@@ -10,8 +10,10 @@ from support.small_queue import write_small_queue
 
 from deskagent import cli
 from deskagent.adapters.files import run_lock
+from deskagent.bootstrap import Worked
 from deskagent.cli import main
 from deskagent.contracts import CallId
+from deskagent.observability.model_report import ModelUse
 from deskagent.orchestration.queue_runner import RunReport
 
 SCENARIOS = ("V03", "S02", "A03")
@@ -131,8 +133,9 @@ def test_run_command_stopped_by_hand_says_how_to_finish(
 def test_run_command_with_a_call_left_open_does_not_report_success(
     run: Callable[..., int], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    async def one_left(*_: object, **__: object) -> tuple[RunReport, Path]:
-        return RunReport(entries=(), interrupted=(), unfinished=(CallId("CALL-1"),)), tmp_path
+    async def one_left(*_: object, **__: object) -> Worked:
+        report = RunReport(entries=(), interrupted=(), unfinished=(CallId("CALL-1"),))
+        return Worked(report, tmp_path, ModelUse())
 
     monkeypatch.setattr(cli, "work_queue", one_left)
 
@@ -150,3 +153,23 @@ def test_run_command_refused_leaves_nothing_to_recover_by_mistake(
     code = run("--recover", "--out", str(out), folder="second")
 
     assert (code, out.read_text("utf-8") == good) == (2, True)
+
+
+def test_run_command_says_how_many_answers_were_not_recorded(
+    run: Callable[..., int], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run()
+    held = json.loads((tmp_path / "run" / "models.json").read_text("utf-8"))
+
+    assert (
+        held["not_recorded"] > 0,
+        f"no recorded answer: {held['not_recorded']}," in capsys.readouterr().out,
+    ) == (True, True)
+
+
+def test_run_command_offline_cannot_record(
+    run: Callable[..., int], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = run("--record-to", str(tmp_path / "kept"))
+
+    assert (code, "nothing to record" in capsys.readouterr().err) == (2, True)

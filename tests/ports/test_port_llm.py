@@ -1,5 +1,7 @@
+from collections.abc import AsyncIterator
+
 import pytest
-from support.llm import Judgement, LLMHarness, ScriptedHarness
+from support.llm import HARNESSES, Judgement, LLMHarness
 
 from deskagent.contracts import Agent, CallContext, CallId, Contract, ModelRole
 from deskagent.ports import ModelRefused, ModelUnavailable, PortError, ReplyDidNotFit
@@ -11,9 +13,10 @@ class Question(Contract):
     about: str
 
 
-@pytest.fixture(params=[ScriptedHarness], ids=["scripted"])
-def llm(request: pytest.FixtureRequest) -> LLMHarness:
-    return request.param()
+@pytest.fixture(params=HARNESSES)
+async def llm(request: pytest.FixtureRequest) -> AsyncIterator[LLMHarness]:
+    async with HARNESSES[request.param]() as harness:
+        yield harness
 
 
 async def ask(llm: LLMHarness) -> Judgement:

@@ -166,8 +166,10 @@ make docker-check  # make check in a container with no network (docs/components/
 make harness-run   # python -m harness run --mode offline: fresh service, whole build set, checker
 uv run python -m deskagent.cli check-config --mode offline --service-url http://127.0.0.1:8770
 uv run python -m deskagent.cli run --mode offline --service-url URL --run-dir NEW_DIR [--out FILE] [--recover]
+uv run python -m deskagent.cli check-models --mode live --service-url URL   # one tiny paid request per model
+uv run python -m harness run --mode live [--record evals/recordings]        # paid; use the 40-call sample first
 ```
 
 The mode and the service URL have no default (`docs/components/config.md`).
 
-**Added as the build progresses** (keep this list current as tools appear): `python -m harness run` with `--mode live` and `--mode deployed`. How runs and recovery work: `docs/components/orchestrator.md`.
+**Added as the build progresses** (keep this list current as tools appear): `python -m harness run --mode deployed`. How runs and recovery work: `docs/components/orchestrator.md`. Models, keys and recordings: `docs/components/llm.md`.

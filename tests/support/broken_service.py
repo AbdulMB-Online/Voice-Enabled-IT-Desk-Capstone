@@ -21,9 +21,11 @@ def stall(request: BaseHTTPRequestHandler) -> None:
     time.sleep(READ_TIMEOUT * 2)
 
 
-def reply(status: int, body: str) -> Behaviour:
+def reply(status: int, body: str, **headers: str) -> Behaviour:
     def answer(request: BaseHTTPRequestHandler) -> None:
         request.send_response(status)
+        for name, value in headers.items():
+            request.send_header(name.replace("_", "-"), value)
         request.send_header("Content-Length", str(len(body)))
         request.send_header("Location", "/elsewhere")
         request.end_headers()
@@ -48,6 +50,7 @@ class Broken:
     url: str = ""
     paths: list[str] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
+    bodies: list[str] = field(default_factory=list)
 
 
 @contextmanager
@@ -59,7 +62,8 @@ def broken_service(behaviour: Behaviour) -> Iterator[Broken]:
             pass
 
         def do_GET(self) -> None:
-            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            seen.bodies.append(body.decode("utf-8", "replace"))
             seen.paths.append(self.path)
             seen.headers.append({name.lower(): value for name, value in self.headers.items()})
             behaviour(self)

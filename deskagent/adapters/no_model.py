@@ -1,4 +1,4 @@
-"""What stands in for a model until VOI-7 adds one. Every request fails, so nothing is guessed."""
+"""A model that is always down, for tests of what the desk does without one."""
 
 from deskagent.contracts import CallContext, Contract, ModelRole
 from deskagent.ports import ModelUnavailable

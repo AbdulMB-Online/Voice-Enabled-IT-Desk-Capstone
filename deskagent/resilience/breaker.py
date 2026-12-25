@@ -12,7 +12,7 @@ from typing import TypeVar
 from deskagent.contracts import RequestContext, ResilienceEvent
 from deskagent.ports import CircuitOpen, PortError, Timer, TransportFailure, UnexpectedReply
 from deskagent.resilience.events import ResilienceListener
-from deskagent.settings import BreakerSettings
+from deskagent.settings import BreakerRules
 
 ResultT = TypeVar("ResultT")
 
@@ -44,7 +44,7 @@ class Breaker:
     def __init__(
         self,
         dependency: str,
-        settings: BreakerSettings,
+        settings: BreakerRules,
         timer: Timer,
         listener: ResilienceListener,
     ) -> None:
