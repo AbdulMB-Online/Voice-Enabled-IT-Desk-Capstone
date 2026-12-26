@@ -32,9 +32,9 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-6 | Timeouts, retries with jitter, circuit breakers | VOI-2 | Tests show retries never stack and scripted 403, 429, 503 and 504 responses never trip a breaker | Done |
 | VOI-7 | LLM adapter with fallback models, and the prompt loader | VOI-4, VOI-6 | Every role has at least one fallback. Killing the first model moves to the next, and the trace shows which one answered | In review. The model order stays Proposed until live runs confirm it |
 | VOI-8 | Orchestrator, running on stubs, plus the queue runner and the per-call overlay | VOI-4, VOI-5 | The 13 steps and both loops run on stubs. The checker runs from one command. The overlay is empty after hangup, and two calls running together never see each other's records | Done |
-| VOI-9 | Database: graph, call records, traces | VOI-4 | PostgreSQL passes the same contract tests as the in-memory stores | To do |
+| VOI-9 | Database: graph, call records, traces | VOI-4 | PostgreSQL passes the same contract tests as the in-memory stores | In progress |
 | VOI-10 | Critic, replacing the always-yes stub | VOI-7, VOI-8 | A bad write is refused. A second no hands the call off. No model available means no write | To do |
-| VOI-11 | Fallback behaviour when a dependency is down | VOI-6, VOI-8 | Every row of the degradation table has a passing fault test | To do |
+| VOI-11 | Fallback behaviour when a dependency is down. Includes writing what the database missed to a JSONL file and replaying it ([VOI-9](docs/adr/VOI-9-database.md)) | VOI-6, VOI-8 | Every row of the degradation table has a passing fault test | To do |
 | VOI-12 | Live voice | VOI-8, VOI-16 | A build-set call, read aloud by a person, changes the outcome after an interruption or correction | To do |
 | VOI-28 | Live graph view, a page in the dashboard. Do this last | VOI-8, VOI-9, VOI-18, VOI-22 | During a build-set incident call, the page lights up the path from service to incident. Overlay nodes are gone after hangup, and no private field reaches the page | To do |
 
@@ -63,6 +63,12 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-25 | Reports compared across calls (advisory) | VOI-9, VOI-22 | Turning it on or off changes no build-set outcome | To do |
 | VOI-26 | Full evals: changed wording, names, faults, injection, red team | Milestone 3 | The checker's gates hold on the changed calls | To do |
 
+## Follow-up deliverables without a ticket yet
+
+| Deliverable | From | Done when |
+|---|---|---|
+| `history` command: past calls for a service, symptom and laptop image, with the steps tried | Build plan, "Ticket summaries"; [VOI-9](docs/adr/VOI-9-database.md) | After a build-set run, `python -m deskagent.cli history --service SVC-MEET --symptom audio_cuts_out` lists the calls whose steps failed, with their KB-MEET-C steps |
+
 ## Milestones
 
 1. **CALL-B001 and CALL-B011 end to end:** VOI-8, VOI-14, VOI-15, VOI-20, VOI-21. B001 is a phone call that adds a note to a ticket, so the caller must be verified first. B011 is a new request with a misheard workspace name
@@ -89,9 +95,8 @@ None of this needs Abdul's code:
 | Question | Who decides | Affects | What can go ahead |
 |---|---|---|---|
 | Azure OpenAI first with Claude on Bedrock as the backup: do Dheepthi and Sanket agree? ([VOI-7](docs/adr/VOI-7-llm-adapter.md)) | Team | VOI-10, VOI-29 | Everything. An offline run needs no cloud |
-| Load services and workspaces as calls name them, or all at startup? (`decision.md` entry 8) | Team | VOI-9, VOI-13 | VOI-9's tables and VOI-13 on stubs |
-| Are `decision.md` entries 1, 3, 4, 6 and 7 accepted? They are still marked Proposed | Team | VOI-19, VOI-9, VOI-26 | Work that does not depend on them |
+| Are `decision.md` entries 6 and 7 accepted? They are still marked Proposed. Entries 1, 3, 4 and 8 are accepted by Abdul and wait for review | Team | VOI-19, VOI-26 | Work that does not depend on them |
 | Are Deepgram and ElevenLabs approved? | Team | VOI-12 | Everything except VOI-12 |
 | ClickSend sender, keys, test recipients, and when a broadcast is allowed | Team | VOI-17 | VOI-17 against the stub |
-| Is Docker allowed on the holdout machine? | Team | VOI-9, rehearsal | Everything, on our own machines |
+| Is Docker allowed on the holdout machine? | Team | Rehearsal | Everything. A run works without a database, and then keeps its traces in the run folder ([VOI-9](docs/adr/VOI-9-database.md)) |
 | Who prepares the deck and value case? | Team | Final presentation | Everything |

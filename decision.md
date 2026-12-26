@@ -8,7 +8,7 @@ One entry per design question, newest at the bottom.
 
 ## 1. Do we keep policies in the reference graph?
 
-**Date:** 2026-12-21 · **Status:** Proposed
+**Date:** 2026-12-21 · **Status:** Accepted by Abdul on 2026-12-26. Review by Dheepthi and Sanket is still to come
 
 **Context:** Policies are enforced by deterministic code. We are considering a JSON file that maps each rule to its policy ID, section, quote and section hash.
 
@@ -80,7 +80,7 @@ Open question:  search -> Neo4j -> sections -> model quotes them              (n
 
 ## 3. When should service dependencies move from PostgreSQL to a graph database?
 
-**Date:** 2026-12-21 · **Status:** Proposed
+**Date:** 2026-12-21 · **Status:** Accepted by Abdul on 2026-12-26. Review by Dheepthi and Sanket is still to come
 
 **Context:** The reference graph is planned as node and edge tables in PostgreSQL, queried with recursive CTEs. The development data has 12 services, 16 components and 8 component-to-component links, with at most two components in a chain.
 
@@ -103,13 +103,13 @@ Open question:  search -> Neo4j -> sections -> model quotes them              (n
 
 ## 4. How long does the agent hold ticket data?
 
-**Date:** 2026-12-21 · **Status:** Proposed
+**Date:** 2026-12-21 · **Status:** Accepted by Abdul on 2026-12-26. Review by Dheepthi and Sanket is still to come
 
 **Decision:** The ticketing system is the only lasting home for tickets. The agent holds a ticket it has read in the per-call overlay, in memory, and discards it at hangup, not when the process stops. Entitlements and devices are handled the same way.
 
 **What the agent does keep:** ticket references, receipts, outcomes, the write journal, the step log, the notifier outbox and traces.
 
-**Open point:** the build plan says traces record every tool call and have tighter access, but not whether they store the records returned. Proposal: trace the record ID and the fields a decision used, never the whole record.
+**Open point:** the build plan says traces record every tool call and have tighter access, but not whether they store the records returned. Settled in [VOI-9](docs/adr/VOI-9-database.md): a trace holds record IDs and codes, never a whole record or a spoken word.
 
 **Mock service:** `tools/runtime.py` stands in for the ticketing system. Tickets and notes written to it are kept in its state file and survive a restart until the state is reset.
 
@@ -190,7 +190,7 @@ Open question:  search -> Neo4j -> sections -> model quotes them              (n
 
 ## 8. How do we fill the reference graph when the service has no bulk export?
 
-**Date:** 2026-12-22 · **Status:** Proposed
+**Date:** 2026-12-22 · **Status:** Accepted by Abdul on 2026-12-26. Review by Dheepthi and Sanket is still to come
 
 **Context:** The build plan said the graph is loaded once per service URL. The service does not allow that for everything. Sites, their buildings and groups can be listed, but services and workspaces can only be searched by name, with at least 3 letters and at most 10 results. `dataset.json` cannot be read instead, because the holdout uses different data and is only reachable through the API.
 
