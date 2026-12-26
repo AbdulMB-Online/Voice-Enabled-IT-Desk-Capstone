@@ -57,6 +57,19 @@ All under `service`. What they do: [resilience](resilience.md).
 
 How many times a push, a write or a handoff may be sent is not a setting. Those limits are safety rules and stay in code.
 
+## Database
+
+All under `database`. Without the two logins, records stay in memory. How to set it up: [database](database.md).
+
+| Setting | Default | What it sets |
+|---|---|---|
+| `url`, `trace_reader_url` | none | The app's login and the one that reads traces. Set both or neither, in the environment only |
+| `admin_url` | none | The login `init-db` uses. A run never does |
+| `connect_timeout_seconds` | 2 | Time to connect |
+| `connections` | 5 | Connections open at once for the app |
+| `operations.attempts`, `deadline_seconds`, `backoff` | 3, 2, 0.05 to 0.5 | As for `reads` above, for one read or save |
+| `breaker` | 5, 20, 0.5, 30 | As for the service. There is no wait for recovery: calls go on without the database |
+
 ## Models
 
 In `models.yaml`: the models of each role, their time limits and their rests. What they do, and the variables for keys: [models](llm.md). A list, such as the models of one role, is one variable written as JSON. A role with a single model stops the app.

@@ -29,6 +29,9 @@
 - **The database's own retries and breaker changes are logged, not traced.** A trace of the outage would go to the database that is down.
 - **The service's list of sites is never saved,** because it leaves out their buildings.
 
+- **An operation is given up at its deadline, not when the driver has cleaned up.** The driver takes up to 10 seconds more when a database freezes, and a caller would wait through it. The clean-up goes on in the background.
+- **A run that began without a database is finished without one,** because the export would replace the traces already in its folder. The other way round is allowed.
+
 **Follow-ups**
 
 - **VOI-11:** write what the database missed to a JSONL file, and replay it when it is back. Until then it is counted and lost.

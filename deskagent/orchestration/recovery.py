@@ -18,13 +18,13 @@ from deskagent.contracts import (
 )
 from deskagent.domain.call.report import NeedResult, identity_from, submission_entry
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.handoffs import Handoffs
 from deskagent.orchestration.step_log import StepLog
 from deskagent.ports import (
     AgentPorts,
     CallNotActive,
     Checkpoints,
-    Clock,
     RecordsWriter,
     WriteJournal,
 )
@@ -40,7 +40,7 @@ class InterruptedCalls:
         checkpoints: Checkpoints,
         journal: WriteJournal,
         records: RecordsWriter,
-        clock: Clock,
+        tracer: Tracer,
         follow_up: QueueId,
         security: QueueId,
         recovery: QueueId,
@@ -49,7 +49,7 @@ class InterruptedCalls:
         self._checkpoints = checkpoints
         self._journal = journal
         self._records = records
-        self._clock = clock
+        self._tracer = tracer
         self._follow_up = follow_up
         self._security = security
         self._recovery = recovery
@@ -72,7 +72,7 @@ class InterruptedCalls:
     async def _hand_off(self, ports: AgentPorts, status: CallStatus) -> SubmissionEntry:
         owner = await self._handed_to(status.call_id)
         if owner is None and not status.ended:
-            log = StepLog(status.call_id, self._records, self._clock)
+            log = StepLog(status.call_id, self._records, self._tracer)
             handoffs = Handoffs(ports.writes, log)
             sent = await handoffs.direct(self._follow_up, HandoffReason.DEPENDENCY_DOWN)
             owner = sent.queue if sent.confirmed else None

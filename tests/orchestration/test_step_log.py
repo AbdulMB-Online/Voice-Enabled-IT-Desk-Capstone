@@ -10,7 +10,9 @@ from deskagent.contracts import (
     ResolutionStep,
     StepKind,
     StepResult,
+    StepTrace,
 )
+from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.step_log import StepLog
 
 CALL = CallId("CALL-1")
@@ -19,7 +21,7 @@ STEP = HandoffStep(kind=StepKind.HANDOFF, queue=QueueId("Q-1"))
 
 async def test_step_log_saves_each_step_in_order() -> None:
     stores = MemoryStores().ports()
-    log = StepLog(CALL, stores.record_writes, FixedClock(STARTED))
+    log = StepLog(CALL, stores.record_writes, Tracer(stores.traces, FixedClock(STARTED)))
 
     await log.add(Agent.TICKET, STEP, evidence=("INC-1",), result=StepResult.UNKNOWN)
     await log.add(Agent.TICKET, STEP)
@@ -40,8 +42,19 @@ async def test_step_log_saves_each_step_in_order() -> None:
 async def test_step_log_a_store_that_is_down_does_not_stop_the_call() -> None:
     memory = MemoryStores()
     memory.go_down()
-    log = StepLog(CALL, memory.ports().record_writes, FixedClock(STARTED))
+    stores = memory.ports()
+    log = StepLog(CALL, stores.record_writes, Tracer(stores.traces, FixedClock(STARTED)))
 
     await log.add(Agent.TICKET, STEP)
 
     assert len(log.steps) == 1
+
+
+async def test_step_log_traces_each_step() -> None:
+    stores = MemoryStores().ports()
+    log = StepLog(CALL, stores.record_writes, Tracer(stores.traces, FixedClock(STARTED)))
+
+    await log.add(Agent.TICKET, STEP)
+
+    traced = [event.detail for event in await stores.trace_reads.events_for(CALL)]
+    assert traced == [StepTrace(step=log.steps[0])]

@@ -11,6 +11,7 @@ from deskagent.contracts import (
     Agent,
     AgreeToWrite,
     AttemptResult,
+    BlockReason,
     CallFacts,
     CallId,
     CaseType,
@@ -71,6 +72,7 @@ from deskagent.orchestration.team import CallAgents
 from deskagent.ports import (
     AgentPorts,
     AuthorityNotChecked,
+    Blocked,
     CallNotActive,
     IdentityUnavailable,
     ModelRefused,
@@ -112,7 +114,9 @@ class UnusableAnswer(Exception):
 
 
 def reason_for(error: PortError) -> HandoffReason:
-    down = isinstance(error, _DEPENDENCY)
+    down = isinstance(error, _DEPENDENCY) or (
+        isinstance(error, Blocked) and error.reason is BlockReason.CANNOT_KEEP_RECORDS
+    )
     return HandoffReason.DEPENDENCY_DOWN if down else HandoffReason.CANNOT_DECIDE
 
 

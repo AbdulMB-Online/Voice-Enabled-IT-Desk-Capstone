@@ -12,10 +12,11 @@ from deskagent.adapters.files.atomic import CallFiles, replace_text
 from deskagent.adapters.files.checkpoints import FileCheckpoints
 from deskagent.adapters.files.journal import FileJournal
 from deskagent.contracts import RunInfo, SubmissionEntry
+from deskagent.observability.persistence_report import RunHistory
 from deskagent.ports import Checkpoints, RunFolderError, StoreUnavailable, WriteJournal
 
 _INFO, _CALLS, _JOURNAL, _SUBMISSION = "run.json", "calls", "journal", "submissions.json"
-_MODELS = "models.json"
+_MODELS, _HISTORY, _TRACES = "models.json", "history.json", "traces.jsonl"
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,14 @@ class RunFolder:
     checkpoints: Checkpoints
     journal: WriteJournal
     submission: Path
+
+    @property
+    def traces(self) -> Path:
+        return self.submission.with_name(_TRACES)
+
+    def write_history(self, history: RunHistory) -> None:
+        """Written at the start too, so a run that was cut short is known to be one."""
+        self._write(self.submission.with_name(_HISTORY), history.model_dump(mode="json"))
 
     def write_submission(self, entries: Sequence[SubmissionEntry]) -> Path:
         self._write(self.submission, [entry.model_dump(mode="json") for entry in entries])
@@ -65,6 +74,14 @@ def reopen_run(folder: Path, info: RunInfo) -> RunFolder:
             "the run to recover used another service, mode or set of agents, so it cannot continue"
         )
     return _open(folder)
+
+
+def held_history(folder: Path) -> RunHistory:
+    """What a run to recover had kept of its history, and the ID its records belong to."""
+    try:
+        return RunHistory.model_validate_json((folder / _HISTORY).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValidationError):
+        raise RunFolderError("the run folder holds no run to recover") from None
 
 
 def _open(folder: Path) -> RunFolder:

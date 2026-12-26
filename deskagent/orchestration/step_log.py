@@ -2,17 +2,26 @@
 
 import logging
 
-from deskagent.contracts import Agent, CallId, ResolutionStep, StepDetail, StepResult
-from deskagent.ports import Clock, PortError, RecordsWriter
+from deskagent.contracts import (
+    Agent,
+    CallContext,
+    CallId,
+    ResolutionStep,
+    StepDetail,
+    StepResult,
+    StepTrace,
+)
+from deskagent.observability.tracer import Tracer
+from deskagent.ports import PortError, RecordsWriter
 
 _logger = logging.getLogger(__name__)
 
 
 class StepLog:
-    def __init__(self, call_id: CallId, records: RecordsWriter, clock: Clock) -> None:
+    def __init__(self, call_id: CallId, records: RecordsWriter, tracer: Tracer) -> None:
         self._call_id = call_id
         self._records = records
-        self._clock = clock
+        self._tracer = tracer
         self._steps: list[ResolutionStep] = []
 
     @property
@@ -30,13 +39,15 @@ class StepLog:
         """A store that is down loses history, which is no reason to fail the caller."""
         step = ResolutionStep(
             seq=len(self._steps) + 1,
-            at=self._clock.now(),
+            at=self._tracer.now(),
             actor=actor,
             detail=detail,
             evidence_ids=evidence,
             result=result,
         )
         self._steps.append(step)
+        context = CallContext(call_id=self._call_id, client=actor)
+        await self._tracer.record(context, StepTrace(step=step))
         try:
             await self._records.append_step(self._call_id, step)
         except PortError:

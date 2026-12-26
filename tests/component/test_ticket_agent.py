@@ -393,11 +393,15 @@ async def send_through(
         ({"write": [StoreUnavailable()]}, HandoffReason.DEPENDENCY_DOWN),
         ({"write": [Blocked(BlockReason.NOT_AUTHORIZED)]}, HandoffReason.CANNOT_DECIDE),
         (
+            {"write": [Blocked(BlockReason.CANNOT_KEEP_RECORDS)]},
+            HandoffReason.DEPENDENCY_DOWN,
+        ),
+        (
             {"write": [WriteOutcomeUnknown()], "not_found": [StoreUnavailable()]},
             HandoffReason.DEPENDENCY_DOWN,
         ),
     ],
-    ids=["journal_down", "not_authorized", "cannot_settle"],
+    ids=["journal_down", "not_authorized", "no_history", "cannot_settle"],
 )
 async def test_send_hands_off_and_stops_sending(
     faults: dict[str, list[Exception | None]], reason: HandoffReason

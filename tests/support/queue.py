@@ -12,6 +12,8 @@ from deskagent.agents.plugged_in import PluggedInTicket
 from deskagent.contracts import Agent, CallId, EmployeeId, QueueId
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.observability.persistence_report import PersistenceReport
+from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport
 from deskagent.orchestration.recovery import InterruptedCalls
@@ -81,8 +83,8 @@ class QueueTest:
         gateway = GuardGateway(
             self.service,
             journal=journal,
-            traces=stores.traces,
-            clock=clock,
+            tracer=Tracer(stores.traces, clock),
+            persistence=PersistenceReport("memory"),
             screen_events=screen_events,
             resend=no_wait(),
         )
@@ -95,7 +97,7 @@ class QueueTest:
                 overlays=self.overlays,
                 checkpoints=checkpoints,
                 records=stores.record_writes,
-                clock=clock,
+                tracer=Tracer(stores.traces, clock),
                 book_for=real_book,
                 settings=settings,
                 outage=self.resilience.outage,
@@ -105,7 +107,7 @@ class QueueTest:
                 checkpoints=checkpoints,
                 journal=journal,
                 records=stores.record_writes,
-                clock=clock,
+                tracer=Tracer(stores.traces, clock),
                 follow_up=QueueId("Q-APP-FOLLOWUP"),
                 security=QueueId("Q-SECOPS"),
                 recovery=QueueId("Q-IDENTITY-RECOVERY"),
