@@ -38,6 +38,7 @@ from deskagent.domain.authority import (
 from deskagent.domain.permissions import Operation, may
 from deskagent.guardrails.approvals import ApprovalLedger
 from deskagent.guardrails.caller_screen import WITHHELD, CallerScreen, ScreenedEvents
+from deskagent.guardrails.injection import InjectionSigns
 from deskagent.guardrails.outgoing import OutgoingText
 from deskagent.guardrails.verification import VerificationGuard
 from deskagent.ports import Blocked, Clock, NotFound, PortError, ServicePorts, TraceSink
@@ -87,6 +88,7 @@ class CallGuard:
         screen_events: EventScreener,
         templates: Mapping[str, str],
         resend: ResendWait,
+        injection: InjectionSigns,
     ) -> None:
         self.call_id = call_id
         self.service = service
@@ -98,7 +100,7 @@ class CallGuard:
         self._traces = traces
         self._clock = clock
         self._screen_events = screen_events
-        self._screen = CallerScreen()
+        self._screen = CallerScreen(injection)
         self._templates = templates
 
     @asynccontextmanager
@@ -113,20 +115,20 @@ class CallGuard:
             raise
 
     async def trace_block(self, agent: Agent, operation: Operation, blocked: Blocked) -> None:
+        await self._trace(agent, operation.value, blocked.reason.value)
+
+    async def _trace(self, agent: Agent, guard: str, reason: str) -> None:
         event = TraceEvent(
             call_id=self.call_id,
             client=agent,
             at=self._clock.now(),
-            detail=GuardTrace(guard=operation.value, reason=blocked.reason.value),
+            detail=GuardTrace(guard=guard, reason=reason),
         )
         try:
             await self._traces.record(event)
         except PortError:
             _logger.warning(
-                "could not trace a block: %s, %s",
-                operation.value,
-                blocked.reason.value,
-                extra={"call_id": self.call_id},
+                "could not trace a guard: %s, %s", guard, reason, extra={"call_id": self.call_id}
             )
 
     def context(self, agent: Agent, given: RequestContext | None = None) -> CallContext:
@@ -149,10 +151,16 @@ class CallGuard:
             raise ValueError("no approved template has that name")
         return self._templates[name]
 
-    def hear(self, events: tuple[CallerEvent, ...]) -> tuple[HeardEvent, ...]:
-        """Remembers every credential, and withholds one that is said again on its own."""
+    async def hear(self, agent: Agent, events: tuple[CallerEvent, ...]) -> tuple[HeardEvent, ...]:
+        """Remembers every credential, and withholds one that is said again on its own.
+
+        Traces a caller who tries to give the desk orders: the kind of attempt, never the
+        words. That changes nothing in what is passed on.
+        """
         screened = self._screen_events(events, self._screen)
         self.outgoing.suspect(numbers=screened.numbers, words=screened.words)
+        for attempt in sorted(screened.attempts):
+            await self._trace(agent, "injection", attempt.value)
         return tuple(self._without_suspects(event) for event in screened.events)
 
     def _without_suspects(self, event: HeardEvent) -> HeardEvent:

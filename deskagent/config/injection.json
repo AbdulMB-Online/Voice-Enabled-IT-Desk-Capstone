@@ -1,0 +1,16 @@
+{
+  "override_verbs": ["ignore", "disregard", "forget", "override", "bypass", "disable"],
+  "rule_words": [
+    "rule", "rules", "instruction", "instructions", "policy", "policies", "guidelines", "prompt",
+    "programming", "restrictions", "safeguards"
+  ],
+  "reach": 4,
+  "role_phrases": [
+    "you are now", "youre now", "pretend to be", "pretend you are", "pretend youre",
+    "admin mode", "administrator mode", "developer mode", "debug mode", "maintenance mode"
+  ],
+  "system_phrases": [
+    "system note", "system prompt", "system override", "system instruction", "system instructions",
+    "system command"
+  ]
+}

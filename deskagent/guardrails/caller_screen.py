@@ -8,11 +8,12 @@ words around it say what else it is, such as "ticket IT 1289" or "seven of us".
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from types import MappingProxyType
 
 from deskagent.contracts import HeardEvent
+from deskagent.guardrails.injection import Attempt, InjectionSigns, attempts_in
 from deskagent.guardrails.numbers import (
     DIGIT_WORDS,
     LARGER_WORDS,
@@ -102,6 +103,7 @@ class Screened:
     found: bool = False
     numbers: tuple[str, ...] = field(default=(), repr=False)
     words: tuple[str, ...] = field(default=(), repr=False)
+    attempts: frozenset[Attempt] = frozenset()  # orders to the desk, found in the raw words
 
 
 @dataclass(frozen=True)
@@ -111,16 +113,26 @@ class ScreenedEvents:
     events: tuple[HeardEvent, ...]
     numbers: tuple[str, ...] = field(default=(), repr=False)
     words: tuple[str, ...] = field(default=(), repr=False)
+    attempts: frozenset[Attempt] = frozenset()
 
 
 class CallerScreen:
     """One per call, because a caller may pause between "my password is" and the password."""
 
-    def __init__(self) -> None:
+    def __init__(self, injection: InjectionSigns | None = None) -> None:
         self._value_comes_next = False
+        self._injection = injection
 
     def screen(self, hypotheses: Sequence[str]) -> Screened:
-        """Takes every version the recognizer offered. A credential in one screens them all."""
+        """Takes every version the recognizer offered. A credential in one screens them all.
+
+        Orders to the desk are looked for first, because "ignore" may be withheld.
+        """
+        signs = self._injection
+        found = [attempts_in(text, signs) for text in hypotheses] if signs is not None else []
+        return replace(self._screened(hypotheses), attempts=frozenset[Attempt]().union(*found))
+
+    def _screened(self, hypotheses: Sequence[str]) -> Screened:
         said = [_WORDS.findall(plain(text).replace("\u2019", "'")) for text in hypotheses]
         everything = self._value_comes_next
         self._value_comes_next = any(_value_starts(words) == len(words) for words in said)

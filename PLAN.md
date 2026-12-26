@@ -43,9 +43,9 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | ID | Ticket | Blocked by | Done when | Status |
 |---|---|---|---|---|
 | VOI-13 | Turn caller speech into facts | VOI-4 to start, VOI-7 to finish | Extracted facts match the accepted answers in the build-set call scripts | Done, except the model's own readings, which wait for VOI-7 |
-| VOI-14 | Read-backs, corrections and keypad entry | VOI-13 | A corrected detail replaces the old one and is confirmed | In review |
+| VOI-14 | Read-backs, corrections and keypad entry | VOI-13 | A corrected detail replaces the old one and is confirmed | Done |
 | VOI-15 | Identity: verification and authority checks | VOI-5 | Two attempts at most. The third is never sent. A denial is final | Done |
-| VOI-16 | Silence, interruptions and injection screening | VOI-14 | The silence and interruption calls in the build set behave as the voice policy says | To do |
+| VOI-16 | Silence, interruptions and injection screening | VOI-14 | The silence and interruption calls in the build set behave as the voice policy says | In review |
 | VOI-17 | Notifier | VOI-9, VOI-21 | One email per new incident, tested against a stub that fails in different ways | To do |
 | VOI-18 | Dashboard | VOI-9 | Shows outcomes, handoffs, violations, latency, cost and which model answered | To do |
 | VOI-29 | Test Conversation with the real model | VOI-7 | Real model answers for the build-set openings are replayed offline, every miss is listed, and each known limit is fixed or kept with a reason | To do |

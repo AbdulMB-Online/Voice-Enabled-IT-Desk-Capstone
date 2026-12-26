@@ -1,13 +1,13 @@
 # Conversation: talking to the caller
 
-The only agent that speaks to the caller. It turns what the recognizer heard into `CallFacts`, reads details back, takes corrections and keypad numbers, and gets a yes or no to each write. Why it works this way: [VOI-13](../adr/VOI-13-caller-facts.md) for understanding, [VOI-14](../adr/VOI-14-read-backs.md) for the talking. Asking again after a silence, and the rest of what an interruption can mean, are VOI-16.
+The only agent that speaks to the caller. It turns what the recognizer heard into `CallFacts`, reads details back, takes corrections and keypad numbers, and gets a yes or no to each write. Why it works this way: [VOI-13](../adr/VOI-13-caller-facts.md) for understanding, [VOI-14](../adr/VOI-14-read-backs.md) for the talking. [VOI-16](../adr/VOI-16-silence-interruptions-injection.md) for silence and what a caller brings up midway.
 
 ## The agent
 
 `agents/talking.py` implements `ConversationAgent` from `ports/agents.py`. `bootstrap.py` makes one for each call.
 
 ```python
-talking = TalkingConversation(ports, llm, load_settings(), load_spoken())
+talking = TalkingConversation(ports, llm, load_settings(), load_spoken(), triage_config.security)
 facts = await talking.open(opening)
 result = await talking.pursue(goal, facts)    # GetDetail or AgreeToWrite, as many turns as it takes
 await talking.finish(ending, facts)
@@ -44,9 +44,21 @@ A symptom and "did it work before" are not read back. A device is `UNRESOLVED`. 
 | Changes a detail, with or without a yes | `CHANGED`. The new value is only heard, so Triage has it read back |
 | Says it is not the right one | Asked once which one it should be, then `CHANGED`, or `DECLINED` if they name no other. A ticket that was found by its workspace is asked for by workspace |
 | Is unclear | Asked once more in plainer words, then `GAVE_UP`: nothing is written and a person follows up |
-| Says nothing, or hangs up | `SILENT` or `HUNG_UP`, also after "which one?" |
 
 Naming another workspace for a note drops the ticket that was found for the old one.
+
+**Whatever was asked,** `Asker` in `agents/asking.py` sees to these first:
+
+| The caller | What happens |
+|---|---|
+| Is silent once | The question is repeated in the same words |
+| Is silent twice in a row | The support app is offered. A clear yes, or a third silence, is `SILENT` |
+| Answers over the offer | Digits keyed in for that number count. So do words that name a value, if it is read back next |
+| Says something else to the offer | The question is asked once more. Another silence is `SILENT` |
+| Mentions a compromise, also over several utterances | `SECURITY_CONCERN`. The words are kept as a new need. "Do I give you my pin?" is not one |
+| Hangs up | `HUNG_UP` |
+
+Silence costs no try. After something that was only told, such as a ticket status, it does not count.
 
 **What counts as a yes** is decided by rules in `domain/conversation/consent.py`, never by a model. Every word has to be a yes, filler, or part of the question. "Okay" alone, a condition, a yes with a change, guesses that disagree, and a yes said over the question are not a yes.
 
@@ -133,8 +145,8 @@ A new value replaces the old one, even one the caller agreed to, and is only hea
 
 Of the talking:
 
-- One silent turn hands the call off, until VOI-16.
-- Words that nothing could read are not kept. If a caller mentions a shared login code while being asked something else, Triage does not hear of it until VOI-16 (scenarios X05 and M18).
+- Words that nothing could read are not kept, unless they show a compromise. A new problem raised by interrupting needs the model.
+- A compromise first mentioned during the goodbye is missed.
 - With no model, the opening is kept as one need in the caller's words, and the details are asked for one at a time. A deadline or ticket number said only in the opening is then lost.
 - Without a model, a change is looked for only among the details that belong to the write. "It's for my colleague" is then unclear, so it is asked again and handed off.
 - "Yes" said over the end of the question is asked again.
@@ -173,13 +185,14 @@ Words that show doubt ("I don't think it's just me") are unclear, never an answe
 | `domain/conversation/consent.py` | Whether a reply is a yes, a no, or neither |
 | `domain/conversation/spoken.py` | Times and counts as people say them |
 | `agents/spoken_config.py`, `agents/wording.py` | What is said, and filling it in |
+| `agents/asking.py` | Silence, the offer of the app, a compromise said midway |
 | `agents/replies.py` | Silence, keypad and consent in one reply |
 | `agents/getting_details.py`, `agents/agreeing.py` | The two kinds of goal |
 | `agents/talking.py` | The agent the orchestrator uses |
 
 ## Tests
 
-`tests/component/test_spoken_calls.py` runs 28 build-set calls end to end on the mock service, scored by the client's checker. 14 have a model scripted for the opening only, and 14 use no model. The Critic is scripted to say yes.
+`tests/component/test_spoken_calls.py` runs 31 build-set calls end to end on the mock service, scored by the client's checker. 17 have a model scripted for the opening only, and 14 use no model. The Critic is scripted to say yes.
 
 `tests/component/test_fresh_world.py` runs a whole queue in wording held back from the build set, with no model. Never copy its phrases into the code, the config or a test.
 
