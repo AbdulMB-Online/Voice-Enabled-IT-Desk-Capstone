@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from deskagent.contracts import Confirmation, CriticVerdict, Receipt
+from deskagent.contracts import Confirmation, CriticCode, CriticVerdict, Receipt
 
 
 @pytest.mark.parametrize(
@@ -24,6 +24,14 @@ def test_critic_verdict_unknown_code_is_refused() -> None:
         CriticVerdict.model_validate(
             {"proposal_fingerprint": "f", "approved": False, "codes": ["do_it_anyway"]}
         )
+
+
+def test_critic_verdict_can_say_a_compromise_is_suspected() -> None:
+    verdict = CriticVerdict.model_validate(
+        {"proposal_fingerprint": "f", "approved": False, "codes": ["suspected_compromise"]}
+    )
+
+    assert verdict.codes == (CriticCode.SUSPECTED_COMPROMISE,)
 
 
 def test_confirmation_records_the_revision_the_caller_agreed_to() -> None:

@@ -142,6 +142,11 @@ class HandoffReason(StrEnum):
 
 
 class CriticCode(StrEnum):
+    """Why a write was refused. The first refusal on a call sends the need back to Triage.
+
+    A suspected compromise is the exception: the call goes to security at once.
+    """
+
     WRONG_TARGET = "wrong_target"
     WRONG_FIELDS = "wrong_fields"
     MISSING_EVIDENCE = "missing_evidence"
@@ -149,6 +154,7 @@ class CriticCode(StrEnum):
     STALE_FACTS = "stale_facts"
     SUMMARY_OVERCLAIMS = "summary_overclaims"
     SECRET_IN_SUMMARY = "secret_in_summary"
+    SUSPECTED_COMPROMISE = "suspected_compromise"
 
 
 class Agent(StrEnum):
