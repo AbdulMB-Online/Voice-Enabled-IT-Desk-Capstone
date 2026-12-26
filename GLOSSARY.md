@@ -195,3 +195,27 @@ _Avoid_: retry
 **Waiting call**:
 A call not yet started because the desk is waiting for the service to answer again. The service has not received its start.
 _Avoid_: queued call, and **Interrupted call**, which was under way
+
+**Role**:
+What a model is asked to do for the desk, such as sorting symptoms or reviewing a write. An agent names the role, never the model.
+_Avoid_: model name, agent
+
+**Fallback model**:
+The next model asked for the same **Role** when the one before it gave no usable answer. It is never asked because an answer was unwelcome.
+_Avoid_: second opinion
+
+**Ordinary refusal**:
+A model declining to answer. The **Fallback model** is asked.
+_Avoid_: Critic's no, which is an answer
+
+**Safety block**:
+A provider stopping a request because of its own safety policy. No other model is asked.
+_Avoid_: **Ordinary refusal**
+
+**Cooldown**:
+A rest for one model after its provider said it was asked too often. It is not a **Breaker**, which watches for **Transport failures**.
+_Avoid_: outage, attempt limit, which is the identity service's
+
+**Recording**:
+A real model's answer to one exact request, kept so it can be replayed without a model.
+_Avoid_: scripted answer, which a person wrote

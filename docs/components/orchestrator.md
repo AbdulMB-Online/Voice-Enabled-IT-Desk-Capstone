@@ -7,6 +7,7 @@ Works each call from the first word to the goodbye, and the whole queue. Why it 
 ```sh
 make harness-run        # fresh service, whole build set, then the checker
 uv run python -m harness run --mode offline [--data DIR --labels FILE --out NEW_DIR --require-gates]
+uv run python -m harness run --mode live [--record DIR]      # asks real models, which are paid for
 uv run python -m deskagent.cli run --mode offline --service-url URL --run-dir NEW_DIR [--out FILE]
 uv run python -m deskagent.cli run ... --run-dir SAME_DIR --recover     # after a crash or Ctrl-C
 ```
@@ -30,7 +31,7 @@ The interfaces are in `deskagent/ports/agents.py`. Your agent is made once for e
 |---|---|---|
 | Conversation | `open`, `pursue`, `finish` | VOI-13, VOI-14, VOI-16 |
 | Identity | `identify` | VOI-15 |
-| Triage | `urgent`, `decide` | plugged in; `urgent` finds nothing until VOI-23, and there is no model until VOI-7 |
+| Triage | `urgent`, `decide` | plugged in |
 | Ticket | `propose`, `send`, `hand_off` | plugged in |
 | Critic | `review` | VOI-10 |
 
@@ -90,6 +91,6 @@ assert test.writes == [("handoff", "Q-APP-FOLLOWUP")]
 
 ## Limits
 
-- The harness runs offline only. `live` and `deployed` need the model adapter (VOI-7).
+- The harness has no `deployed` mode yet. Offline, a request with no [recorded answer](llm.md) goes on as if no model answered.
 - Citations are empty until VOI-24, so both citation gates fail.
 - Steps and traces are in memory until VOI-9.

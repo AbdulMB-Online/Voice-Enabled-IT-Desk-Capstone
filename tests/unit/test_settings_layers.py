@@ -2,10 +2,18 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from support.models_config import KEYS
 
 from deskagent.settings import Mode, load_settings
 
 URL = "http://127.0.0.1:8770"
+
+
+@pytest.fixture(autouse=True)
+def model_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Live mode does not start without them. These tests are about the layers."""
+    for name, value in KEYS.items():
+        monkeypatch.setenv(name, value)
 
 
 def test_load_settings_value_only_in_base_is_used(config_dir: Callable[..., Path]) -> None:

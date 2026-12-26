@@ -99,7 +99,7 @@ Both return an `Understood`: the new `facts` and an `answer`. Only the orchestra
 
 Three more calls serve the agent: `key_in` records keypad digits, `second_choice` puts in the next closest name, and `correct` finds what the caller changed when they were asked something else.
 
-`degraded` is true when a model was needed and none answered, so code alone read what was said. The caller's words are still kept. Which models failed is for the trace, which the LLM adapter writes (VOI-7).
+`degraded` is true when a model was needed and none answered, so code alone read what was said. The caller's words are still kept. Which models failed is for the trace, which the [model adapter](llm.md) writes.
 
 A failed lookup raises a `PortError` and changes nothing. A model that is down, declines or answers in the wrong shape does not raise: whatever part of the opening it missed is kept, word for word, as one need, and replies are read by code.
 

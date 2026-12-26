@@ -14,9 +14,9 @@ from typing import TextIO
 from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import SystemChance, SystemClock, SystemTimer
 from deskagent.adapters.files import RunFolder, create_run, reopen_run, run_lock
+from deskagent.adapters.llm.opening import ModelCheck, ModelsNotReady, check_models, open_models
 from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
-from deskagent.adapters.no_model import NoModel
 from deskagent.adapters.redaction import make_redactor
 from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.identity import Identity
@@ -32,6 +32,7 @@ from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.json_logging import configure_logging
+from deskagent.observability.model_report import ModelReport, ModelUse
 from deskagent.observability.resilience_report import ResilienceReport
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport, refuse_worked_service
@@ -44,6 +45,19 @@ from deskagent.ports import Clock, LLMPort, ServicePorts, StorePorts
 from deskagent.resilience.service import ServiceResilience
 from deskagent.settings import Settings, secret_values
 
+__all__ = [
+    "Backing",
+    "DeskTeam",
+    "ModelCheck",
+    "ModelsNotReady",
+    "Worked",
+    "bootstrap",
+    "check_models",
+    "make_runner",
+    "open_backing",
+    "work_queue",
+]
+
 SERVICE = "service"  # the mock service's name in logs and traces, never its address
 
 
@@ -55,21 +69,28 @@ class Backing:
     resilience: ServiceResilience
     stores: StorePorts
     clock: Clock
+    listener: ResilienceReport
+
+
+@dataclass(frozen=True)
+class Worked:
+    """What a run leaves behind."""
+
+    report: RunReport
+    submission: Path
+    models: ModelUse
 
 
 @asynccontextmanager
 async def open_backing(settings: Settings) -> AsyncIterator[Backing]:
     """Connects to the service, with its retries and its breaker. Closes when the block ends."""
     stores, clock = MemoryStores().ports(), SystemClock()
+    listener = ResilienceReport(stores.traces, clock)
     resilience = ServiceResilience.build(
-        SERVICE,
-        settings.service,
-        SystemTimer(),
-        SystemChance(),
-        ResilienceReport(stores.traces, clock),
+        SERVICE, settings.service, SystemTimer(), SystemChance(), listener
     )
     async with service_ports(settings.service, resilience) as service:
-        yield Backing(service=service, resilience=resilience, stores=stores, clock=clock)
+        yield Backing(service, resilience, stores, clock, listener)
 
 
 class DeskTeam:
@@ -106,22 +127,30 @@ class DeskTeam:
         )
 
 
-async def work_queue(settings: Settings, folder: Path, *, recover: bool) -> tuple[RunReport, Path]:
-    """Works every call and writes the submission. Gives the report and the submission's path."""
-    team = DeskTeam(load_triage_config(), load_settings(), load_spoken(), NoModel())
+async def work_queue(
+    settings: Settings, folder: Path, *, recover: bool, record_to: Path | None = None
+) -> Worked:
+    """Works every call and writes the submission.
+
+    Raises ConfigError or ModelsNotReady, with no call touched, when the models cannot be used.
+    """
     info = RunInfo(
         service_url=str(settings.service.url),
         mode=settings.mode.value,
-        stand_ins=tuple(sorted(team.stand_ins)),
+        stand_ins=tuple(sorted(DeskTeam.stand_ins)),
     )
     with run_lock(folder, create=not recover):
         async with open_backing(settings) as backing:
             if not recover:
                 await refuse_worked_service(backing.service.queue, settings.calls.at_once)
-            kept = (reopen_run if recover else create_run)(folder, info)
-            runner = await make_runner(settings, backing, team, kept)
-            report = await runner.run(recover=recover)
-        return report, kept.write_submission(report.entries)
+            models = ModelReport(backing.stores.traces, backing.clock)
+            async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
+                team = DeskTeam(load_triage_config(), load_settings(), load_spoken(), llm)
+                kept = (reopen_run if recover else create_run)(folder, info)
+                runner = await make_runner(settings, backing, team, kept)
+                report = await runner.run(recover=recover)
+        kept.write_model_use(models.use.as_dict())
+        return Worked(report, kept.write_submission(report.entries), models.use)
 
 
 async def make_runner(

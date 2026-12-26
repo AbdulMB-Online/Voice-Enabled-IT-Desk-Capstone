@@ -44,12 +44,14 @@ def service(data: Path, state: Path, log: Path) -> Iterator[str]:
                 process.kill()
 
 
-def app(url: str, run_dir: Path, log: Path) -> int:
+def app(url: str, run_dir: Path, log: Path, *, mode: str, record_to: Path | None) -> int:
     """Knows the service's address and nothing about the labels."""
-    where = ["--service-url", url, "--run-dir", str(run_dir)]
+    where = ["--mode", mode, "--service-url", url, "--run-dir", str(run_dir)]
+    if record_to is not None:
+        where += ["--record-to", str(record_to.resolve())]
     with log.open("w", encoding="utf-8") as output:
         return subprocess.run(
-            [sys.executable, "-m", "deskagent.cli", "run", "--mode", "offline", *where],
+            [sys.executable, "-m", "deskagent.cli", "run", *where],
             cwd=ROOT,
             stdout=output,
             stderr=output,
@@ -60,6 +62,11 @@ def app(url: str, run_dir: Path, log: Path) -> int:
 def stand_ins(run_dir: Path) -> list[str]:
     held = _read(run_dir / "run.json")
     return list(held["stand_ins"]) if held is not None else []
+
+
+def model_use(run_dir: Path) -> dict[str, Any]:
+    """How often each model answered. Empty when the run did not get that far."""
+    return _read(run_dir / "models.json") or {}
 
 
 def checker(

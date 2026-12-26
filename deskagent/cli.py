@@ -8,7 +8,14 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from deskagent.bootstrap import DeskTeam, bootstrap, work_queue
+from deskagent.bootstrap import (
+    DeskTeam,
+    ModelsNotReady,
+    bootstrap,
+    check_models,
+    work_queue,
+)
+from deskagent.observability.model_report import ModelUse
 from deskagent.orchestration.queue_runner import QueueAlreadyWorked
 from deskagent.ports import PortError, RunFolderError
 from deskagent.settings import ConfigError, Settings, load_settings
@@ -28,7 +35,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     bootstrap(settings, stream=sys.stderr)
     if arguments.command == "run":
-        return _run(settings, arguments.run_dir, arguments.out, recover=arguments.recover)
+        return _run(settings, arguments)
+    if arguments.command == "check-models":
+        return _check_models(settings)
     logging.getLogger("deskagent").info(
         "configuration is valid: mode=%s service=%s", settings.mode, settings.service.url
     )
@@ -39,8 +48,11 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="deskagent", description="Voice IT service desk")
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check-config", help="load the configuration and stop")
+    models = commands.add_parser(
+        "check-models", help="send each model one tiny request, which is paid for, and stop"
+    )
     run = commands.add_parser("run", help="work the call queue and write the submission")
-    for command in (check, run):
+    for command in (check, models, run):
         command.add_argument("--mode", help="offline, live or deployed (or set DESK_MODE)")
         command.add_argument("--service-url", help="the desk service (or set DESK_SERVICE__URL)")
     run.add_argument(
@@ -52,27 +64,60 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
         action="store_true",
         help="finish the run in --run-dir after a crash; interrupted calls are handed off",
     )
+    run.add_argument(
+        "--record-to", type=Path, help="keep the models' answers here, to replay offline"
+    )
     return parser.parse_args(argv)
 
 
-def _run(settings: Settings, folder: Path, out: Path | None, *, recover: bool) -> int:
+def _check_models(settings: Settings) -> int:
     try:
-        report, submission = asyncio.run(work_queue(settings, folder, recover=recover))
-    except (RunFolderError, QueueAlreadyWorked, PortError) as error:
+        check = asyncio.run(check_models(settings))
+    except ConfigError as error:
+        print(f"config error: {error}", file=sys.stderr)
+        return EXIT_BAD_CONFIG
+    for name, problem in sorted(check.problems.items()):
+        print(f"{name}: {problem or 'ok'}")
+    if check.roles_without_a_model:
+        roles = ", ".join(role.value for role in check.roles_without_a_model)
+        print(f"no working model for: {roles}", file=sys.stderr)
+        return EXIT_BAD_CONFIG
+    return 0
+
+
+def _run(settings: Settings, arguments: argparse.Namespace) -> int:
+    folder, out = arguments.run_dir, arguments.out
+    try:
+        worked = asyncio.run(
+            work_queue(settings, folder, recover=arguments.recover, record_to=arguments.record_to)
+        )
+    except ConfigError as error:
+        print(f"config error: {error}", file=sys.stderr)
+        return EXIT_BAD_CONFIG
+    except (RunFolderError, QueueAlreadyWorked, ModelsNotReady, PortError) as error:
         print(f"run error: {error}", file=sys.stderr)
         return EXIT_BAD_CONFIG
     except KeyboardInterrupt:
         print("stopped: use --recover with the same --run-dir to finish the run", file=sys.stderr)
         return EXIT_STOPPED
 
-    copied = out is None or _copied(submission, out)
-    print(f"submission: {submission}")
+    report = worked.report
+    copied = out is None or _copied(worked.submission, out)
+    print(f"submission: {worked.submission}")
     print(f"calls: {len(report.entries)}")
     print(f"handed off after an interruption: {len(report.interrupted)}")
     print(f"unfinished: {len(report.unfinished)}")
     print(f"stand-ins: {', '.join(sorted(DeskTeam.stand_ins)) or 'none'}")
-    print("model: none yet, so a need that has to ask one is handed off")
+    _print_model_use(worked.models)
     return EXIT_UNFINISHED if report.unfinished or not copied else 0
+
+
+def _print_model_use(use: ModelUse) -> None:
+    by_model = ", ".join(f"{name} {count}" for name, count in sorted(use.answered.items()))
+    print(f"model requests: {use.asked}, unanswered: {use.unanswered}")
+    print(f"answered by: {by_model or 'none'}")
+    if use.not_recorded:
+        print(f"no recorded answer: {use.not_recorded}, so those calls went on without a model")
 
 
 def _copied(submission: Path, out: Path) -> bool:
