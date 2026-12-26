@@ -85,11 +85,13 @@ async def stores_for(
     info: RunInfo = INFO,
     outages: Outages | None = None,
     persistence: PersistenceReport | None = None,
+    recover: bool = False,
 ) -> AsyncIterator[OpenStores]:
     async with open_stores(
         settings,
         run_id or uuid4().hex,
         info,
+        recover=recover,
         timer=ManualTimer(),
         chance=ScriptedChance(),
         persistence=persistence or PersistenceReport("postgres"),

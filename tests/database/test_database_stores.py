@@ -11,6 +11,7 @@ from support.world import small_dataset
 
 from deskagent.adapters.memory.journal import MemoryJournal
 from deskagent.adapters.memory.outage import Outage
+from deskagent.adapters.postgres import DatabaseNotReady
 from deskagent.contracts import (
     Agent,
     CallId,
@@ -109,8 +110,14 @@ async def test_database_keeps_what_a_run_saved_for_the_same_run(
     async with stores_for(database, run_id) as opened:
         await fill(ports(opened))
 
-    async with stores_for(database, run_id) as reopened:
+    async with stores_for(database, run_id, recover=True) as reopened:
         assert await held(ports(reopened)) == FILLED
+
+
+async def test_database_without_the_run_to_recover_is_refused(database: DatabaseSettings) -> None:
+    with pytest.raises(DatabaseNotReady, match="does not hold the run"):
+        async with stores_for(database, uuid4().hex, recover=True):
+            pass
 
 
 async def test_database_never_shows_one_run_the_records_of_another(

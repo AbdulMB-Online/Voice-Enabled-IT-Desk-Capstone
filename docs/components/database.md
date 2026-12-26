@@ -52,14 +52,15 @@ IDs, codes, lengths and times. Never a word that was said, and never a whole rec
 ## When the database stops answering
 
 - **Before the first call:** the run stops, with exit code 2.
-- **During a run:** the call goes on, and reference records come from the service. Private reads and writes are refused with `cannot_keep_records`, and that need is handed off. This ends with the next operation the database answers, at most 30 seconds after it is back.
+- **During a run:** the call goes on, and reference records come from the service. Private reads and writes are refused with `cannot_keep_records`, also for a record the call has already read, and that need is handed off. This ends with the next operation the database answers, at most 30 seconds after it is back.
 - **What was missed** is counted in `history.json`, not saved later. VOI-11 adds that.
 - **If only the export failed,** run again with `--recover` and the same `--run-dir`.
 - **To finish the run without the database,** unset the two addresses and use `--recover`. A run that began without a database cannot move into one.
+- **If the database no longer holds the run,** `--recover` stops with exit code 2 and changes nothing. Use the database the run began in, or finish without one.
 
 ## Delete old runs
 
-Runs stay until you delete them. Everything that belongs to a run goes with it.
+Runs stay until you delete them. Everything that belongs to a run goes with it, so finish a run before you delete it.
 
 ```sh
 docker compose exec db psql --username deskagent_admin --dbname deskagent

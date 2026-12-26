@@ -26,6 +26,12 @@ from deskagent.settings import DatabaseSettings
 
 _UNREACHABLE = "the database could not be reached, or refused the login"
 
+_RUN_MISSING = (
+    "the database does not hold the run to recover: use the one it began in, or unset "
+    "DESK_DATABASE__URL and DESK_DATABASE__TRACE_READER_URL to finish without one"
+)
+
+_HELD = "SELECT 1 FROM run WHERE run_id = %s"
 _BEGIN = """
 INSERT INTO run (run_id, service_url, mode) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING"""
 
@@ -81,12 +87,15 @@ async def open_stores(
     run_id: str,
     info: RunInfo,
     *,
+    recover: bool,
     timer: Timer,
     chance: Chance,
     persistence: PersistenceListener,
     between: Callable[[Connect], Connect] = lambda connect: connect,
 ) -> AsyncIterator[OpenStores]:
-    """Raises DatabaseNotReady before anything is kept. `between` lets a test cause an outage."""
+    """Raises DatabaseNotReady before anything is kept, also when the run to recover is not there:
+    a new one in its place would pass for its whole history. `between` lets a test cause an outage.
+    """
 
     def database(connect: Connect, listener: PersistenceListener) -> Database:
         return Database(
@@ -109,11 +118,17 @@ async def open_stores(
             except StoreUnavailable:
                 raise DatabaseNotReady(_UNREACHABLE) from None
 
+        async def go_on(connection: Connection) -> bool:
+            return await (await connection.execute(_HELD, (run_id,))).fetchone() is not None
+
         async def begin(connection: Connection) -> None:
             await connection.execute(_BEGIN, (run_id, info.service_url, info.mode))
 
         try:
-            await writes.run("run", begin)
+            if not recover:
+                await writes.run("run", begin)
+            elif not await writes.run(None, go_on):
+                raise DatabaseNotReady(_RUN_MISSING)
         except StoreUnavailable:
             raise DatabaseNotReady(_UNREACHABLE) from None
         yield OpenStores(writes, reads, run_id)

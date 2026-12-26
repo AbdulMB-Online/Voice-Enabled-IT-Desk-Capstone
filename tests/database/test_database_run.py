@@ -106,6 +106,42 @@ def test_run_recovered_adds_to_the_same_run(
     assert rows(new_database, "SELECT count(*) FROM run") == [(1,)]
 
 
+def files_in(folder: Path) -> dict[str, bytes]:
+    return {
+        str(path.relative_to(folder)): path.read_bytes()
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+
+def test_run_recovered_after_its_records_were_deleted_is_refused_and_left_as_it_was(
+    command: Callable[..., int], tmp_path: Path, new_database: str
+) -> None:
+    """Going on would replace its traces with the few from the recovery."""
+    command("init-db")
+    run(command, tmp_path)
+    before = files_in(tmp_path / "run")
+    as_admin(lambda cursor: cursor.execute("DELETE FROM run"), new_database)
+
+    code = run(command, tmp_path, "--recover")
+
+    assert (code, files_in(tmp_path / "run")) == (2, before)
+
+
+def test_run_recovered_without_its_database_keeps_the_traces_it_had(
+    command: Callable[..., int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command("init-db")
+    run(command, tmp_path)
+    before = exported(tmp_path)
+    monkeypatch.delenv("DESK_DATABASE__URL")
+    monkeypatch.delenv("DESK_DATABASE__TRACE_READER_URL")
+
+    run(command, tmp_path, "--recover")
+
+    assert exported(tmp_path)[: len(before)] == before
+
+
 def test_run_with_a_database_traces_the_requests_it_sent(
     command: Callable[..., int], tmp_path: Path
 ) -> None:

@@ -273,6 +273,50 @@ def test_run_command_recovering_a_run_that_was_cut_short_reports_a_gap(
     assert "history: INCOMPLETE: the run was cut short" in capsys.readouterr().out
 
 
+def made_before_histories(tmp_path: Path) -> None:
+    """A run folder as it was before VOI-9: results and journal, and nothing about a history."""
+    for name in ("history.json", "traces.jsonl"):
+        (tmp_path / "run" / name).unlink()
+
+
+def test_run_command_recovers_a_run_from_before_histories(
+    run: Callable[..., int], tmp_path: Path
+) -> None:
+    run()
+    first = submission(tmp_path)
+    made_before_histories(tmp_path)
+
+    assert (run("--recover"), submission(tmp_path)) == (0, first)
+
+
+def test_run_command_recovering_a_run_from_before_histories_reports_a_gap(
+    run: Callable[..., int], tmp_path: Path
+) -> None:
+    run()
+    made_before_histories(tmp_path)
+    run("--recover")
+
+    held = history(tmp_path)
+    assert (held["storage"], held["complete"], held["notes"]) == (
+        "memory",
+        False,
+        ["the run began before the desk kept a history, so its earlier part is missing"],
+    )
+
+
+def test_run_command_does_not_move_a_run_from_before_histories_into_a_database(
+    run: Callable[..., int],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run()
+    made_before_histories(tmp_path)
+    use_a_database(monkeypatch)
+
+    assert (run("--recover"), "began without a database" in capsys.readouterr().err) == (2, True)
+
+
 def test_run_command_does_not_move_a_run_into_a_database(
     run: Callable[..., int],
     monkeypatch: pytest.MonkeyPatch,

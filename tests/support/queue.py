@@ -55,7 +55,8 @@ class QueueTest:
         self.caller = WillingCaller(self.desk)
         self.service = fake_ports(self.desk, self.caller)
         self.desk_queue = self.service.queue  # the fake's own, for a test that replaces it
-        self.overlays = Overlays()
+        self.persistence = PersistenceReport("memory")
+        self.overlays = Overlays(self.persistence)
         self.make: Callable[[CallSetup], CallAgents] = self.hands_off
         self.at_once = 4
         self.database: StorePorts | None = None  # outlives a crash. The stores in memory do not
@@ -86,7 +87,7 @@ class QueueTest:
             self.service,
             journal=journal,
             tracer=Tracer(stores.traces, clock),
-            persistence=PersistenceReport("memory"),
+            persistence=self.persistence,
             screen_events=screen_events,
             resend=no_wait(),
         )

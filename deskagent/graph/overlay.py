@@ -35,6 +35,7 @@ from deskagent.ports import (
     CallNotActive,
     DirectoryReader,
     IncidentReader,
+    Persistence,
     PersonalRecordsReader,
     TicketReader,
 )
@@ -46,8 +47,9 @@ _CHANGED_BY_A_WRITE = frozenset({RecordKind.TICKET, RecordKind.INCIDENT})
 
 
 class CallOverlay:
-    def __init__(self, call_id: CallId, on_read: OnRead) -> None:
+    def __init__(self, call_id: CallId, on_read: OnRead, persistence: Persistence) -> None:
         self._call_id = call_id
+        self._persistence = persistence
         self._on_read = on_read
         self._held: dict[tuple[RecordKind, str, str], object] = {}
         self._discarded = False
@@ -84,13 +86,17 @@ class CallOverlay:
         read: Callable[[], Awaitable[ResultT]],
         record_id: str | None = None,
     ) -> ResultT:
-        """The answer to a question already asked on this call. A failure is never kept."""
+        """The answer to a question already asked on this call. A failure is never kept.
+
+        While no history can be kept the question goes to the gateway again, which decides what
+        may still be read.
+        """
         if self._discarded:
             raise CallNotActive
         if context.call_id != self._call_id:
             raise Blocked(BlockReason.WRONG_CALL)
         key = (kind, *question)
-        if key in self._held:
+        if key in self._held and self._persistence.keeping:
             return cast(ResultT, self._held[key])
         result = await read()
         await self._on_read(kind, record_id)
@@ -102,7 +108,8 @@ class CallOverlay:
 class Overlays:
     """One overlay for each call under way."""
 
-    def __init__(self) -> None:
+    def __init__(self, persistence: Persistence) -> None:
+        self._persistence = persistence
         self._open: dict[CallId, CallOverlay] = {}
 
     @property
@@ -112,7 +119,7 @@ class Overlays:
     def open(self, call_id: CallId, on_read: OnRead) -> CallOverlay:
         if call_id in self._open:
             raise ValueError("this call already has an overlay")
-        self._open[call_id] = CallOverlay(call_id, on_read)
+        self._open[call_id] = CallOverlay(call_id, on_read, self._persistence)
         return self._open[call_id]
 
     def discard(self, call_id: CallId) -> None:

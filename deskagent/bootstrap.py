@@ -116,7 +116,8 @@ async def open_backing(
     """
     persistence = PersistenceReport("postgres" if settings.database.in_use else "memory", held)
     clock = SystemClock()
-    async with _open_stores(settings, persistence) as (stores, trace_file):
+    async with _open_stores(settings, persistence, recover=held is not None) as opened:
+        stores, trace_file = opened
         tracer = Tracer(stores.traces, clock)
         listener = ResilienceReport(stores.traces, clock)
         resilience = ServiceResilience.build(
@@ -137,7 +138,7 @@ async def open_backing(
 
 @asynccontextmanager
 async def _open_stores(
-    settings: Settings, persistence: PersistenceReport
+    settings: Settings, persistence: PersistenceReport, *, recover: bool
 ) -> AsyncIterator[tuple[StorePorts, TraceFile | None]]:
     """The journal in here is not used by a run: its own is in the run folder."""
     memory = MemoryStores().ports()
@@ -149,6 +150,7 @@ async def _open_stores(
         settings.database,
         persistence.run_id,
         _info(settings),
+        recover=recover,
         timer=SystemTimer(),
         chance=SystemChance(),
         persistence=persistence,
@@ -268,7 +270,7 @@ async def make_runner(
     orchestrator = Orchestrator(
         gateway=gateway,
         team=team,
-        overlays=Overlays(),
+        overlays=Overlays(backing.persistence),
         checkpoints=kept.checkpoints,
         records=stores.record_writes,
         tracer=backing.tracer,

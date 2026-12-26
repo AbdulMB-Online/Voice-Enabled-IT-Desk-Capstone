@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from pydantic import ValidationError
 
@@ -17,6 +18,16 @@ from deskagent.ports import Checkpoints, RunFolderError, StoreUnavailable, Write
 
 _INFO, _CALLS, _JOURNAL, _SUBMISSION = "run.json", "calls", "journal", "submissions.json"
 _MODELS, _HISTORY, _TRACES = "models.json", "history.json", "traces.jsonl"
+
+# A run from before VOI-9. Its results and its journal are whole, so it can still be recovered.
+_BEFORE_HISTORIES = RunHistory(
+    run_id="",
+    storage="memory",
+    finished=True,  # not known, and the note covers either case
+    complete=False,
+    lost={},
+    notes=("the run began before the desk kept a history, so its earlier part is missing",),
+)
 
 
 @dataclass(frozen=True)
@@ -78,6 +89,8 @@ def reopen_run(folder: Path, info: RunInfo) -> RunFolder:
 
 def held_history(folder: Path) -> RunHistory:
     """What a run to recover had kept of its history, and the ID its records belong to."""
+    if (folder / _INFO).exists() and not (folder / _HISTORY).exists():
+        return _BEFORE_HISTORIES.model_copy(update={"run_id": uuid4().hex})
     try:
         return RunHistory.model_validate_json((folder / _HISTORY).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValidationError):

@@ -1,8 +1,9 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 
 import pytest
 from support.faults import Faulty
-from support.gateway import GuardedWorld
+from support.gateway import GuardedWorld, blocked
 from support.world import ANA
 
 from deskagent.contracts import (
@@ -15,7 +16,8 @@ from deskagent.contracts import (
     TicketRef,
 )
 from deskagent.graph.overlay import Overlays
-from deskagent.ports import Blocked, CallNotActive, ServiceUnreachable
+from deskagent.observability.persistence_report import PersistenceReport
+from deskagent.ports import AgentPorts, Blocked, CallNotActive, ServiceUnreachable
 
 CALL = CallId("CALL-APP")
 TRIAGE = CallContext(call_id=CALL, client=Agent.TRIAGE)
@@ -32,6 +34,11 @@ class Seen:
         self.reads.append((record, record_id))
 
 
+def keeping_overlays() -> Overlays:
+    """While the desk's records are up."""
+    return Overlays(PersistenceReport("memory"))
+
+
 async def reading(overlays: Overlays, seen: Seen, *faults: Exception | None):
     world = await GuardedWorld().started()
     ports = world.ports(Agent.TRIAGE)
@@ -44,7 +51,7 @@ async def reading(overlays: Overlays, seen: Seen, *faults: Exception | None):
 
 async def test_overlay_a_record_read_twice_is_read_once() -> None:
     seen = Seen()
-    _, ports = await reading(Overlays(), seen)
+    _, ports = await reading(keeping_overlays(), seen)
 
     first = await ports.tickets.ticket(TRIAGE, REF)
     second = await ports.tickets.ticket(TRIAGE, REF)
@@ -53,7 +60,7 @@ async def test_overlay_a_record_read_twice_is_read_once() -> None:
 
 
 async def test_overlay_a_failed_read_is_not_remembered() -> None:
-    _, ports = await reading(Overlays(), Seen(), ServiceUnreachable(), None)
+    _, ports = await reading(keeping_overlays(), Seen(), ServiceUnreachable(), None)
     with pytest.raises(ServiceUnreachable):
         await ports.tickets.ticket(TRIAGE, REF)
 
@@ -62,7 +69,7 @@ async def test_overlay_a_failed_read_is_not_remembered() -> None:
 
 async def test_overlay_after_a_write_reads_tickets_again() -> None:
     seen = Seen()
-    overlay, ports = await reading(Overlays(), seen)
+    overlay, ports = await reading(keeping_overlays(), seen)
     await ports.tickets.ticket(TRIAGE, REF)
 
     overlay.records_changed()
@@ -73,7 +80,7 @@ async def test_overlay_after_a_write_reads_tickets_again() -> None:
 
 async def test_overlay_after_a_write_keeps_what_a_write_cannot_change() -> None:
     seen = Seen()
-    overlay, ports = await reading(Overlays(), seen)
+    overlay, ports = await reading(keeping_overlays(), seen)
     await ports.personal.entitlements(TRIAGE, EmployeeId(ANA))
 
     overlay.records_changed()
@@ -83,7 +90,7 @@ async def test_overlay_after_a_write_keeps_what_a_write_cannot_change() -> None:
 
 
 async def test_overlay_another_call_is_refused_a_remembered_record() -> None:
-    _, ports = await reading(Overlays(), Seen())
+    _, ports = await reading(keeping_overlays(), Seen())
     await ports.tickets.ticket(TRIAGE, REF)
 
     with pytest.raises(Blocked) as stopped:
@@ -95,7 +102,7 @@ async def test_overlay_another_call_is_refused_a_remembered_record() -> None:
 
 
 async def test_overlay_once_discarded_answers_nothing() -> None:
-    overlays = Overlays()
+    overlays = keeping_overlays()
     _, ports = await reading(overlays, Seen())
     await ports.tickets.ticket(TRIAGE, REF)
 
@@ -106,7 +113,7 @@ async def test_overlay_once_discarded_answers_nothing() -> None:
 
 
 async def test_overlay_a_read_that_lands_after_the_discard_is_not_kept() -> None:
-    overlays = Overlays()
+    overlays = keeping_overlays()
     landed = asyncio.Event()
 
     class Slow(Seen):
@@ -124,7 +131,7 @@ async def test_overlay_a_read_that_lands_after_the_discard_is_not_kept() -> None
 
 
 def test_overlays_know_which_calls_are_open() -> None:
-    overlays = Overlays()
+    overlays = keeping_overlays()
     overlays.open(CALL, Seen())
     overlays.open(CallId("CALL-PUSH"), Seen())
 
@@ -134,7 +141,7 @@ def test_overlays_know_which_calls_are_open() -> None:
 
 
 def test_overlays_open_a_call_once() -> None:
-    overlays = Overlays()
+    overlays = keeping_overlays()
     overlays.open(CALL, Seen())
 
     with pytest.raises(ValueError):
@@ -143,7 +150,7 @@ def test_overlays_open_a_call_once() -> None:
 
 async def test_overlay_remembers_every_kind_of_private_record() -> None:
     seen = Seen()
-    _, ports = await reading(Overlays(), seen)
+    _, ports = await reading(keeping_overlays(), seen)
     ana = EmployeeId(ANA)
     for _ in range(2):
         await ports.directory.employee(TRIAGE, ana)
@@ -169,7 +176,7 @@ async def test_overlay_remembers_every_kind_of_private_record() -> None:
 
 async def test_overlays_two_calls_under_way_never_see_each_others_records() -> None:
     """The same question on two calls, asked in turns, each answered from its own service."""
-    overlays = Overlays()
+    overlays = keeping_overlays()
     push = CallId("CALL-PUSH")
 
     class Reader:
@@ -190,3 +197,57 @@ async def test_overlays_two_calls_under_way_never_see_each_others_records() -> N
     ours, theirs = await asyncio.gather(ask(CALL, "ours"), ask(push, "theirs"))
 
     assert (ours, theirs) == ([("ours",)] * 3, [("theirs",)] * 3)
+
+
+# While the desk cannot keep a history. The gateway decides then, as it does for a first read.
+
+Read = Callable[[AgentPorts], Awaitable[object]]
+PRIVATE: dict[str, Read] = {
+    "ticket": lambda ports: ports.tickets.ticket(TRIAGE, REF),
+    "routing": lambda ports: ports.tickets.routing(TRIAGE, REF),
+    "tickets_for": lambda ports: ports.tickets.tickets_for(TRIAGE, EmployeeId(ANA)),
+    "entitlements": lambda ports: ports.personal.entitlements(TRIAGE, EmployeeId(ANA)),
+    "devices": lambda ports: ports.personal.devices(TRIAGE, EmployeeId(ANA)),
+}
+
+
+async def remembering(read: Read) -> tuple[GuardedWorld, AgentPorts]:
+    """A call that has already read this record, through the gateway."""
+    world = await GuardedWorld().started()
+    overlay = Overlays(world.persistence).open(CALL, Seen())
+    ports = overlay.over(world.ports(Agent.TRIAGE))
+    await read(ports)
+    return world, ports
+
+
+@pytest.mark.parametrize("read", PRIVATE.values(), ids=PRIVATE)
+async def test_overlay_a_remembered_private_record_is_blocked_while_no_history_is_kept(
+    read: Read,
+) -> None:
+    world, ports = await remembering(read)
+    world.persistence.failed("step")
+
+    assert await blocked(read(ports)) is BlockReason.CANNOT_KEEP_RECORDS
+
+
+async def test_overlay_what_is_not_private_is_still_answered_while_no_history_is_kept() -> None:
+    async def read(ports: AgentPorts) -> object:
+        return await ports.incidents.incidents(TRIAGE)
+
+    world, ports = await remembering(read)
+    before = await read(ports)
+    world.persistence.failed("step")
+
+    assert await read(ports) == before
+
+
+async def test_overlay_serves_a_remembered_record_once_a_history_is_kept_again() -> None:
+    world, ports = await remembering(PRIVATE["ticket"])
+    world.persistence.failed("step")
+    await blocked(PRIVATE["ticket"](ports))
+    world.persistence.answered()
+    before = len(world.desk.requests)
+
+    await PRIVATE["ticket"](ports)
+
+    assert len(world.desk.requests) == before

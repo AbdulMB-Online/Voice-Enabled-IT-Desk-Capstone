@@ -103,7 +103,7 @@ class CallTest:
     ) -> None:
         self.script = script or Script(**changes)  # type: ignore[arg-type]
         self.world = GuardedWorld(call)
-        self.overlays = Overlays()
+        self.overlays = Overlays(self.world.persistence)
         self.checkpoints = MemoryCheckpoints()
         self.settings = settings or limits()
         self.team = ScriptedTeam(self._agents)
