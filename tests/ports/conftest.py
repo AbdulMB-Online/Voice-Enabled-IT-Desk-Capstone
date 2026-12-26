@@ -2,7 +2,8 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from support.harness import Harness, fake_harness, service_harness
+from support.harness import Harness, fake_harness, read_through_harness, service_harness
+from support.postgres import postgres_harness
 from support.stores import (
     CheckpointHarness,
     FileCheckpointHarness,
@@ -12,16 +13,23 @@ from support.stores import (
 )
 
 
-@pytest.fixture(params=[fake_harness, service_harness], ids=["fake", "service"])
+@pytest.fixture(
+    params=[fake_harness, service_harness, read_through_harness],
+    ids=["fake", "service", "read_through"],
+)
 async def harness(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[Harness]:
     """Every contract test runs once per harness listed here."""
     async with request.param(tmp_path) as chosen:
         yield chosen
 
 
-@pytest.fixture(params=[MemoryHarness], ids=["memory"])
-def stores(request: pytest.FixtureRequest) -> StoreHarness:
-    return request.param()
+@pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.database)])
+async def stores(request: pytest.FixtureRequest) -> AsyncIterator[StoreHarness]:
+    if request.param == "memory":
+        yield MemoryHarness()
+        return
+    async with postgres_harness(request.getfixturevalue("database")) as harness:
+        yield harness
 
 
 @pytest.fixture(params=[MemoryCheckpointHarness, FileCheckpointHarness], ids=["memory", "files"])

@@ -5,6 +5,7 @@ from deskagent.contracts import (
     Agent,
     BuildingId,
     ComponentId,
+    Dependencies,
     RequestContext,
     ResourceId,
     ServiceId,
@@ -55,6 +56,38 @@ async def test_catalog_component_lists_what_it_depends_on(harness: Harness) -> N
     component = await harness.ports.catalog.component(CTX, ComponentId("CMP-2"))
 
     assert component.depends_on == ("CMP-1",)
+
+
+async def test_catalog_dependencies_follow_the_chain(harness: Harness) -> None:
+    found = await harness.ports.catalog.dependencies(CTX, ServiceId("SVC-1"))
+
+    assert found == Dependencies(
+        components=frozenset({ComponentId("CMP-1"), ComponentId("CMP-2")}), missing=frozenset()
+    )
+
+
+async def test_catalog_dependencies_name_a_component_that_cannot_be_found(
+    harness: Harness,
+) -> None:
+    found = await harness.ports.catalog.dependencies(CTX, ServiceId("SVC-GAP"))
+
+    assert found == Dependencies(
+        components=frozenset({ComponentId("CMP-1"), ComponentId("CMP-GONE")}),
+        missing=frozenset({ComponentId("CMP-GONE")}),
+    )
+
+
+async def test_catalog_dependencies_stop_at_a_cycle(harness: Harness) -> None:
+    found = await harness.ports.catalog.dependencies(CTX, ServiceId("SVC-LOOP"))
+
+    assert found.components == {"CMP-X", "CMP-Y"}
+
+
+async def test_catalog_dependencies_of_an_unknown_service_raise_not_found(
+    harness: Harness,
+) -> None:
+    with pytest.raises(NotFound):
+        await harness.ports.catalog.dependencies(CTX, ServiceId("NONE-1"))
 
 
 async def test_catalog_searches_buildings_by_name(harness: Harness) -> None:

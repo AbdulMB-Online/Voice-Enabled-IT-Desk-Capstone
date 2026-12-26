@@ -1,6 +1,5 @@
 """Everything the guards remember about one call, and the checks its ports share."""
 
-import logging
 from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping
 from contextlib import asynccontextmanager
 
@@ -25,7 +24,6 @@ from deskagent.contracts import (
     RequestContext,
     TicketAction,
     TicketRef,
-    TraceEvent,
 )
 from deskagent.domain.authority import (
     Authority,
@@ -40,7 +38,8 @@ from deskagent.guardrails.approvals import ApprovalLedger
 from deskagent.guardrails.caller_screen import WITHHELD, CallerScreen, ScreenedEvents
 from deskagent.guardrails.outgoing import OutgoingText
 from deskagent.guardrails.verification import VerificationGuard
-from deskagent.ports import Blocked, Clock, NotFound, PortError, ServicePorts, TraceSink
+from deskagent.observability.tracer import Tracer
+from deskagent.ports import Blocked, NotFound, Persistence, ServicePorts
 from deskagent.resilience.resend import ResendWait
 
 EventScreener = Callable[[Iterable[CallerEvent], CallerScreen], ScreenedEvents]
@@ -50,8 +49,6 @@ _REFUSED = {
     Authority.NOT_AUTHORIZED: BlockReason.NOT_AUTHORIZED,
     Authority.UNKNOWN: BlockReason.AUTHORITY_UNKNOWN,
 }
-
-_logger = logging.getLogger(__name__)
 
 
 def values_in(item: object) -> Iterator[str]:
@@ -65,7 +62,7 @@ def values_in(item: object) -> Iterator[str]:
                 yield from values_in(getattr(item, name))
     elif isinstance(item, Mapping):
         yield from values_in(tuple(item.values()))
-    elif isinstance(item, tuple | list):
+    elif isinstance(item, tuple | list | frozenset):
         for value in item:
             yield from values_in(value)
     elif item is not None:
@@ -82,8 +79,8 @@ class CallGuard:
         self,
         call_id: CallId,
         service: ServicePorts,
-        traces: TraceSink,
-        clock: Clock,
+        tracer: Tracer,
+        persistence: Persistence,
         screen_events: EventScreener,
         templates: Mapping[str, str],
         resend: ResendWait,
@@ -95,8 +92,8 @@ class CallGuard:
         self.approvals = ApprovalLedger(call_id)
         self.outgoing = OutgoingText()
         self.facts: CallFacts | None = None
-        self._traces = traces
-        self._clock = clock
+        self.tracer = tracer
+        self._persistence = persistence
         self._screen_events = screen_events
         self._screen = CallerScreen()
         self._templates = templates
@@ -113,21 +110,8 @@ class CallGuard:
             raise
 
     async def trace_block(self, agent: Agent, operation: Operation, blocked: Blocked) -> None:
-        event = TraceEvent(
-            call_id=self.call_id,
-            client=agent,
-            at=self._clock.now(),
-            detail=GuardTrace(guard=operation.value, reason=blocked.reason.value),
-        )
-        try:
-            await self._traces.record(event)
-        except PortError:
-            _logger.warning(
-                "could not trace a block: %s, %s",
-                operation.value,
-                blocked.reason.value,
-                extra={"call_id": self.call_id},
-            )
+        trace = GuardTrace(guard=operation.value, reason=blocked.reason.value)
+        await self.tracer.record(self.context(agent), trace)
 
     def context(self, agent: Agent, given: RequestContext | None = None) -> CallContext:
         """What the service is told about who is asking: always this agent, on this call."""
@@ -173,13 +157,20 @@ class CallGuard:
             return RedactedText(WITHHELD)
         return text
 
-    # Who may do what. Each raises Blocked unless the shared rules say yes.
+    def require_history(self) -> None:
+        """Nothing private is read or written while the desk cannot keep a history of it."""
+        if not self._persistence.keeping:
+            raise Blocked(BlockReason.CANNOT_KEEP_RECORDS)
+
+    # Who may do what. Each raises Blocked unless the shared rules say yes, and while no history
+    # can be kept.
 
     def require_verified(self) -> None:
         _require(for_incident_write(self.verification.verified))
 
     def require_own(self, employee_id: EmployeeId) -> None:
         _require(for_own_record(self.verification.verified, employee_id))
+        self.require_history()
 
     async def require_requester(self, context: CallContext, requester_id: EmployeeId) -> None:
         caller = self.verification.verified
@@ -194,10 +185,12 @@ class CallGuard:
                     employee_id=record.employee_id, delegates=record.delegates
                 )
         _require(for_ticket(caller, requester_id, requester))
+        self.require_history()
 
     async def require_ticket(self, context: CallContext, ref: TicketRef) -> None:
         """Asks the service who the requester is, and only for a verified caller."""
         self.require_verified()
+        self.require_history()
         routing = await self.service.tickets.routing(context, ref)
         await self.require_requester(context, routing.requester_id)
         self.outgoing.learn_records(*values_in(routing))
@@ -209,3 +202,4 @@ class CallGuard:
             _require(for_new_ticket(self.verification.verified, action.requester_id))
         else:
             self.require_verified()
+        self.require_history()

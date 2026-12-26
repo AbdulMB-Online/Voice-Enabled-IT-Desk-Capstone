@@ -5,7 +5,7 @@
 | Port | What it does | In `ServicePorts` as |
 |---|---|---|
 | `DirectoryReader` | Employees, delegates, out-of-office | `directory` |
-| `CatalogReader` | Sites, services, dependencies, workspaces, queues | `catalog` |
+| `CatalogReader` | Sites, services, what a service depends on, workspaces, queues | `catalog` |
 | `KnowledgeReader` | Articles | `knowledge` |
 | `PolicyReader` | Policy text | `policy` |
 | `IdentityVerifier` | Push verification | `identity` |
@@ -27,6 +27,8 @@ The stores are grouped in `StorePorts`:
 | `WriteJournal` | Each write, before it is sent and after | `journal` |
 | `TraceSink`, `TraceReader` | What happened on a call | `traces`, `trace_reads` |
 
+A run keeps them in memory, or in PostgreSQL when it is given a database: [database](database.md). It reads `catalog` and `knowledge` through the graph, so a record is asked for once.
+
 `Checkpoints` holds each call's result, so a run can be finished after a crash. It and the journal are kept in memory for tests, and in the run folder (`adapters/files/`) for a real run. The interfaces of the agents themselves are in `ports/agents.py`: see [orchestrator](orchestrator.md).
 
 ## Using them
@@ -34,6 +36,7 @@ The stores are grouped in `StorePorts`:
 - Every method is `async` and takes a context first: `CallContext(call_id=..., client=Agent.TRIAGE)`, or `RequestContext(client=...)` for reference records outside a call.
 - Ask only for the readers you need. Only Ticket takes a writer.
 - Failures are exceptions under `PortError`. `WriteOutcomeUnknown` means look the record up before any retry.
+- `catalog.dependencies(service)` gives every component a service relies on, through any number of others. `missing` names the parts that have no record: treat the answer as incomplete, and hand off.
 - **These ports check nothing.** Agents get checked ones from the guard gateway: [guardrails](guardrails.md). Do not give an agent `ServicePorts`.
 
 ## Using the stores
@@ -48,7 +51,7 @@ await stores.journal.settle(call_id, key, JournalState.COMMITTED, "IT-1")  # aft
 - **Journal:** if `begin` raises, send nothing. The one exception is a handoff with a predefined text ([VOI-5](../adr/VOI-5-guard-gateway.md)). After a timeout, settle the write as `UNKNOWN` and look the record up. Settle it as `NOT_RECORDED` only when the lookup proves it did not land; that is the only state that lets it begin again.
 - **Graph:** `None` means not loaded yet, so ask the service. `dependencies` is complete only when `missing` is empty.
 - **Signals** advise only. They never change an outcome or an affected count.
-- **Traces** take text only after the secret filter. `RedactedText` is a label for the type checker, and nothing checks it when the code runs.
+- **Traces** hold no spoken words. A `TurnTrace` has the act, the slot, how many words the prompt had and the kinds of reply. `RequestTrace` is a request that was sent to the service, and `GraphTrace` is a read the reference graph answered instead. For the wording of a call, read the service's own transcript.
 - `MemoryStores.go_down()` makes every store raise `StoreUnavailable`.
 
 ## Writing a test against the fake
@@ -114,6 +117,6 @@ Restarting a call makes the service forget a denied push, so never restart one. 
 
 ## Contract tests
 
-`tests/ports/` runs each service test twice, against the fake and against `tools/runtime.py`. `tests/component/test_build_set_records.py` also reads the build set through both and compares the answers. The world they use, `tests/support/world.py`, is in the mock service's own format.
+`tests/ports/` runs each service test three times: against the fake, against `tools/runtime.py`, and against the fake read through the graph. `tests/component/test_build_set_records.py` also reads the build set through both and compares the answers. The world they use, `tests/support/world.py`, is in the mock service's own format.
 
-The stores have their own `stores` fixture there. VOI-9 adds a harness for PostgreSQL to it.
+The stores have their own `stores` fixture there: in memory, and in PostgreSQL with `make check-db`.

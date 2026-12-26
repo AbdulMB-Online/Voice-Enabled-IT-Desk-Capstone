@@ -41,7 +41,7 @@ Both are answered before identity, and neither reads a record.
 ## A shared problem
 
 1. It needs a service, a symptom, an affected count and where the caller is today. A missing one is asked for. A heard symptom is used; the others must be confirmed, and a keyed count is not enough.
-2. Triage walks the service's components, then keeps the incidents on one of them, at the caller's site, open when the call started.
+2. Triage asks the catalog for every component the service relies on ([VOI-9](../adr/VOI-9-database.md)), then keeps the incidents on one of them, at the caller's site, open when the call started.
 3. If any are left, the `triage` model role sorts the caller's symptom and each incident into a code from `symptom_codes` (prompt `symptom`). If either is `other`, it asks the model whether the two describe the same symptom (prompt `same_symptom`). Model input is screened in the [model adapter](llm.md), not here.
 
 | What is left | Decision |

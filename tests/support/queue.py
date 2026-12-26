@@ -12,10 +12,13 @@ from deskagent.agents.plugged_in import PluggedInTicket
 from deskagent.contracts import Agent, CallId, EmployeeId, QueueId
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.observability.persistence_report import PersistenceReport
+from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport
 from deskagent.orchestration.recovery import InterruptedCalls
 from deskagent.orchestration.team import CallAgents, CallSetup
+from deskagent.ports import StorePorts
 from support.book import real_book
 from support.call_agents import (
     SIGNED_IN,
@@ -52,9 +55,11 @@ class QueueTest:
         self.caller = WillingCaller(self.desk)
         self.service = fake_ports(self.desk, self.caller)
         self.desk_queue = self.service.queue  # the fake's own, for a test that replaces it
-        self.overlays = Overlays()
+        self.persistence = PersistenceReport("memory")
+        self.overlays = Overlays(self.persistence)
         self.make: Callable[[CallSetup], CallAgents] = self.hands_off
         self.at_once = 4
+        self.database: StorePorts | None = None  # outlives a crash. The stores in memory do not
         self.restart()
 
     def restart(self) -> None:
@@ -75,14 +80,14 @@ class QueueTest:
 
     async def run(self, *, recover: bool = False) -> RunReport:
         self.run_folder = (reopen_run if recover else create_run)(self.folder, INFO)
-        stores = MemoryStores().ports()
+        stores = self.database or MemoryStores().ports()
         clock = FixedClock(STARTED)
         checkpoints, journal = self.run_folder.checkpoints, self.run_folder.journal
         gateway = GuardGateway(
             self.service,
             journal=journal,
-            traces=stores.traces,
-            clock=clock,
+            tracer=Tracer(stores.traces, clock),
+            persistence=self.persistence,
             screen_events=screen_events,
             resend=no_wait(),
         )
@@ -95,7 +100,7 @@ class QueueTest:
                 overlays=self.overlays,
                 checkpoints=checkpoints,
                 records=stores.record_writes,
-                clock=clock,
+                tracer=Tracer(stores.traces, clock),
                 book_for=real_book,
                 settings=settings,
                 outage=self.resilience.outage,
@@ -105,7 +110,8 @@ class QueueTest:
                 checkpoints=checkpoints,
                 journal=journal,
                 records=stores.record_writes,
-                clock=clock,
+                kept_before=stores.records,
+                tracer=Tracer(stores.traces, clock),
                 follow_up=QueueId("Q-APP-FOLLOWUP"),
                 security=QueueId("Q-SECOPS"),
                 recovery=QueueId("Q-IDENTITY-RECOVERY"),

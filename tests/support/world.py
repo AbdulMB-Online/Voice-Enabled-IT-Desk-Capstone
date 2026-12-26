@@ -29,6 +29,25 @@ def _employee(ref: str, number: str, name: str, **extra: Any) -> dict[str, Any]:
     }
 
 
+def _component(ref: str, *depends_on: str) -> dict[str, Any]:
+    return {
+        "component_id": ref,
+        "name": f"Part {ref}",
+        "depends_on": list(depends_on),
+        "sites": ["SITE-1"],
+        "owner_group": "GRP-PLATFORM",
+    }
+
+
+def _service(ref: str, *depends_on: str) -> dict[str, Any]:
+    return {
+        "service_id": ref,
+        "name": f"Test {ref}",
+        "depends_on": list(depends_on),
+        "owner_group": "GRP-PLATFORM",
+    }
+
+
 def _ticket(ref: str, requester: str) -> dict[str, Any]:
     return {
         "ticket_ref": ref,
@@ -135,6 +154,8 @@ def small_dataset() -> dict[str, Any]:
                 "sites": ["SITE-1"],
                 "owner_group": "GRP-PLATFORM",
             },
+            "CMP-X": _component("CMP-X", "CMP-Y"),
+            "CMP-Y": _component("CMP-Y", "CMP-X"),
         },
         "services": {
             "SVC-1": {
@@ -142,7 +163,9 @@ def small_dataset() -> dict[str, Any]:
                 "name": "Project Workspaces",
                 "depends_on": ["CMP-2"],
                 "owner_group": "GRP-PLATFORM",
-            }
+            },
+            "SVC-GAP": _service("SVC-GAP", "CMP-1", "CMP-GONE"),  # one part has no record
+            "SVC-LOOP": _service("SVC-LOOP", "CMP-X"),  # its parts depend on each other
         },
         "employees": {
             ANA: _employee(ANA, "E10001", "Ana Ruiz", delegates=[BEN], device_ids=["DEV-1"]),

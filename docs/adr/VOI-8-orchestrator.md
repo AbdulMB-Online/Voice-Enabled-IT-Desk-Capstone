@@ -57,4 +57,4 @@
 - The folder lock holds on one machine and one folder. Two runs with different folders against one service are not stopped if they start together.
 - A security concern that had not been handed off when the program crashed is recovered as an ordinary handoff, because nothing the caller said is on disk.
 - Published incident status for a caller nobody could verify needs another contract.
-- Steps and traces are in memory until VOI-9, so a crash loses them.
+- Steps and traces were in memory, so a crash lost them. [VOI-9](VOI-9-database.md) keeps them.

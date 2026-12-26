@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from typing import Protocol, TypeVar
 
+from deskagent.adapters.dependency_walk import walk
 from deskagent.adapters.fake.desk import FakeDesk
 from deskagent.contracts import (
     Article,
@@ -12,6 +13,7 @@ from deskagent.contracts import (
     BuildingId,
     Component,
     ComponentId,
+    Dependencies,
     Employee,
     EmployeeId,
     EmployeeMatches,
@@ -121,6 +123,10 @@ class FakeCatalog:
     async def component(self, context: RequestContext, component_id: ComponentId) -> Component:
         self._desk.seen(context)
         return _by_id(self._desk.world.components, "component_id", component_id)
+
+    async def dependencies(self, context: RequestContext, service_id: ServiceId) -> Dependencies:
+        service = await self.service(context, service_id)
+        return await walk(service, lambda part: self.component(context, part))
 
     async def search_resources(self, context: RequestContext, name: str) -> ResourceMatches:
         self._desk.seen(context)

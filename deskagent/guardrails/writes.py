@@ -213,6 +213,7 @@ class CallWrites:
         try:
             # The facts, or what we suspect, may have changed while the journal was written.
             self._guard.approvals.still_reserved(proposal)
+            self._guard.require_history()
             self._check_text(key, proposal, action, template)
         except Blocked:
             self._states[key] = JournalState.NOT_RECORDED

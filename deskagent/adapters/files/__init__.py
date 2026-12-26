@@ -1,6 +1,15 @@
-"""The run folder: checkpoints, the write journal and the submission, kept through a crash."""
+"""The run folder: checkpoints, write journal, traces and submission, kept through a crash."""
 
 from deskagent.adapters.files.lock import run_lock
-from deskagent.adapters.files.run_folder import RunFolder, create_run, reopen_run
+from deskagent.adapters.files.run_folder import RunFolder, create_run, held_history, reopen_run
+from deskagent.adapters.files.trace_file import TraceFile, write_traces
 
-__all__ = ["RunFolder", "create_run", "reopen_run", "run_lock"]
+__all__ = [
+    "RunFolder",
+    "TraceFile",
+    "create_run",
+    "held_history",
+    "reopen_run",
+    "run_lock",
+    "write_traces",
+]

@@ -1,0 +1,22 @@
+# A database for `make check-db`. It is held in memory and thrown away afterwards.
+name: deskagent-test
+services:
+  db:
+    image: postgres:17-alpine
+    environment:  # these protect nothing
+      POSTGRES_DB: deskagent
+      POSTGRES_USER: deskagent_admin
+      POSTGRES_PASSWORD: test-only
+      DB_APP_PASSWORD: test-only
+      DB_TRACE_READER_PASSWORD: test-only
+    ports:
+      - "127.0.0.1:55432:5432"  # this machine only
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./docker/create-logins.sh:/docker-entrypoint-initdb.d/create-logins.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --host 127.0.0.1 --username deskagent_admin --dbname deskagent"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
