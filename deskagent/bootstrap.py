@@ -19,14 +19,16 @@ from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
 from deskagent.adapters.redaction import make_redactor
 from deskagent.agents.conversation_config import load_settings
+from deskagent.agents.critic import Critic
+from deskagent.agents.critic_config import load_critic_config
 from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.spoken_config import Spoken, load_spoken
-from deskagent.agents.stand_ins import StandInCritic
 from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import Agent, QueueId, RunInfo
 from deskagent.domain.conversation.config import ConversationSettings
+from deskagent.domain.critic.config import CriticConfig
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
@@ -93,20 +95,22 @@ async def open_backing(settings: Settings) -> AsyncIterator[Backing]:
 
 
 class DeskTeam:
-    """The agents built so far. VOI-10 replaces the one standing in."""
+    """The app's own agents."""
 
-    stand_ins = frozenset({Agent.CRITIC})
+    stand_ins: frozenset[Agent] = frozenset()  # every agent is built
 
     def __init__(
         self,
         triage: TriageConfig,
         conversation: ConversationSettings,
         spoken: Spoken,
+        critic: CriticConfig,
         llm: LLMPort,
     ) -> None:
         self._triage = triage
         self._conversation = conversation
         self._spoken = spoken
+        self._critic = critic
         self._llm = llm
 
     def for_call(self, setup: CallSetup) -> CallAgents:
@@ -118,7 +122,7 @@ class DeskTeam:
             identity=Identity(ports_for(Agent.IDENTITY)),
             triage=PluggedInTriage(ports_for(Agent.TRIAGE), self._llm, self._triage, book),
             ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, book),
-            critic=StandInCritic(ports_for(Agent.CRITIC)),
+            critic=Critic(ports_for(Agent.CRITIC), self._llm, self._critic, book),
         )
 
 
@@ -140,7 +144,9 @@ async def work_queue(
                 await refuse_worked_service(backing.service.queue, settings.calls.at_once)
             models = ModelReport(backing.stores.traces, backing.clock)
             async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
-                team = DeskTeam(load_triage_config(), load_settings(), load_spoken(), llm)
+                team = DeskTeam(
+                    load_triage_config(), load_settings(), load_spoken(), load_critic_config(), llm
+                )
                 kept = (reopen_run if recover else create_run)(folder, info)
                 runner = await make_runner(settings, backing, team, kept)
                 report = await runner.run(recover=recover)

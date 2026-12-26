@@ -59,7 +59,15 @@ _ALLOWED: Mapping[Agent, frozenset[Operation]] = MappingProxyType(
                 Operation.HAND_OFF,
             }
         ),
-        Agent.CRITIC: frozenset({Operation.READ_REFERENCE, Operation.RECORD_VERDICT}),
+        Agent.CRITIC: frozenset(
+            {
+                Operation.READ_REFERENCE,
+                Operation.READ_INCIDENTS,
+                Operation.READ_TICKETS,
+                Operation.READ_PERSONAL,
+                Operation.RECORD_VERDICT,
+            }
+        ),
         Agent.ORCHESTRATOR: frozenset(
             {
                 Operation.READ_CALL_STATUS,

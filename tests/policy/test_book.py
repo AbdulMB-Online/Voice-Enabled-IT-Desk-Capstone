@@ -167,3 +167,11 @@ def test_rule_new_section_leaves_other_policies_working() -> None:
 
 def test_book_sends_a_reset_to_the_recovery_queue_in_the_rule_file() -> None:
     assert book_for(AFTER).recovery_queue == "Q-IDENTITY-RECOVERY"
+
+
+def test_text_of_a_rule_in_force_is_its_whole_section() -> None:
+    assert book_for(AFTER).text_of("triage.match") == split_sections(NEW_TEXT)["1"]
+
+
+def test_text_of_a_rule_not_in_force_is_blocked() -> None:
+    assert book_for(BEFORE).text_of("triage.match") == BlockedRule(BlockedBecause.NOT_IN_FORCE)

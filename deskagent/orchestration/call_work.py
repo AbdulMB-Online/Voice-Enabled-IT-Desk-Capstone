@@ -1,7 +1,8 @@
 """Works through the needs of one call: the order of the agents, and the two loops.
 
 The first loop goes back to Triage whenever something was learned or changed. The second goes
-back once when the Critic refuses a write. No policy is decided here.
+back once when the Critic refuses a write, unless it suspects a compromise, which goes straight
+to security. No policy is decided here.
 """
 
 from dataclasses import dataclass, field, replace
@@ -37,6 +38,7 @@ from deskagent.contracts import (
     Proceed,
     QueueId,
     Rebuild,
+    ResolutionStep,
     ReviewRequest,
     Slot,
     StepKind,
@@ -63,6 +65,7 @@ from deskagent.domain.call.report import (
     handed_over,
     is_compromise,
 )
+from deskagent.domain.critic.codes import ABOUT_THE_TEXT
 from deskagent.graph.overlay import CallOverlay
 from deskagent.orchestration.handoffs import Handoffs
 from deskagent.orchestration.limits import CallBudget, LimitedLine
@@ -195,6 +198,7 @@ class _NeedProgress:
     refused_for: tuple[CriticCode, ...] = ()
     unresolved: Unresolved | None = None
     tried: tuple[StepTried, ...] = ()
+    logged: frozenset[int] = frozenset()  # where those steps are in the step log
 
     def facts_changed(self) -> None:
         self.declined = False
@@ -378,6 +382,7 @@ class CallWork:
             evidence=(goal.article_id,),
             result=StepResult.OK if answered else StepResult.UNKNOWN,
         )
+        progress.logged |= {self._call.log.steps[-1].seq}
 
     async def _pursue(self, goal: Goal) -> GoalResult:
         """The new facts are recorded first, which cancels anything decided on the old ones."""
@@ -501,7 +506,7 @@ class CallWork:
                 proposal=proposal,
                 decision=decision,
                 facts=self._facts,
-                steps=self._call.log.steps,
+                steps=self._steps_for(need),
             )
         )
         if verdict.proposal_fingerprint != proposal.fingerprint:
@@ -514,12 +519,26 @@ class CallWork:
         )
         if verdict.approved:
             return True
+        if CriticCode.SUSPECTED_COMPROMISE in verdict.codes:
+            self._call.concern = True  # no second round: security is told before anything else
+            return False
+        if not ABOUT_THE_TEXT.issuperset(verdict.codes):
+            self._call.overlay.forget()  # the next decision is made from fresh reads
         self._refused.add(proposal.fingerprint)
         self._refusals += 1
         self._progress_of(need).refused_for = verdict.codes
         if self._refusals > _REFUSALS_ALLOWED:
             await self._give_up_on(need, HandoffReason.CRITIC_REFUSED)
         return False
+
+    def _steps_for(self, need: Need) -> tuple[ResolutionStep, ...]:
+        """The log without what was tried for other needs, which may be from the same article."""
+        logged = self._progress_of(need).logged
+        return tuple(
+            step
+            for step in self._call.log.steps
+            if step.detail.kind is not StepKind.INSTRUCT or step.seq in logged
+        )
 
     async def _write_done(self, need: Need, decision: Proceed, sent: Written) -> None:
         self._written[sent.receipt.action_fingerprint] = sent

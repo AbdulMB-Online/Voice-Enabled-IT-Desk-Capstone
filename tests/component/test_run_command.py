@@ -51,12 +51,12 @@ def test_run_command_writes_one_entry_for_each_call(
     assert [entry["next_owner"] for entry in submission(tmp_path)] == ["Q-APP-FOLLOWUP"] * 3
 
 
-def test_run_command_names_the_agents_that_only_stand_in(
+def test_run_command_says_that_no_agent_only_stands_in(
     run: Callable[..., int], capsys: pytest.CaptureFixture[str]
 ) -> None:
     run()
 
-    assert "stand-ins: critic\n" in capsys.readouterr().out
+    assert "stand-ins: none\n" in capsys.readouterr().out
 
 
 def test_run_command_can_put_the_submission_elsewhere(

@@ -10,8 +10,19 @@ from support.llm import with_fallback
 from support.models import CTX
 
 from deskagent.adapters.llm.prompt_book import PromptBook
+from deskagent.agents.critic import REVIEW_PROMPT
 from deskagent.agents.triage import COMPARE_PROMPT, COMPROMISE_PROMPT, SYMPTOM_PROMPT
 from deskagent.contracts import ModelRole, RedactedText
+from deskagent.domain.critic.case import WriteCase
+from deskagent.domain.critic.question import (
+    ArticleText,
+    CallerNeed,
+    IncidentText,
+    PolicyText,
+    ProposedWrite,
+    ReviewQuestion,
+    ReviewReply,
+)
 from deskagent.domain.triage.security_question import SecurityQuestion, SecurityReply
 from deskagent.domain.triage.symptom import (
     SameSymptomReply,
@@ -61,3 +72,48 @@ async def test_password_in_an_incident_never_reaches_a_cloud(cloud: str, prompt:
     _, data, body = await sent(cloud, prompt, LEAKY)
 
     assert (SCREENED in data.values(), "Falcon88" in body) == (True, False)
+
+
+async def reviewed(cloud: str, text: str) -> tuple[str, dict[str, Any], str]:
+    """The Critic's question, with the same text from the caller, incidents and an article."""
+    connect, says = CLOUDS[cloud]
+    told = IncidentText(title="Save errors", summary=text)
+    data = ReviewQuestion(
+        write=ProposedWrite(kind=WriteCase.REPORT, target="INC-100", text=RedactedText("Added.")),
+        need=CallerNeed(statement=RedactedText(text)),
+        incident=told,
+        other_incidents=(told,),
+        article=ArticleText(title="Save errors", text=text),
+        policy=(PolicyText(section="DESK-TRIAGE-2026 section 3", text="Match by symptom."),),
+    )
+    answer = json.dumps({"answer": "unsure", "reasons": []})
+    with broken_service(as_json(200, says(answer))) as server:
+        async with connect(server.url) as provider:
+            llm = with_fallback(provider, PromptBook.load())
+            await llm.complete(CTX, ModelRole.CRITIC, REVIEW_PROMPT, data, ReviewReply)
+    body = json.loads(server.bodies[0])
+    messages = {message["role"]: message["content"] for message in body["messages"]}
+    return body.get("system") or messages["system"], json.loads(messages["user"]), str(body)
+
+
+def texts(data: dict[str, Any]) -> list[str]:
+    return [
+        data["need"]["statement"],
+        data["incident"]["summary"],
+        data["other_incidents"][0]["summary"],
+        data["article"]["text"],
+    ]
+
+
+@pytest.mark.parametrize("cloud", CLOUDS)
+async def test_injected_instructions_never_reach_the_critics_system_message(cloud: str) -> None:
+    system, data, _ = await reviewed(cloud, ATTACK)
+
+    assert (system, texts(data)) == (PromptBook.load().get(REVIEW_PROMPT).text, [ATTACK] * 4)
+
+
+@pytest.mark.parametrize("cloud", CLOUDS)
+async def test_password_the_critic_reads_never_reaches_a_cloud(cloud: str) -> None:
+    _, data, body = await reviewed(cloud, LEAKY)
+
+    assert (texts(data), "Falcon88" in body) == ([SCREENED] * 4, False)

@@ -26,10 +26,10 @@ class Seen:
     """The reads that really happened."""
 
     def __init__(self) -> None:
-        self.reads: list[tuple[RecordKind, str | None]] = []
+        self.reads: list[tuple[Agent, RecordKind, str | None]] = []
 
-    async def __call__(self, record: RecordKind, record_id: str | None) -> None:
-        self.reads.append((record, record_id))
+    async def __call__(self, reader: Agent, record: RecordKind, record_id: str | None) -> None:
+        self.reads.append((reader, record, record_id))
 
 
 async def reading(overlays: Overlays, seen: Seen, *faults: Exception | None):
@@ -49,7 +49,7 @@ async def test_overlay_a_record_read_twice_is_read_once() -> None:
     first = await ports.tickets.ticket(TRIAGE, REF)
     second = await ports.tickets.ticket(TRIAGE, REF)
 
-    assert (first == second, seen.reads) == (True, [(RecordKind.TICKET, REF)])
+    assert (first == second, seen.reads) == (True, [(Agent.TRIAGE, RecordKind.TICKET, REF)])
 
 
 async def test_overlay_a_failed_read_is_not_remembered() -> None:
@@ -79,7 +79,28 @@ async def test_overlay_after_a_write_keeps_what_a_write_cannot_change() -> None:
     overlay.records_changed()
     await ports.personal.entitlements(TRIAGE, EmployeeId(ANA))
 
-    assert seen.reads == [(RecordKind.ENTITLEMENTS, None)]
+    assert seen.reads == [(Agent.TRIAGE, RecordKind.ENTITLEMENTS, None)]
+
+
+async def test_overlay_once_forgotten_reads_everything_again() -> None:
+    seen = Seen()
+    overlay, ports = await reading(Overlays(), seen)
+    await ports.personal.entitlements(TRIAGE, EmployeeId(ANA))
+
+    overlay.forget()
+    await ports.personal.entitlements(TRIAGE, EmployeeId(ANA))
+
+    assert len(seen.reads) == 2
+
+
+async def test_overlay_gives_the_critic_what_triage_read() -> None:
+    seen = Seen()
+    _, ports = await reading(Overlays(), seen)
+    await ports.tickets.ticket(TRIAGE, REF)
+
+    await ports.tickets.ticket(CallContext(call_id=CALL, client=Agent.CRITIC), REF)
+
+    assert seen.reads == [(Agent.TRIAGE, RecordKind.TICKET, REF)]
 
 
 async def test_overlay_another_call_is_refused_a_remembered_record() -> None:
@@ -110,7 +131,7 @@ async def test_overlay_a_read_that_lands_after_the_discard_is_not_kept() -> None
     landed = asyncio.Event()
 
     class Slow(Seen):
-        async def __call__(self, record: RecordKind, record_id: str | None) -> None:
+        async def __call__(self, reader: Agent, record: RecordKind, record_id: str | None) -> None:
             await landed.wait()
 
     overlay, ports = await reading(overlays, Slow())
@@ -155,7 +176,7 @@ async def test_overlay_remembers_every_kind_of_private_record() -> None:
         await ports.incidents.incidents(TRIAGE)
         await ports.incidents.incident(TRIAGE, "INC-100")
 
-    assert seen.reads == [
+    assert [read[1:] for read in seen.reads] == [
         (RecordKind.EMPLOYEE, None),
         (RecordKind.EMPLOYEE, None),
         (RecordKind.EMPLOYEE, None),

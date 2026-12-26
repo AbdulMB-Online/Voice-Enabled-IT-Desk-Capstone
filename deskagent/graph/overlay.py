@@ -1,8 +1,9 @@
 """The private records read during one call, kept in memory for that call only.
 
-Triage is asked again after every change, and would otherwise read the same tickets each time.
-Everything here has already passed the gateway's checks for this call's caller. Ticket never
-reads through it, because it compares records before and after a write.
+Triage is asked again after every change, and the Critic checks the same records after it, so
+the same tickets would otherwise be read each time. Everything here has already passed the
+gateway's checks for this call's caller. Ticket never reads through it, because it compares
+records before and after a write.
 """
 
 from collections.abc import Awaitable, Callable
@@ -10,6 +11,7 @@ from dataclasses import replace
 from typing import TypeVar, cast
 
 from deskagent.contracts import (
+    Agent,
     BlockReason,
     CallContext,
     CallId,
@@ -40,7 +42,7 @@ from deskagent.ports import (
 )
 
 ResultT = TypeVar("ResultT")
-OnRead = Callable[[RecordKind, str | None], Awaitable[None]]
+OnRead = Callable[[Agent, RecordKind, str | None], Awaitable[None]]
 
 _CHANGED_BY_A_WRITE = frozenset({RecordKind.TICKET, RecordKind.INCIDENT})
 
@@ -72,6 +74,10 @@ class CallOverlay:
             key: record for key, record in self._held.items() if key[0] not in _CHANGED_BY_A_WRITE
         }
 
+    def forget(self) -> None:
+        """After the Critic refused what was decided from these records."""
+        self._held.clear()
+
     def discard(self) -> None:
         self._discarded = True
         self._held.clear()
@@ -93,7 +99,7 @@ class CallOverlay:
         if key in self._held:
             return cast(ResultT, self._held[key])
         result = await read()
-        await self._on_read(kind, record_id)
+        await self._on_read(context.client, kind, record_id)
         if not self._discarded:
             self._held[key] = result
         return result

@@ -93,18 +93,24 @@ class Ticket:
         self._handed_off: dict[QueueId, Receipt] = {}
         self._written: dict[str, Written] = {}  # by action fingerprint
 
-    def propose(self, decision: Proceed, facts: CallFacts) -> WriteProposal | None:
-        """None when the decision writes nothing."""
+    def propose(
+        self, decision: Proceed, facts: CallFacts, *, plainly: bool = False
+    ) -> WriteProposal | None:
+        """None when the decision writes nothing. A note keeps its fuller words when they hold
+        the deadline, which is kept nowhere else (DESK-ACCESS-2026 section 5)."""
         if decision.facts_revision != facts.revision:
             raise StaleDecision
         if decision.write is None:
             return None
+        write, deadline = decision.write, _deadline(facts, decision)
+        only_here = isinstance(write, NoteAction) and deadline is not None
+        plain = plainly and not only_here
         return WriteProposal(
             call_id=facts.call_id,
             need_number=decision.need_number,
             facts_revision=facts.revision,
-            action=decision.write,
-            text=RedactedText(record_text(decision.write, _deadline(facts, decision))),
+            action=write,
+            text=RedactedText(plain_text(write) if plain else record_text(write, deadline)),
         )
 
     async def hand_off(self, decision: HandOff) -> HandedOff:

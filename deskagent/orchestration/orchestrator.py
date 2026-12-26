@@ -54,6 +54,9 @@ from deskagent.ports import (
 from deskagent.resilience.outage import OutageWait
 from deskagent.settings import CallSettings
 
+# Ticket compares records before and after a write, so it always reads afresh.
+_SHARES_WHAT_IT_READS = frozenset({Agent.TRIAGE, Agent.CRITIC})
+
 GOODBYE = "Thank you for calling the service desk. Goodbye."
 
 _logger = logging.getLogger(__name__)
@@ -88,9 +91,9 @@ class Orchestrator:
         await self._checkpoints.begin(info.call_id)
         log = StepLog(info.call_id, self._records, self._clock)
 
-        async def looked_up(record: RecordKind, record_id: str | None) -> None:
+        async def looked_up(reader: Agent, record: RecordKind, record_id: str | None) -> None:
             step = LookupStep(kind=StepKind.LOOKUP, record=record, record_id=record_id)
-            await log.add(Agent.TRIAGE, step)
+            await log.add(reader, step)
 
         overlay = self._overlays.open(info.call_id, looked_up)
         try:
@@ -185,7 +188,7 @@ class Orchestrator:
             ports = guarded.ports_for(agent)
             if agent is Agent.CONVERSATION:
                 return replace(ports, line=LimitedLine(ports.line, call.budget))
-            return call.overlay.over(ports) if agent is Agent.TRIAGE else ports
+            return call.overlay.over(ports) if agent in _SHARES_WHAT_IT_READS else ports
 
         return CallSetup(
             call_id=call.call_id,
