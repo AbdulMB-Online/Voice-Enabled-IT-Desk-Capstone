@@ -1,6 +1,6 @@
 # Database: graph, call records, traces
 
-**Date:** 2026-12-26 · **Status:** Accepted by Abdul in the grilling session. Review by Dheepthi and Sanket is still to come. The shared contracts changed for it are their own pull request, which they agree to first. It builds on [VOI-4](VOI-4-ports-and-fakes.md), [VOI-6](VOI-6-resilience.md), [VOI-8](VOI-8-orchestrator.md) and `decision.md` entries 1, 3, 4 and 8.
+**Date:** 2026-12-26 · **Status:** Accepted by Abdul, who also reviews the pull request alone. The shared contracts it changes are in a commit of their own. It builds on [VOI-4](VOI-4-ports-and-fakes.md), [VOI-6](VOI-6-resilience.md), [VOI-8](VOI-8-orchestrator.md) and `decision.md` entries 1, 3, 4 and 8.
 
 **Context:** The stores were in memory only, so a crash lost every step and trace. Nothing filled or read the reference graph, and nothing recorded turns, steps or requests as traces, although the brief asks for all of them. We don't know if Docker is allowed on the holdout machine. Every run uses the same call IDs.
 
@@ -31,11 +31,12 @@
 
 - **An operation is given up at its deadline, not when the driver has cleaned up.** The driver takes up to 10 seconds more when a database freezes, and a caller would wait through it. The clean-up goes on in the background.
 - **A run that began without a database is finished without one,** because the export would replace the traces already in its folder. The other way round is allowed.
+- **A recovered call goes on with the step numbers it had,** and leaves a call record unless one was saved just before the crash. Starting at 1 again would lose its steps to the ones already in the database.
 
 **Follow-ups**
 
 - **VOI-11:** write what the database missed to a JSONL file, and replay it when it is back. Until then it is counted and lost.
-- **The `history` command** of the build plan, `deskagent.cli history --service --symptom --image`, is its own deliverable. It is listed in `PLAN.md`. The query behind it, `similar_cases`, is built.
+- **The `history` command** of the build plan, `deskagent.cli history --service --symptom --image`, is its own deliverable. It is listed in `PLAN.md`. The query behind it, `similar_cases`, is built. It finds nothing yet, because the orchestrator does not put the service, symptom or laptop image in a call record.
 - **VOI-17** adds the notifier's outbox, **VOI-25** records incident signals, and **VOI-28** needs a way to list the whole graph.
 
 **Rejected:** a database required for every real run (the holdout may not allow Docker); a graph shared by runs at the same address (our mock service serves different data at one address); searching for every name at the start (close to the bulk export the brief rules out); one run at a time (starting a run would delete the last one's traces); an ORM (the queries are few, and the recursive one is clearer in SQL); keeping what was said in traces, screened (the secret filter does not know every wording).

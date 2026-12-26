@@ -114,3 +114,33 @@ def test_run_with_a_database_traces_the_requests_it_sent(
 
     sent = [e.detail.operation for e in exported(tmp_path) if isinstance(e.detail, RequestTrace)]
     assert "post:handoffs" in sent
+
+
+def test_run_with_a_database_keeps_nothing_private_in_it(
+    command: Callable[..., int], tmp_path: Path, new_database: str
+) -> None:
+    command("init-db")
+    run(command, tmp_path)
+
+    kept = everything_in(new_database) + (tmp_path / "run" / "traces.jsonl").read_text("utf-8")
+    assert [value for value in private_values(tmp_path) if value in kept] == []
+
+
+def everything_in(database: str) -> str:
+    tables = rows(
+        database,
+        "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables"
+        " WHERE schemaname IN ('public', 'trace')",
+    )
+    return "\n".join(
+        str(row) for (table,) in tables for row in rows(database, f"SELECT t::text FROM {table} t")
+    )
+
+
+def private_values(tmp_path: Path) -> list[str]:
+    """Who works here, what their tickets say, and what was said on the calls."""
+    world = json.loads((tmp_path / "data" / "dataset.json").read_text("utf-8"))
+    people = [e[key] for e in world["employees"].values() for key in ("name", "employee_number")]
+    tickets = [ticket["summary"] for ticket in world["tickets"].values()]
+    spoken = [line["text"] for s in world["scripts"].values() for line in s["opening"]]
+    return people + tickets + spoken

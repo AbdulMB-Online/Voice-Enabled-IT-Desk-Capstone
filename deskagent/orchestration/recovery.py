@@ -1,5 +1,6 @@
 """Finishes the calls a crash cut short. They are handed off, never started or pushed again."""
 
+import logging
 from contextlib import suppress
 
 from deskagent.contracts import (
@@ -16,7 +17,7 @@ from deskagent.contracts import (
     SubmissionEntry,
     WriteKind,
 )
-from deskagent.domain.call.report import NeedResult, identity_from, submission_entry
+from deskagent.domain.call.report import NeedResult, call_record, identity_from, submission_entry
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.handoffs import Handoffs
@@ -25,11 +26,15 @@ from deskagent.ports import (
     AgentPorts,
     CallNotActive,
     Checkpoints,
+    PortError,
+    RecordsReader,
     RecordsWriter,
     WriteJournal,
 )
 
 GOODBYE = "I am sorry, something went wrong on our side. Please use the support app. Goodbye."
+
+_logger = logging.getLogger(__name__)
 
 
 class InterruptedCalls:
@@ -40,6 +45,7 @@ class InterruptedCalls:
         checkpoints: Checkpoints,
         journal: WriteJournal,
         records: RecordsWriter,
+        kept_before: RecordsReader,
         tracer: Tracer,
         follow_up: QueueId,
         security: QueueId,
@@ -49,6 +55,7 @@ class InterruptedCalls:
         self._checkpoints = checkpoints
         self._journal = journal
         self._records = records
+        self._kept_before = kept_before
         self._tracer = tracer
         self._follow_up = follow_up
         self._security = security
@@ -72,7 +79,8 @@ class InterruptedCalls:
     async def _hand_off(self, ports: AgentPorts, status: CallStatus) -> SubmissionEntry:
         owner = await self._handed_to(status.call_id)
         if owner is None and not status.ended:
-            log = StepLog(status.call_id, self._records, self._tracer)
+            after = await self._last_step(status.call_id)
+            log = StepLog(status.call_id, self._records, self._tracer, after=after)
             handoffs = Handoffs(ports.writes, log)
             sent = await handoffs.direct(self._follow_up, HandoffReason.DEPENDENCY_DOWN)
             owner = sent.queue if sent.confirmed else None
@@ -84,7 +92,28 @@ class InterruptedCalls:
             else CaseType.SERVICE_REQUEST,
             next_owner=owner or "",
         )
+        await self._save_history(status, result)
         return submission_entry(status.call_id, identity_from(status), result)
+
+    # A database still has what the call did before the crash. Without one there is nothing. Losing
+    # history is no reason to leave a caller without a handoff.
+
+    async def _last_step(self, call_id: CallId) -> int:
+        try:
+            steps = await self._kept_before.steps_for(call_id)
+        except PortError:
+            _logger.warning("could not read the earlier steps", extra={"call_id": call_id})
+            return 0
+        return steps[-1].seq if steps else 0
+
+    async def _save_history(self, status: CallStatus, result: NeedResult) -> None:
+        """A record saved just before the crash is kept: it can name a ticket this one cannot."""
+        try:
+            if await self._kept_before.call(status.call_id) is None:
+                record = call_record(status.call_id, status.started_at, [result])
+                await self._records.save_call(record)
+        except PortError:
+            _logger.warning("could not save the call record", extra={"call_id": status.call_id})
 
     async def _handed_to(self, call_id: CallId) -> str | None:
         """The queue that confirmed a handoff before the crash, security first. If a handoff may

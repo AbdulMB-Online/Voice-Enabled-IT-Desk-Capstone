@@ -7,19 +7,24 @@ from pathlib import Path
 import pytest
 from support.call_agents import ScriptedTriage, compromise, reset
 from support.faults import Faulty
+from support.gateway import STARTED
 from support.queue import CALLS, QueueTest
 from support.stores import INFO
 
 from deskagent.adapters.files import create_run
+from deskagent.adapters.memory import MemoryStores
 from deskagent.contracts import (
     Agent,
     CallCheckpoint,
     CallContext,
     CallId,
+    CallRecord,
     CallStart,
     CallStatus,
+    CaseSignature,
     CaseType,
     Outcome,
+    StepKind,
 )
 from deskagent.orchestration.queue_runner import QueueAlreadyWorked
 from deskagent.orchestration.team import CallAgents, CallSetup
@@ -207,6 +212,62 @@ async def test_recovery_an_interrupted_call_is_handed_off_and_closed(tmp_path: P
         (),
         (CALLS[1],),
     )
+
+
+async def test_recovery_adds_its_steps_after_the_ones_from_before(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    test.database = MemoryStores().ports()
+    await crash_in(test, CALLS[1], "open")
+
+    await test.run(recover=True)
+
+    steps = await test.database.records.steps_for(CALLS[1])
+    assert [(step.seq, step.detail.kind) for step in steps] == [
+        (1, StepKind.VERIFY),
+        (2, StepKind.HANDOFF),
+    ]
+
+
+async def test_recovery_leaves_a_record_of_the_call(tmp_path: Path) -> None:
+    test = QueueTest(tmp_path)
+    test.database = MemoryStores().ports()
+    await crash_in(test, CALLS[1], "open")
+
+    await test.run(recover=True)
+
+    record = await test.database.records.call(CALLS[1])
+    assert record is not None and record.signature.outcome is Outcome.SECURE_HANDOFF
+
+
+async def test_recovery_keeps_the_record_a_call_already_had(tmp_path: Path) -> None:
+    """It may name a ticket that was written just before the crash."""
+    test = QueueTest(tmp_path)
+    test.database = MemoryStores().ports()
+    await crash_in(test, CALLS[1], "open")
+    before = CallRecord(
+        call_id=CALLS[1],
+        started_at=STARTED,
+        references=("IT-1001",),
+        signature=CaseSignature(
+            case_type=CaseType.SERVICE_REQUEST, outcome=Outcome.UPDATE_EXISTING, resolved=False
+        ),
+    )
+    await test.database.record_writes.save_call(before)
+
+    await test.run(recover=True)
+
+    assert await test.database.records.call(CALLS[1]) == before
+
+
+async def test_recovery_hands_off_when_the_records_are_down(tmp_path: Path) -> None:
+    test, memory = QueueTest(tmp_path), MemoryStores()
+    test.database = memory.ports()
+    await crash_in(test, CALLS[1], "open")
+    memory.go_down()
+
+    report = await test.run(recover=True)
+
+    assert (test.handoffs(), report.unfinished) == (sorted(CALLS), ())
 
 
 async def test_recovery_a_call_is_never_started_twice(tmp_path: Path) -> None:

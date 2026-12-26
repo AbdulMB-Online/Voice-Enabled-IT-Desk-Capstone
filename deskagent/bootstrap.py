@@ -281,6 +281,7 @@ async def make_runner(
         checkpoints=kept.checkpoints,
         journal=kept.journal,
         records=stores.record_writes,
+        kept_before=stores.records,
         tracer=backing.tracer,
         follow_up=QueueId(rules.handoff_queue),
         security=QueueId(rules.security_queue),

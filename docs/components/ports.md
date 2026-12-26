@@ -117,6 +117,6 @@ Restarting a call makes the service forget a denied push, so never restart one. 
 
 ## Contract tests
 
-`tests/ports/` runs each service test twice, against the fake and against `tools/runtime.py`. `tests/component/test_build_set_records.py` also reads the build set through both and compares the answers. The world they use, `tests/support/world.py`, is in the mock service's own format.
+`tests/ports/` runs each service test three times: against the fake, against `tools/runtime.py`, and against the fake read through the graph. `tests/component/test_build_set_records.py` also reads the build set through both and compares the answers. The world they use, `tests/support/world.py`, is in the mock service's own format.
 
-The stores have their own `stores` fixture there. VOI-9 adds a harness for PostgreSQL to it.
+The stores have their own `stores` fixture there: in memory, and in PostgreSQL with `make check-db`.

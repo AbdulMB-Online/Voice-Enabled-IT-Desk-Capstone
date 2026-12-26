@@ -18,6 +18,7 @@ from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport
 from deskagent.orchestration.recovery import InterruptedCalls
 from deskagent.orchestration.team import CallAgents, CallSetup
+from deskagent.ports import StorePorts
 from support.book import real_book
 from support.call_agents import (
     SIGNED_IN,
@@ -57,6 +58,7 @@ class QueueTest:
         self.overlays = Overlays()
         self.make: Callable[[CallSetup], CallAgents] = self.hands_off
         self.at_once = 4
+        self.database: StorePorts | None = None  # outlives a crash. The stores in memory do not
         self.restart()
 
     def restart(self) -> None:
@@ -77,7 +79,7 @@ class QueueTest:
 
     async def run(self, *, recover: bool = False) -> RunReport:
         self.run_folder = (reopen_run if recover else create_run)(self.folder, INFO)
-        stores = MemoryStores().ports()
+        stores = self.database or MemoryStores().ports()
         clock = FixedClock(STARTED)
         checkpoints, journal = self.run_folder.checkpoints, self.run_folder.journal
         gateway = GuardGateway(
@@ -107,6 +109,7 @@ class QueueTest:
                 checkpoints=checkpoints,
                 journal=journal,
                 records=stores.record_writes,
+                kept_before=stores.records,
                 tracer=Tracer(stores.traces, clock),
                 follow_up=QueueId("Q-APP-FOLLOWUP"),
                 security=QueueId("Q-SECOPS"),

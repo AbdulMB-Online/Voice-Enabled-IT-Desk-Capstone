@@ -31,7 +31,7 @@ One example of each, apart from the stores, traces, agent requests and run files
 - **Service responses** need `model_validate(..., extra="ignore")` in the adapter.
 - **A `ResilienceTrace`** names the outside system by a short name such as `service`, never by its address. Only a retry has an `attempt`, and it starts at 2, because the first send is not a retry. Why: [VOI-6](../adr/VOI-6-resilience.md).
 - **A trace never holds spoken words.** A `TurnTrace` says what kind of turn it was, not what was said. A `GraphTrace` is a read that sent nothing to the service, so it never counts as a `RequestTrace`.
-- **`cannot_keep_records`** is a new reason to be blocked. The gateway will use it from VOI-9 on, when the desk's own database stops answering during a call. Treat it like any other: hand off.
+- **`cannot_keep_records`** means the desk's own [database](database.md) stopped answering during the call. Treat it like any other: hand off.
 - **A new member of a union** needs a `Tag`, and the union uses `discriminate(...)`. Pydantic's own discriminator repeats an unknown value in the error message.
 
 ## Changing a contract
