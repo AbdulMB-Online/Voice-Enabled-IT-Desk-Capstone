@@ -68,6 +68,20 @@ async def test_gateway_asks_the_service_for_nothing_private_meanwhile(request_: 
     assert len(world.desk.requests) == before
 
 
+async def test_gateway_reads_back_no_ticket_when_the_history_stops_as_it_is_checked() -> None:
+    world = await signed_in()
+    routing = world.service.tickets.routing
+
+    async def then_the_history_stops(*asked: object) -> object:
+        found = await routing(*asked)
+        world.persistence.failed("trace")
+        return found
+
+    world.service.tickets.routing = then_the_history_stops
+
+    assert await blocked(PRIVATE["read back a ticket"](world)) is BlockReason.CANNOT_KEEP_RECORDS
+
+
 async def test_gateway_does_not_read_a_delegates_tickets_meanwhile() -> None:
     world = await signed_in("CALL-DELEGATE")
     world.persistence.failed("step")

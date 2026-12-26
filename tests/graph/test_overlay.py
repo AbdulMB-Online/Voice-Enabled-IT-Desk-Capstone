@@ -211,11 +211,16 @@ PRIVATE: dict[str, Read] = {
 }
 
 
+NOT_PRIVATE: dict[str, Read] = {
+    "incidents": lambda ports: ports.incidents.incidents(TRIAGE),
+    "employee": lambda ports: ports.directory.employee(TRIAGE, EmployeeId(ANA)),
+}
+
+
 async def remembering(read: Read) -> tuple[GuardedWorld, AgentPorts]:
     """A call that has already read this record, through the gateway."""
     world = await GuardedWorld().started()
-    overlay = Overlays(world.persistence).open(CALL, Seen())
-    ports = overlay.over(world.ports(Agent.TRIAGE))
+    ports = Overlays(world.persistence).open(CALL, Seen()).over(world.ports(Agent.TRIAGE))
     await read(ports)
     return world, ports
 
@@ -251,3 +256,25 @@ async def test_overlay_serves_a_remembered_record_once_a_history_is_kept_again()
     await PRIVATE["ticket"](ports)
 
     assert len(world.desk.requests) == before
+
+
+@pytest.mark.parametrize(
+    ("read", "private"),
+    [*((read, True) for read in PRIVATE.values()), *((r, False) for r in NOT_PRIVATE.values())],
+    ids=[*PRIVATE, *NOT_PRIVATE],
+)
+async def test_overlay_knows_whether_anything_private_was_read(read: Read, private: bool) -> None:
+    overlay, ports = await reading(keeping_overlays(), Seen())
+
+    await read(ports)
+
+    assert overlay.read_private is private
+
+
+async def test_overlay_still_knows_that_after_a_write() -> None:
+    overlay, ports = await reading(keeping_overlays(), Seen())
+    await PRIVATE["ticket"](ports)
+
+    overlay.records_changed()
+
+    assert overlay.read_private is True

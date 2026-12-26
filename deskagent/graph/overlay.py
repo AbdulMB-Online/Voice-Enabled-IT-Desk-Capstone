@@ -43,6 +43,8 @@ from deskagent.ports import (
 ResultT = TypeVar("ResultT")
 OnRead = Callable[[RecordKind, str | None], Awaitable[None]]
 
+# Everything else is private to somebody, so a new kind is too until it is listed here.
+_NOT_PRIVATE = frozenset({RecordKind.EMPLOYEE, RecordKind.INCIDENT})
 _CHANGED_BY_A_WRITE = frozenset({RecordKind.TICKET, RecordKind.INCIDENT})
 
 
@@ -53,6 +55,17 @@ class CallOverlay:
         self._on_read = on_read
         self._held: dict[tuple[RecordKind, str, str], object] = {}
         self._discarded = False
+        self._read_private = False
+
+    @property
+    def read_private(self) -> bool:
+        """Whether this call has read a record that is private to someone."""
+        return self._read_private
+
+    @property
+    def keeping(self) -> bool:
+        """Whether the desk can keep a history right now."""
+        return self._persistence.keeping
 
     @property
     def size(self) -> int:
@@ -96,9 +109,10 @@ class CallOverlay:
         if context.call_id != self._call_id:
             raise Blocked(BlockReason.WRONG_CALL)
         key = (kind, *question)
-        if key in self._held and self._persistence.keeping:
+        if key in self._held and self.keeping:
             return cast(ResultT, self._held[key])
         result = await read()
+        self._read_private = self._read_private or kind not in _NOT_PRIVATE
         await self._on_read(kind, record_id)
         if not self._discarded:
             self._held[key] = result

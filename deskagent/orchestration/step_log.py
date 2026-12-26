@@ -27,10 +27,16 @@ class StepLog:
         self._tracer = tracer
         self._after = after
         self._steps: list[ResolutionStep] = []
+        self._lost = 0
 
     @property
     def steps(self) -> tuple[ResolutionStep, ...]:
         return tuple(self._steps)
+
+    @property
+    def lost(self) -> int:
+        """How many steps could not be saved."""
+        return self._lost
 
     async def add(
         self,
@@ -55,6 +61,7 @@ class StepLog:
         try:
             await self._records.append_step(self._call_id, step)
         except PortError:
+            self._lost += 1
             _logger.warning(
                 "could not save a step: %s", detail.kind.value, extra={"call_id": self._call_id}
             )

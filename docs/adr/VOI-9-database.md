@@ -13,7 +13,7 @@
 - **Triage asks the graph what a service depends on.** The Critic keeps its own walk, so a mistake in the query cannot approve itself.
 - **When the database stops answering during a run:**
   - Reference records come from the service.
-  - Private reads and every record write are refused with `cannot_keep_records`, and the call is handed off. That covers a record the call already holds: the overlay answers nothing meanwhile, so the gateway decides again. A handoff is still made, as when the journal is down ([VOI-5](VOI-5-guard-gateway.md)).
+  - Private reads and every record write are refused with `cannot_keep_records`, and the call is handed off. That covers a record the call already holds: the overlay answers nothing meanwhile, so the gateway decides again. It also covers records that go down after a private read: Triage's decision is used only if the steps behind it were saved and the database still answers. A handoff is always used, and so is a decision on a call that read nothing private. A handoff is still made, as when the journal is down ([VOI-5](VOI-5-guard-gateway.md)).
   - What could not be kept is counted, and the run reports that its history is incomplete.
   - Work goes on as usual after the next request the database answers.
 - **Only operations that are safe to repeat are retried:** 3 attempts from 50 ms with full jitter, inside one short deadline, behind a breaker of the database's own. Every operation is written to be repeatable, so that is all of them.

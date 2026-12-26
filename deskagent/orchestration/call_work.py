@@ -295,6 +295,7 @@ class CallWork:
         )
         self._call.budget.asked(question_of(request))
         self._call.budget.step()
+        lost_before = self._call.log.lost
         decision = await self._agents.triage.decide(request)
         if (decision.need_number, decision.facts_revision) != (need.number, self._facts.revision):
             raise UnusableAnswer
@@ -310,7 +311,17 @@ class CallWork:
                 ),
                 evidence=tuple(dict.fromkeys(rule.policy_id for rule in decision.rules)),
             )
+        if not isinstance(decision, HandOff):
+            self._require_history(lost_before)
         return decision
+
+    def _require_history(self, lost_before: int) -> None:
+        """The gateway checks before each private read. The records can go down after it, so a
+        decision that may rest on one is not used unless the desk could keep a history of both."""
+        overlay = self._call.overlay
+        kept = overlay.keeping and self._call.log.lost == lost_before
+        if overlay.read_private and not kept:
+            raise Blocked(BlockReason.CANNOT_KEEP_RECORDS)
 
     def _progress_of(self, need: Need) -> _NeedProgress:
         return self._progress.setdefault(need.number, _NeedProgress())

@@ -58,3 +58,15 @@ async def test_step_log_traces_each_step() -> None:
 
     traced = [event.detail for event in await stores.trace_reads.events_for(CALL)]
     assert traced == [StepTrace(step=log.steps[0])]
+
+
+async def test_step_log_counts_the_steps_it_could_not_save() -> None:
+    memory = MemoryStores()
+    stores = memory.ports()
+    log = StepLog(CALL, stores.record_writes, Tracer(stores.traces, FixedClock(STARTED)))
+    await log.add(Agent.TICKET, STEP)
+    memory.go_down()
+
+    await log.add(Agent.TICKET, STEP)
+
+    assert log.lost == 1
