@@ -13,6 +13,7 @@ from deskagent.contracts import (
     CallContext,
     Component,
     ComponentId,
+    Dependencies,
     Device,
     Employee,
     EmployeeId,
@@ -119,6 +120,12 @@ class GuardedReference(_Reader):
         reader = self._guard.service.catalog
         return await self._reference(
             context, lambda c: reader.component(c, component_id), component_id
+        )
+
+    async def dependencies(self, context: RequestContext, service_id: ServiceId) -> Dependencies:
+        reader = self._guard.service.catalog
+        return await self._reference(
+            context, lambda c: reader.dependencies(c, service_id), service_id
         )
 
     async def search_resources(self, context: RequestContext, name: str) -> ResourceMatches:

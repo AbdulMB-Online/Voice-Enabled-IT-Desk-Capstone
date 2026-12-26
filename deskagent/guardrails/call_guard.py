@@ -65,7 +65,7 @@ def values_in(item: object) -> Iterator[str]:
                 yield from values_in(getattr(item, name))
     elif isinstance(item, Mapping):
         yield from values_in(tuple(item.values()))
-    elif isinstance(item, tuple | list):
+    elif isinstance(item, tuple | list | frozenset):
         for value in item:
             yield from values_in(value)
     elif item is not None:

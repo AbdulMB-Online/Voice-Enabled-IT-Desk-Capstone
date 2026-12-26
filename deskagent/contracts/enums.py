@@ -115,6 +115,7 @@ class BlockReason(StrEnum):
     STALE_FACTS = "stale_facts"
     UNKNOWN_NUMBER = "unknown_number"
     SUSPECTED_SECRET = "suspected_secret"
+    CANNOT_KEEP_RECORDS = "cannot_keep_records"  # the desk's own database is not answering
 
 
 class TicketType(StrEnum):
@@ -164,6 +165,16 @@ class Agent(StrEnum):
     TICKET = "ticket"
     CRITIC = "critic"
     ORCHESTRATOR = "orchestrator"
+
+
+class ReplyKind(StrEnum):
+    """What came back after the desk spoke, without a word of it."""
+
+    SPEECH = "speech"
+    INTERRUPTION = "interruption"  # speech that began before the desk had finished
+    KEYPAD = "keypad"
+    SILENCE = "silence"
+    HANGUP = "hangup"
 
 
 class StepKind(StrEnum):

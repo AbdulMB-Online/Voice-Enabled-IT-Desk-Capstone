@@ -3,12 +3,24 @@
 from typing import Any
 
 import pytest
-from pydantic import SecretStr, ValidationError
+from pydantic import ValidationError
 
 from deskagent.contracts import ResilienceEvent, ResilienceTrace, TraceEvent
 
 DETAILS: dict[str, dict[str, Any]] = {
-    "turn": {"kind": "turn", "act": "ask", "say": "Which workspace?", "heard": ["lark spare"]},
+    "turn": {
+        "kind": "turn",
+        "act": "ask",
+        "slot": "resource",
+        "words": 2,
+        "replies": ["interruption", "speech"],
+    },
+    "graph": {
+        "kind": "graph",
+        "operation": "catalog.dependencies",
+        "record_id": "SVC-1",
+        "reached": ["CMP-1", "CMP-2"],
+    },
     "request": {"kind": "request", "operation": "tickets.ticket", "result": "ok"},
     "model": {
         "kind": "model",
@@ -55,9 +67,29 @@ def test_trace_event_refuses_a_field_it_does_not_name(kind: str) -> None:
         trace({**DETAILS[kind], "record": {"summary": "a whole ticket"}})
 
 
-def test_trace_event_refuses_caller_text_that_is_not_redacted() -> None:
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"say": "Which workspace?"},
+        {"heard": ["my code is 1234"]},
+        {"act": "E38763"},
+        {"slot": "E38763"},
+        {"replies": ["my code is 1234"]},
+    ],
+    ids=["what the desk said", "what it heard", "act", "slot", "reply"],
+)
+def test_turn_trace_has_no_place_for_words(changed: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
-        trace({**DETAILS["turn"], "heard": [SecretStr("my code is 1234")]})
+        trace({**DETAILS["turn"], **changed})
+
+
+def test_turn_trace_can_ask_for_a_yes_to_a_write() -> None:
+    assert trace({**DETAILS["turn"], "act": "confirm", "slot": "action"}).detail.kind == "turn"
+
+
+def test_graph_trace_refuses_a_sentence_as_a_record() -> None:
+    with pytest.raises(ValidationError):
+        trace({**DETAILS["graph"], "record_id": "the ticket of Ana"})
 
 
 def test_trace_event_refuses_a_sentence_as_a_result() -> None:

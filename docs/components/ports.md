@@ -5,7 +5,7 @@
 | Port | What it does | In `ServicePorts` as |
 |---|---|---|
 | `DirectoryReader` | Employees, delegates, out-of-office | `directory` |
-| `CatalogReader` | Sites, services, dependencies, workspaces, queues | `catalog` |
+| `CatalogReader` | Sites, services, what a service depends on, workspaces, queues | `catalog` |
 | `KnowledgeReader` | Articles | `knowledge` |
 | `PolicyReader` | Policy text | `policy` |
 | `IdentityVerifier` | Push verification | `identity` |
@@ -34,6 +34,7 @@ The stores are grouped in `StorePorts`:
 - Every method is `async` and takes a context first: `CallContext(call_id=..., client=Agent.TRIAGE)`, or `RequestContext(client=...)` for reference records outside a call.
 - Ask only for the readers you need. Only Ticket takes a writer.
 - Failures are exceptions under `PortError`. `WriteOutcomeUnknown` means look the record up before any retry.
+- `catalog.dependencies(service)` gives every component a service relies on, through any number of others. `missing` names the parts that have no record: treat the answer as incomplete, and hand off.
 - **These ports check nothing.** Agents get checked ones from the guard gateway: [guardrails](guardrails.md). Do not give an agent `ServicePorts`.
 
 ## Using the stores
@@ -48,7 +49,7 @@ await stores.journal.settle(call_id, key, JournalState.COMMITTED, "IT-1")  # aft
 - **Journal:** if `begin` raises, send nothing. The one exception is a handoff with a predefined text ([VOI-5](../adr/VOI-5-guard-gateway.md)). After a timeout, settle the write as `UNKNOWN` and look the record up. Settle it as `NOT_RECORDED` only when the lookup proves it did not land; that is the only state that lets it begin again.
 - **Graph:** `None` means not loaded yet, so ask the service. `dependencies` is complete only when `missing` is empty.
 - **Signals** advise only. They never change an outcome or an affected count.
-- **Traces** take text only after the secret filter. `RedactedText` is a label for the type checker, and nothing checks it when the code runs.
+- **Traces** hold no spoken words. A `TurnTrace` has the act, the slot, how many words the prompt had and the kinds of reply. `RequestTrace` is a request that was sent to the service, and `GraphTrace` is a read the reference graph answered instead. For the wording of a call, read the service's own transcript.
 - `MemoryStores.go_down()` makes every store raise `StoreUnavailable`.
 
 ## Writing a test against the fake
