@@ -12,6 +12,7 @@ from deskagent.agents.plugged_in import PluggedInTicket
 from deskagent.contracts import Agent, CallId, EmployeeId, QueueId
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport
 from deskagent.orchestration.recovery import InterruptedCalls
@@ -85,6 +86,7 @@ class QueueTest:
             clock=clock,
             screen_events=screen_events,
             resend=no_wait(),
+            injection=load_injection_signs(),
         )
         settings = limits(at_once=self.at_once)
         runner = QueueRunner(

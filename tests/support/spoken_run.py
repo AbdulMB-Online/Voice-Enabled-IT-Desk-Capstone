@@ -30,7 +30,11 @@ async def work_all(
         ports_for, llm = setup.ports_for, model_for(setup.call_id)
         return CallAgents(
             conversation=TalkingConversation(
-                ports_for(Agent.CONVERSATION), llm, load_conversation_settings(), load_spoken()
+                ports_for(Agent.CONVERSATION),
+                llm,
+                load_conversation_settings(),
+                load_spoken(),
+                load_triage_config().security,
             ),
             identity=Identity(ports_for(Agent.IDENTITY)),
             triage=PluggedInTriage(ports_for(Agent.TRIAGE), llm, load_triage_config(), setup.book),

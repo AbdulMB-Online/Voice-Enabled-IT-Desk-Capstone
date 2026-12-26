@@ -43,6 +43,7 @@ from deskagent.contracts import (
     WriteProposal,
 )
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.ports import AgentPorts, Blocked, ServicePorts, StorePorts
 from deskagent.resilience.resend import ResendWait
 from deskagent.settings import BackoffSettings
@@ -126,6 +127,7 @@ class GuardedWorld:
             clock=FixedClock(STARTED),
             screen_events=screen_events,
             resend=ResendWait(RESEND, self.timer, self.chance),
+            injection=load_injection_signs(),
             templates=TEMPLATES,
         )
         self.call = self.gateway.open(self.call_id)

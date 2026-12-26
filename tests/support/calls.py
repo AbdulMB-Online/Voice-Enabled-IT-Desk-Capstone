@@ -33,6 +33,7 @@ from deskagent.contracts import (
 )
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import TicketAgent
@@ -139,6 +140,7 @@ class CallTest:
                 clock=FixedClock(STARTED),
                 screen_events=screen_events,
                 resend=no_wait(),
+                injection=load_injection_signs(),
             ),
             team=self.team,
             overlays=self.overlays,

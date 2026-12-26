@@ -106,3 +106,14 @@ def test_spoken_file_without_a_read_back_for_a_detail_is_refused(tmp_path: Path)
 
     with pytest.raises(spoken_config.SpokenConfigError):
         spoken_config.load_spoken(write(tmp_path, content))
+
+
+def test_spoken_offer_of_the_app_that_is_too_long_is_refused(tmp_path: Path) -> None:
+    content = {**shipped(), "app_offer": " ".join(["word"] * 40)}
+
+    with pytest.raises(spoken_config.SpokenConfigError, match="fit its schema"):
+        spoken_config.load_spoken(write(tmp_path, content))
+
+
+def test_spoken_shipped_file_offers_the_app() -> None:
+    assert "support app" in spoken_config.load_spoken().app_offer
