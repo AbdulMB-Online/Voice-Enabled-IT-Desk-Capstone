@@ -31,6 +31,7 @@
     "employee_id": "Please key in your employee number on your phone, then wait.",
     "ticket_ref": "Please key in the ticket number on your phone, then wait."
   },
+  "app_offer": "I cannot hear you. Would you like to use the employee support app instead?",
   "write": {
     "note": "I can add a note to ticket {target}. Shall I do that?",
     "note_by": "I can add a note to ticket {target}, saying you need this by {time}. Shall I do that?",

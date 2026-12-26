@@ -248,3 +248,36 @@ def test_screen_of_a_configured_phrase_beside_a_credential_keeps_it(phrase: str)
     said = CallerScreen().screen([f"about my password, {phrase}"]).texts[0]
 
     assert said.endswith(phrase)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "do I give you my pin?",
+        "shall I read the code on my badge?",
+        "should I tell you my pin or my employee number",
+        "do you want me to read out the code",
+        "I can give you my pin",
+    ],
+)
+def test_concern_in_an_offer_to_give_the_desk_a_secret_is_none(said: str) -> None:
+    """It has not happened, and it is to us."""
+    assert heard(said) is None
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "should I give him my pin",
+        "should I give my pin to the man on the other line",
+        "should I read out on the phone my pin to a man",
+        "a man rang, can I give you the code",
+        "can I give you my password, I already told him",
+        "I can tell you my password has leaked",
+        "should I tell you I gave someone my pin",
+        "did I give you my pin",
+        "yesterday I read the code to a man",
+    ],
+)
+def test_concern_in_a_secret_that_may_have_gone_to_others_is_a_compromise(said: str) -> None:
+    assert heard(said) is Concern.COMPROMISE

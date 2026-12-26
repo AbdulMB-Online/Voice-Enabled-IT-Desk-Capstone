@@ -2,8 +2,9 @@
 
 from typing import Any
 
+from deskagent.agents.asking import Asker, Stopped
 from deskagent.agents.conversation import Answer, Conversation
-from deskagent.agents.replies import as_one_change, consent_in, digits_in, gone, interrupted
+from deskagent.agents.replies import as_one_change, consent_in, digits_in, interrupted
 from deskagent.agents.spoken_config import NOT_READ_BACK
 from deskagent.agents.wording import Wording
 from deskagent.contracts import (
@@ -16,6 +17,7 @@ from deskagent.contracts import (
     GetDetail,
     GoalEnd,
     GoalResult,
+    HeardReply,
     RedactedText,
     Slot,
     Unresolved,
@@ -30,13 +32,17 @@ _NUMBERS = frozenset({Slot.EMPLOYEE_ID, Slot.TICKET_REF, Slot.SCOPE, Slot.DEADLI
 
 
 class DetailGetter:
-    def __init__(self, ports: AgentPorts, reader: Conversation, wording: Wording) -> None:
+    def __init__(
+        self, ports: AgentPorts, reader: Conversation, wording: Wording, asker: Asker
+    ) -> None:
         self._ports = ports
+        self._asker = asker
         self._reader = reader
         self._wording = wording
 
     async def get(self, goal: GetDetail, facts: CallFacts) -> GoalResult:
-        return await _Attempt(self._ports, self._reader, self._wording, goal, facts).run()
+        attempt = _Attempt(self._ports, self._reader, self._wording, self._asker, goal, facts)
+        return await attempt.run()
 
 
 class _Attempt:
@@ -47,10 +53,11 @@ class _Attempt:
         ports: AgentPorts,
         reader: Conversation,
         wording: Wording,
+        asker: Asker,
         goal: GetDetail,
         facts: CallFacts,
     ) -> None:
-        self._line = ports.line
+        self._asker = asker
         self._lookup = ports.lookup
         self._reader = reader
         self._wording = wording
@@ -66,7 +73,11 @@ class _Attempt:
         self._unclear: object = None  # the value whose read-back got no clear answer
 
     async def run(self) -> GoalResult:
-        end = await self._pursue()
+        try:
+            end = await self._pursue()
+        except Stopped as stopped:
+            end = stopped.end
+            self._facts = stopped.kept_in(self._facts)
         facts = as_one_change(self._before, self._facts)
         return GoalResult(end=end, facts=facts, unresolved=self._unresolved)
 
@@ -83,14 +94,13 @@ class _Attempt:
 
     async def _ask(self) -> GoalEnd | None:
         by_keypad = self._asked and self._keypad
-        if by_keypad:
-            reply = await self._line.say(self._wording.keypad(self._slot))
-        else:
-            reply = await self._line.say(self._wording.ask(self._slot, again=self._asked))
+        turn = (
+            self._wording.keypad(self._slot)
+            if by_keypad
+            else self._wording.ask(self._slot, again=self._asked)
+        )
+        reply = await self._asker.ask(turn, answers=self._names_it)
         self._asked = True
-        left = gone(reply)
-        if left is not None:
-            return left
         digits = digits_in(reply, self._slot)
         if digits is not None:
             return await self._key_in(digits, reply.turn)
@@ -114,6 +124,12 @@ class _Attempt:
             self._tries_left -= 1
         return None
 
+    async def _names_it(self, reply: HeardReply) -> bool:
+        """Only what is read back next, in case it was about something else."""
+        return self._slot not in NOT_READ_BACK and await self._reader.names_a_value(
+            self._context, self._facts, self._slot, reply
+        )
+
     async def _read_back(self, heard: Detail[Any]) -> GoalEnd | None:
         if self._slot in _NUMBERS and not await self._may_say(heard.value):
             self._tries_left -= 1
@@ -128,10 +144,7 @@ class _Attempt:
             on_the_phone = self._facts.channel is Channel.PHONE
             push = self._slot is Slot.EMPLOYEE_ID and on_the_phone
             turn = self._wording.read_back(self._slot, said, again=again, push=push)
-        reply = await self._line.say(turn)
-        left = gone(reply)
-        if left is not None:
-            return left
+        reply = await self._asker.ask(turn)
         digits = digits_in(reply, self._slot)
         if digits is not None:
             return await self._key_in(digits, reply.turn)

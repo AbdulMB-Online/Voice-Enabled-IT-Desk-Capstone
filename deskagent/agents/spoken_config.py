@@ -99,6 +99,7 @@ class Spoken(Contract):
     did_you_mean: AboutValue
     push_follows: AboutValue  # in place of the read-back of an employee number, on the phone
     keypad: Mapping[Slot, Prompt]
+    app_offer: Prompt  # after two silences in a row
     write: Writes
     unknown_owner: Prompt
     goodbye: Prompt
@@ -120,7 +121,12 @@ class Spoken(Contract):
             self.yes_or_no: [*self.read_back.values(), self.push_follows, *writes],
             self.passed_on: endings,
             self.next_owner: endings,
-            "": [self.did_you_mean, *self.keypad.values(), *self.ticket_status.values()],
+            "": [
+                self.did_you_mean,
+                self.app_offer,
+                *self.keypad.values(),
+                *self.ticket_status.values(),
+            ],
         }
         for before, texts in after.items():
             if any(_longest(before) + _longest(text) >= WORD_LIMIT for text in texts):

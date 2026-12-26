@@ -5,6 +5,7 @@ from types import MappingProxyType
 
 from deskagent.contracts import Agent, CallId
 from deskagent.guardrails.call_guard import CallGuard, EventScreener
+from deskagent.guardrails.injection import InjectionSigns
 from deskagent.guardrails.line import AgentLine, CallLine
 from deskagent.guardrails.reads import (
     GuardedIncidents,
@@ -55,6 +56,7 @@ class GuardGateway:
         clock: Clock,
         screen_events: EventScreener,
         resend: ResendWait,
+        injection: InjectionSigns,
         templates: Mapping[str, str] = MappingProxyType({}),
     ) -> None:
         self._service = service
@@ -64,6 +66,7 @@ class GuardGateway:
         self._screen_events = screen_events
         self._templates = templates
         self._resend = resend
+        self._injection = injection
         self._opened: set[CallId] = set()
 
     def open(self, call_id: CallId) -> GuardedCall:
@@ -79,5 +82,6 @@ class GuardGateway:
             self._screen_events,
             self._templates,
             self._resend,
+            self._injection,
         )
         return GuardedCall(guard, self._journal)

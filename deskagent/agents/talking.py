@@ -1,6 +1,7 @@
 """The Conversation agent: the only one that speaks to the caller (VOI-14)."""
 
 from deskagent.agents.agreeing import WriteAsker
+from deskagent.agents.asking import Asker
 from deskagent.agents.conversation import Conversation
 from deskagent.agents.getting_details import DetailGetter
 from deskagent.agents.replies import gone
@@ -19,18 +20,25 @@ from deskagent.contracts import (
     GoalResult,
 )
 from deskagent.domain.conversation.config import ConversationSettings
+from deskagent.domain.triage.security import SecuritySigns
 from deskagent.ports import AgentPorts, LLMPort
 
 
 class TalkingConversation:
     def __init__(
-        self, ports: AgentPorts, llm: LLMPort, settings: ConversationSettings, spoken: Spoken
+        self,
+        ports: AgentPorts,
+        llm: LLMPort,
+        settings: ConversationSettings,
+        spoken: Spoken,
+        signs: SecuritySigns,
     ) -> None:
         self._reader = reader = Conversation.for_call(ports, llm, settings)
         self._line = ports.line
         self._wording = wording = Wording(ports, spoken)
-        self._details = DetailGetter(ports, reader, wording)
-        self._writes = WriteAsker(ports, reader, wording)
+        asker = Asker(ports.line, wording, signs)
+        self._details = DetailGetter(ports, reader, wording, asker)
+        self._writes = WriteAsker(reader, wording, asker)
 
     async def open(self, opening: CallOpening) -> CallFacts:
         context = CallContext(call_id=opening.call_id, client=Agent.CONVERSATION)

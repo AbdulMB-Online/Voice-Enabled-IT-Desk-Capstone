@@ -43,6 +43,9 @@ OPENINGS = {
     "CALL-B205": {"ticket_ref": "four four three eight"},  # interrupts: wrong ticket
     "CALL-B213": {"ticket_ref": "four nine six nine"},  # says no to the note
     "CALL-B329": {"resource": "juniper gate", "access_level": "read only"},  # wrong workspace
+    "CALL-B099": {"ticket_ref": "three one oh nine"},  # silent once
+    "CALL-B103": {"resource": "dorado port", "access_level": "read only"},  # silent once
+    "CALL-B184": {"resource": "magnet rock", "access_level": "read only"},  # a compromise, midway
     # Shared problems. The caller interrupts to change the building or the count.
     "CALL-B040": {"service": "team diary", "symptom": "will not let me save my changes"},
     "CALL-B046": {

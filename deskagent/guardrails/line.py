@@ -72,12 +72,13 @@ class CallLine:
                 signed_in = opened.session.employee_id
                 guard.verification.signed_in(signed_in)
                 guard.learn_who_is_verified()
+            heard = await guard.hear(agent, opened.events)
             return CallOpening(
                 call_id=opened.call_id,
                 started_at=opened.started_at,
                 channel=opened.channel,
                 signed_in=signed_in,
-                events=guard.hear(opened.events),
+                events=heard,
             )
 
     async def say(
@@ -110,7 +111,8 @@ class CallLine:
                 guard.approvals.question_asked(number, about, turn)
             events = await guard.service.caller.turn(context, turn)
             guard.approvals.question_answered(number, events)
-            return HeardReply(turn=number, events=guard.hear(events))
+            heard = await guard.hear(agent, events)
+            return HeardReply(turn=number, events=heard)
 
     def _check(self, turn: AgentTurn, template: str | None) -> None:
         said = turn.model_dump(mode="json", exclude={"act", "slot", "channel"})

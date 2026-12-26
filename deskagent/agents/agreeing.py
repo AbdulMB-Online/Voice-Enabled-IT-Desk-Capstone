@@ -1,7 +1,8 @@
 """Asks the caller for a clear yes or no to one exact write (VOI-14)."""
 
+from deskagent.agents.asking import Asker, Stopped
 from deskagent.agents.conversation import Conversation
-from deskagent.agents.replies import consent_in, digits_in, gone, interrupted
+from deskagent.agents.replies import consent_in, digits_in, interrupted
 from deskagent.agents.wording import Wording
 from deskagent.contracts import (
     Agent,
@@ -19,24 +20,27 @@ from deskagent.contracts import (
 )
 from deskagent.domain.conversation.consent import About, Consent
 from deskagent.domain.conversation.filling import cleared, detail_of
-from deskagent.ports import AgentPorts
 
 
 class WriteAsker:
-    def __init__(self, ports: AgentPorts, reader: Conversation, wording: Wording) -> None:
-        self._line = ports.line
+    def __init__(self, reader: Conversation, wording: Wording, asker: Asker) -> None:
+        self._asker = asker
         self._reader = reader
         self._wording = wording
 
     async def agree(self, goal: AgreeToWrite, facts: CallFacts) -> GoalResult:
+        try:
+            return await self._agree(goal, facts)
+        except Stopped as stopped:
+            return GoalResult(end=stopped.end, facts=stopped.kept_in(facts))
+
+    async def _agree(self, goal: AgreeToWrite, facts: CallFacts) -> GoalResult:
         context = CallContext(call_id=facts.call_id, client=Agent.CONVERSATION)
         need = next(need for need in facts.needs if need.number == goal.need_number)
         if goal.ticket_status is not None:
-            told = await self._line.say(
+            told = await self._asker.tell(
                 await self._wording.ticket_status(context, goal.ticket_status)
             )
-            if gone(told) is GoalEnd.HUNG_UP:
-                return GoalResult(end=GoalEnd.HUNG_UP, facts=facts)
             changed = await self._changed(context, goal, facts, told)
             if changed != facts:
                 return GoalResult(end=GoalEnd.CHANGED, facts=changed)
@@ -44,10 +48,7 @@ class WriteAsker:
                 return _answered(goal, facts, agreed=False, turn=told.turn)
         for again in (False, True):
             turn = await self._wording.write(context, goal.action, need, again=again)
-            reply = await self._line.say(turn, about=goal.action)
-            left = gone(reply)
-            if left is not None:
-                return GoalResult(end=left, facts=facts)
+            reply = await self._asker.ask(turn, about=goal.action)
             said = consent_in(reply, About.WRITE, turn.say)
             if said in (Consent.YES, Consent.NO):
                 return _answered(goal, facts, agreed=said is Consent.YES, turn=reply.turn)
@@ -85,10 +86,11 @@ class WriteAsker:
             detail_of(facts, slot, need_number=goal.need_number) is None
         ):
             slot = Slot.RESOURCE  # that is how the ticket was found
-        reply = await self._line.say(self._wording.ask(slot))
-        left = gone(reply)
-        if left is not None:
-            return GoalResult(end=left, facts=facts)
+
+        async def names_it(said: HeardReply) -> bool:
+            return await self._reader.names_a_value(context, facts, slot, said)
+
+        reply = await self._asker.ask(self._wording.ask(slot), answers=names_it)
         named: CallFacts | None
         digits = digits_in(reply, slot)
         if digits is None:

@@ -11,7 +11,6 @@ from deskagent.adapters.fake import ScriptedLLM
 from deskagent.agents.caller_reading import PROMPT, CallerWords, NeedWords
 from deskagent.contracts import (
     ActionTarget,
-    CallerEvent,
     ConfirmableWrite,
     ConfirmAction,
     ConfirmActionTurn,
@@ -175,13 +174,10 @@ async def test_write_question_says_what_goes_into_the_record(
     assert talk.said == [f"I can {words}. Shall I do that?"]
 
 
-@pytest.mark.parametrize(
-    ("event", "end"), [(NoInputEvent(), GoalEnd.SILENT), (HangupEvent(), GoalEnd.HUNG_UP)]
-)
-async def test_caller_who_is_gone_has_agreed_to_nothing(event: CallerEvent, end: GoalEnd) -> None:
-    result = await Talk(event).agree()
+async def test_caller_who_hangs_up_has_agreed_to_nothing() -> None:
+    result = await Talk(HangupEvent()).agree()
 
-    assert (result.end, result.confirmation) == (end, None)
+    assert (result.end, result.confirmation) == (GoalEnd.HUNG_UP, None)
 
 
 def status(state: str) -> TicketStatus:

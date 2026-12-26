@@ -80,7 +80,11 @@ ADD_NOTE = Proceed(
 
 CONVERSATIONS: dict[str, Callable[[GuardedWorld], ConversationAgent]] = {
     "real": lambda world: TalkingConversation(
-        world.ports(Agent.CONVERSATION), NoModel(), load_settings(), load_spoken()
+        world.ports(Agent.CONVERSATION),
+        NoModel(),
+        load_settings(),
+        load_spoken(),
+        load_triage_config().security,
     ),
     "scripted": lambda world: ScriptedConversation(world.ports(Agent.CONVERSATION), FACTS),
 }
