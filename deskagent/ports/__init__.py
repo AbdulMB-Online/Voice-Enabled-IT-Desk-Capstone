@@ -62,6 +62,7 @@ from deskagent.ports.incidents import (
 from deskagent.ports.journal import WriteJournal
 from deskagent.ports.knowledge import KnowledgeReader
 from deskagent.ports.llm import LLMPort
+from deskagent.ports.persistence import Persistence, PersistenceListener
 from deskagent.ports.personal import PersonalRecordsReader
 from deskagent.ports.policy import PolicyReader
 from deskagent.ports.records import RecordsReader, RecordsWriter
@@ -114,6 +115,8 @@ __all__ = [
     "ModelUnavailable",
     "NotAuthorized",
     "NotFound",
+    "Persistence",
+    "PersistenceListener",
     "PersonalRecordsReader",
     "PolicyReader",
     "PortError",

@@ -7,6 +7,9 @@ from pathlib import Path
 
 import pytest
 from support.models_config import MODELS_YAML
+from support.postgres import prepared
+
+from deskagent.settings import DatabaseSettings
 
 BASE_YAML = """\
 logging:
@@ -36,6 +39,20 @@ calls:
   turns_to_finish: 3
   steps: 60
   rounds_without_progress: 3
+database:
+  connect_timeout_seconds: 2
+  connections: 5
+  operations:
+    attempts: 3
+    deadline_seconds: 2
+    backoff:
+      base_seconds: 0.05
+      cap_seconds: 0.5
+  breaker:
+    failures_in_a_row: 5
+    window: 20
+    failure_rate: 0.5
+    open_seconds: 30
 """
 
 
@@ -45,6 +62,12 @@ def clean_desk_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in list(os.environ):
         if name.upper().startswith("DESK_"):
             monkeypatch.delenv(name)
+
+
+@pytest.fixture(scope="session")
+def database() -> DatabaseSettings:
+    """The throwaway database of `make check-db`. Only for tests marked `database`."""
+    return prepared()
 
 
 @pytest.fixture

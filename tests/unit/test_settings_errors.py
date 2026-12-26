@@ -10,16 +10,16 @@ URL = "http://127.0.0.1:8770"
 PLANTED = "planted-secret-8c1f"
 
 
-class DatabaseSettings(Section):
+class VaultSettings(Section):
     password: SecretStr | None = None
 
 
 class SettingsWithSecret(Settings):
     """Stands in for a later ticket's section that holds a secret."""
 
-    database: DatabaseSettings = DatabaseSettings()
-    replicas: list[DatabaseSettings] = Field(default_factory=list)
-    regions: dict[str, DatabaseSettings] = Field(default_factory=dict)
+    vault: VaultSettings = VaultSettings()
+    replicas: list[VaultSettings] = Field(default_factory=list)
+    regions: dict[str, VaultSettings] = Field(default_factory=dict)
 
 
 def error_from(folder: Path, **arguments: object) -> str:
@@ -132,23 +132,23 @@ def test_load_settings_invalid_value_in_a_variable_is_not_shown(
 def test_load_settings_secret_written_in_a_file_is_refused(
     config_dir: Callable[..., Path],
 ) -> None:
-    folder = config_dir(offline=f"database:\n  password: {PLANTED}\n")
+    folder = config_dir(offline=f"vault:\n  password: {PLANTED}\n")
 
     message = error_from(folder, settings_type=SettingsWithSecret)
 
-    assert "database.password" in message and PLANTED not in message
+    assert "vault.password" in message and PLANTED not in message
 
 
 def test_load_settings_secret_from_the_environment_is_accepted(
     config_dir: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("DESK_DATABASE__PASSWORD", PLANTED)
+    monkeypatch.setenv("DESK_VAULT__PASSWORD", PLANTED)
 
     settings = load_settings(
         config_dir=config_dir(), mode="offline", service_url=URL, settings_type=SettingsWithSecret
     )
 
-    assert settings.database.password == SecretStr(PLANTED)
+    assert settings.vault.password == SecretStr(PLANTED)
 
 
 @pytest.mark.parametrize(

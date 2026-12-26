@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from support.harness import Harness, fake_harness, service_harness
+from support.postgres import postgres_harness
 from support.stores import (
     CheckpointHarness,
     FileCheckpointHarness,
@@ -19,9 +20,13 @@ async def harness(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterat
         yield chosen
 
 
-@pytest.fixture(params=[MemoryHarness], ids=["memory"])
-def stores(request: pytest.FixtureRequest) -> StoreHarness:
-    return request.param()
+@pytest.fixture(params=["memory", pytest.param("postgres", marks=pytest.mark.database)])
+async def stores(request: pytest.FixtureRequest) -> AsyncIterator[StoreHarness]:
+    if request.param == "memory":
+        yield MemoryHarness()
+        return
+    async with postgres_harness(request.getfixturevalue("database")) as harness:
+        yield harness
 
 
 @pytest.fixture(params=[MemoryCheckpointHarness, FileCheckpointHarness], ids=["memory", "files"])
