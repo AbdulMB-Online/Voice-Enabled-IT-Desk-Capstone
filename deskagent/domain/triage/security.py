@@ -39,9 +39,10 @@ class SecuritySigns:
     holders: frozenset[str]  # "they have": before "my" and a secret
     passives: frozenset[str]  # "was told": done to the caller
     referring: frozenset[str]  # "read it to them"
+    offer_openings: frozenset[str]  # all that may stand before an offer: "sorry"
     offers: frozenset[str]  # "should i": before a verb, so it has not happened
     offer_fillers: frozenset[str]  # all that may stand before the secret: "you my"
-    offer_endings: frozenset[str]  # what may follow it, or nothing: "on my badge"
+    offer_endings: frozenset[str]  # with the fillers, all that may follow it: "for now"
     clause_ends: frozenset[str]
     prompts: frozenset[str]  # a sign-in prompt only next to a sign-in word
     sign_in_words: frozenset[str]
@@ -206,21 +207,24 @@ def _handed_over(sentence: Words, verb: int, secrets: frozenset[int], signs: Sec
 def _only_offered(
     sentence: Words, verb: int, secrets: frozenset[int], signs: SecuritySigns
 ) -> bool:
-    """ "Should I give you my pin?" Not if it could be for someone else, or someone was in touch."""
+    """ "Should I give you my pin?" and nothing more.
+
+    Any other word may mean that it is for someone else, so then it stays a compromise.
+    """
     words = sentence.words
-    before = f" {' '.join(words[:verb])}"
-    if not any(before.endswith(f" {offer}") for offer in signs.offers):
-        return False
-    if sentence.has(signs.contacted | signs.contact_words):
+    before = words[:verb]
+    while before and before[0] in signs.offer_openings:
+        before = before[1:]
+    if " ".join(before) not in signs.offers:
         return False
     place = verb + 1
     while place < len(words) and words[place] in signs.offer_fillers and place not in secrets:
         place += 1
-    if place not in secrets:
-        return False
     while place in secrets:
         place += 1
-    return place == len(words) or words[place] in signs.offer_endings
+    rest = Words(words=words[place:])
+    harmless = rest.starts(signs.offer_endings | signs.offer_fillers)
+    return len(harmless) == len(rest.words)
 
 
 def _unstarted_prompt(sentence: Words, signs: SecuritySigns) -> bool:

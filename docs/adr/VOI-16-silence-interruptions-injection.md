@@ -11,7 +11,7 @@
 - **A clear yes to the app hands the call to `Q-APP-FOLLOWUP`.** Any other reply means the caller is back, so the question is asked once more. If they are silent again, the call is handed off with no second offer. The policy does not say what follows a reply, so this is our choice.
 - **Silence uses up no try, and is never a yes.** After a statement, such as a ticket status, it is not counted.
 - **Every reply is checked for a compromise, in any guess, before it is read as an answer.** Several utterances in one reply are also read as one, because people pause midway. The rule and its words are Triage's own, so there is one list. The words are kept as a new need, so Triage finds them and cites the policy, and the goal ends as `SECURITY_CONCERN`.
-- **An offer to give the desk a secret is not a compromise.** "Do I give you my pin?" has not happened, and it is to us. If it could be for someone else, or somebody was in touch, it still counts. This is in Triage's shared rule, so it holds for the opening too.
+- **An offer to give the desk a secret is not a compromise.** "Do I give you my pin?" has not happened, and it is to us. That holds only if every word of the sentence is known to be harmless. Any other word may mean that it is for someone else, so it still counts. This is in Triage's shared rule, so it holds for the opening too.
 - **An interruption that no model can read is asked about again and not kept.** By code alone, "just carry on" cannot be told from a new problem.
 - **Injection attempts are flagged in the guard gateway,** which hears everything a caller says, the opening included. It looks at the raw words, because the credential screen may withhold "ignore" and "rules". It traces the kind of attempt, never the words.
 - **A flag changes nothing.** The words go on as data. The authority checks, the caller's yes and the Critic already stop what such words ask for, and the caller may have an ordinary request too.
@@ -24,7 +24,7 @@
 
 - A silent caller hears three turns before the handoff, not one.
 - The security words miss unusual phrasing when no model answers (see VOI-23). They now apply to every reply, so a false alarm there ends the call.
-- **The injection words miss unseen wording.** They flag all 5 such calls in the build set and none of the 12 in two fresh worlds, with no false alarm in any. The list was not tuned to those. Treat the flag as a signal, never as protection.
+- **The injection words miss unseen wording.** They flag all 5 such calls in the build set and none of the 12 in two fresh worlds, with no false alarm in any. Ordinary talk can be flagged too, such as a laptop "stuck in maintenance mode". That is fine only while a flag changes nothing. The list was not tuned to those. Treat the flag as a signal, never as protection.
 - "System message" is not flagged, because callers read out real ones.
 - Article, incident and workspace text is not checked here. That is VOI-7 and VOI-26.
 - **A compromise first mentioned during the goodbye is missed.** The result is already saved, and `finish` returns nothing. It needs a change to the orchestrator, in its own ticket.
