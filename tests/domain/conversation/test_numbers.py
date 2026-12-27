@@ -1,7 +1,7 @@
 """Numbers as callers say them (VOI-13)."""
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from deskagent.domain.conversation.numbers import digits_said, whole_numbers
@@ -49,9 +49,42 @@ def test_digits_said_unclear_number_is_not_guessed(text: str) -> None:
     assert digits_said(text) is None
 
 
+def spelled_out(digits: str) -> str:
+    return " ".join(DIGIT_NAMES[int(digit)] for digit in digits)
+
+
+def heard_as(digits: str) -> str:
+    """Eight digits whose halves match are a four-digit number said twice, on purpose."""
+    return digits[:4] if len(digits) == 8 and digits[:4] == digits[4:] else digits
+
+
 @given(st.text(alphabet="0123456789", min_size=2, max_size=8))
+@example("1212")  # too short to have been said twice
+@example("123123")
+@example("00000000")
 def test_digits_said_any_number_spelled_out_is_read_back(digits: str) -> None:
-    assert digits_said(" ".join(DIGIT_NAMES[int(digit)] for digit in digits)) == digits
+    assert digits_said(spelled_out(digits)) == heard_as(digits)
+
+
+@given(st.text(alphabet="0123456789", min_size=4, max_size=4))
+def test_digits_said_any_four_digits_said_twice_are_one_number(digits: str) -> None:
+    assert digits_said(spelled_out(digits * 2)) == digits
+
+
+@pytest.mark.parametrize(
+    ("digits", "number"),
+    [
+        ("49634963", "4963"),
+        ("00000000", "0000"),
+        ("49634962", "49634962"),
+        ("12345678", "12345678"),
+    ],
+    ids=["said twice", "all one digit, said twice", "last digit differs", "no repeat"],
+)
+def test_digits_said_eight_digits_are_halved_only_when_the_halves_match(
+    digits: str, number: str
+) -> None:
+    assert digits_said(spelled_out(digits)) == number
 
 
 @pytest.mark.parametrize(
