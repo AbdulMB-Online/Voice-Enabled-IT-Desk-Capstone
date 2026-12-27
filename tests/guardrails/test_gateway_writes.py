@@ -972,3 +972,81 @@ async def test_a_write_whose_authority_could_not_be_checked_keeps_its_approvals(
     await writes(world).write(proposal)
 
     assert len(world.desk.writes) == 1
+
+
+# Lost access: DESK-ACCESS-2026 section 4 fixes the count, so the caller never states it
+
+
+ONE_LOST = REPORT.model_copy(update={"affected_count": 1})
+
+
+async def told_about(action: ConfirmableWrite, **told: Any) -> GuardedWorld:
+    world = await GuardedWorld().started()
+    await read_everything(world)
+    await world.facts(**told)
+    await world.agree(action)
+    await world.review(world.proposal(action))
+    return world
+
+
+async def test_a_report_of_one_about_a_confirmed_workspace_needs_no_stated_count() -> None:
+    world = await told_about(ONE_LOST, people=None, workspace="RES-1")
+
+    await writes(world).write(world.proposal(ONE_LOST))
+
+    assert len(world.desk.writes) == 1
+
+
+@pytest.mark.parametrize(
+    ("action", "told"),
+    [
+        (ONE_LOST, {"people": None}),
+        (ONE_LOST, {"people": None, "workspace": "RES-1", "status": DetailStatus.HEARD}),
+        (REPORT.model_copy(update={"affected_count": 2}), {"people": None, "workspace": "RES-1"}),
+        (INCIDENT.model_copy(update={"affected_count": 1}), {"people": None, "workspace": "RES-1"}),
+    ],
+)
+async def test_any_other_unstated_count_is_still_blocked(
+    action: ConfirmableWrite, told: dict[str, Any]
+) -> None:
+    world = await told_about(action, **told)
+
+    reason = await blocked(writes(world).write(world.proposal(action)))
+
+    assert (reason, world.desk.writes) == (BlockReason.UNKNOWN_NUMBER, [])
+
+
+async def test_a_confirmed_larger_count_is_not_overridden_by_the_policy_count() -> None:
+    world = await told_about(ONE_LOST, people=5, workspace="RES-1")
+
+    reason = await blocked(writes(world).write(world.proposal(ONE_LOST)))
+
+    assert (reason, world.desk.writes) == (BlockReason.UNKNOWN_NUMBER, [])
+
+
+async def with_no_record_holding_one(text: str) -> tuple[GuardedWorld, WriteProposal]:
+    """Record IDs such as RES-1 would themselves allow a 1, so only the incident's is learned."""
+    world = await GuardedWorld().started()
+    world.call._guard.outgoing.learn_records("INC-100")
+    proposal = world.proposal(ONE_LOST, text)
+    await world.facts(people=None, workspace="RES-9")
+    await world.agree(ONE_LOST)
+    await world.review(proposal)
+    return world, proposal
+
+
+async def test_the_policy_count_is_written_in_its_own_sentence() -> None:
+    world, proposal = await with_no_record_holding_one("People affected: 1.")
+
+    await writes(world).write(proposal)
+
+    assert len(world.desk.writes) == 1
+
+
+@pytest.mark.parametrize("text", ["There is 1 more thing.", "People affected: 1. And 1 other."])
+async def test_the_policy_count_is_allowed_nowhere_else(text: str) -> None:
+    world, proposal = await with_no_record_holding_one(text)
+
+    reason = await blocked(writes(world).write(proposal))
+
+    assert (reason, world.desk.writes) == (BlockReason.UNKNOWN_NUMBER, [])

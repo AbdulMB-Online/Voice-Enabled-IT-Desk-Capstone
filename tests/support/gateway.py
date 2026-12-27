@@ -154,6 +154,7 @@ class GuardedWorld:
         people: int | None = 3,
         status: DetailStatus = DetailStatus.CONFIRMED,
         deadline: str | None = None,
+        workspace: str | None = None,
     ) -> CallFacts:
         needs = Need.model_validate(
             {
@@ -161,6 +162,7 @@ class GuardedWorld:
                 "statement": "needs help",
                 "scope": _detail(people, status),
                 "deadline": _detail(deadline, status),
+                "resource": _detail(workspace, status),
             }
         )
         facts = CallFacts(

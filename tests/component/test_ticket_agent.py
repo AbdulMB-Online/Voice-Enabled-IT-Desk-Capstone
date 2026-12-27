@@ -583,3 +583,18 @@ async def test_send_never_repeats_a_check_that_failed() -> None:
     _, checks, sent = await send_when_the_check_fails()
 
     assert (checks, sent) == (["routing"] * 2, [])
+
+
+async def test_send_offers_plain_text_for_a_lost_access_report_with_no_stated_count() -> None:
+    world, _ = await signed_in()
+    await read_parties(world)
+    await world.ports(Agent.TRIAGE).incidents.incident(
+        world.context(Agent.TRIAGE), IncidentRef("INC-100")
+    )
+    action = ReportAction(incident_ref=IncidentRef("INC-100"), affected_count=1)
+    facts = await world.facts(people=None, workspace="RES-1")
+    proposal = world.proposal(action, "Report about 99887 things.")
+    await world.agree(action)
+    await world.review(proposal)
+
+    assert isinstance(await send(world, facts, proposal), Rebuild)

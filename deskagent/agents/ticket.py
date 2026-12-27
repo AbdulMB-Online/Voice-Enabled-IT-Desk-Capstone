@@ -32,6 +32,7 @@ from deskagent.contracts import (
     WriteProposal,
     Written,
 )
+from deskagent.domain.lost_report import one_lost_workspace
 from deskagent.domain.ticket.lookup import (
     ABSENT,
     UNKNOWN,
@@ -261,6 +262,8 @@ def _told_by_the_caller(facts: CallFacts, proposal: WriteProposal) -> bool:
     """The gateway also blocks a count or a deadline the caller never confirmed."""
     action = proposal.action
     need = next((n for n in facts.needs if n.number == proposal.need_number), None)
+    if one_lost_workspace(need, action):
+        return True
     if isinstance(action, IncidentAction | ReportAction):
         scope = need.scope if need else None
         return scope is not None and scope.confirmed and scope.value == action.affected_count
