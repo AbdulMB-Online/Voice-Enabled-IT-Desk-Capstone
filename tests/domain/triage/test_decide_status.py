@@ -139,7 +139,12 @@ def test_decide_status_on_an_open_ticket_proposes_a_note(state: str) -> None:
 
 def test_refuse_request_for_someone_else_by_a_registered_delegate_is_the_delegate_reason() -> None:
     decision = refuse_request_for_other(
-        EmployeeId("EMP-2"), employee(EmployeeId("EMP-1"), delegates=("EMP-2",)), real_book(), 1, 4
+        EmployeeId("EMP-2"),
+        employee(EmployeeId("EMP-1"), delegates=("EMP-2",)),
+        real_book(),
+        1,
+        4,
+        CaseType.SERVICE_REQUEST,
     )
 
     assert decision.reason is HandoffReason.DELEGATE_CANNOT_REQUEST
@@ -149,7 +154,9 @@ def test_refuse_request_for_someone_else_by_a_registered_delegate_is_the_delegat
     "target", [None, employee(EmployeeId("EMP-1"))], ids=["unknown", "no delegates"]
 )
 def test_refuse_request_for_someone_else_by_anyone_else_is_not_authorized(target: object) -> None:
-    decision = refuse_request_for_other(EmployeeId("EMP-2"), target, real_book(), 1, 4)  # type: ignore[arg-type]
+    decision = refuse_request_for_other(
+        EmployeeId("EMP-2"), target, real_book(), 1, 4, CaseType.SERVICE_REQUEST
+    )  # type: ignore[arg-type]
 
     assert decision.reason is HandoffReason.NOT_AUTHORIZED
 
@@ -157,7 +164,9 @@ def test_refuse_request_for_someone_else_by_anyone_else_is_not_authorized(target
 def test_refuse_request_for_someone_else_cites_the_delegate_rule_and_goes_to_the_app_queue() -> (
     None
 ):
-    decision = refuse_request_for_other(EmployeeId("EMP-2"), None, real_book(), 1, 4)
+    decision = refuse_request_for_other(
+        EmployeeId("EMP-2"), None, real_book(), 1, 4, CaseType.SERVICE_REQUEST
+    )
 
     assert ([rule.rule_id for rule in decision.rules], decision.queue) == (
         ["auth.5"],
@@ -168,6 +177,8 @@ def test_refuse_request_for_someone_else_cites_the_delegate_rule_and_goes_to_the
 def test_refuse_request_for_someone_else_with_a_blocked_rule_still_refuses() -> None:
     book = real_book(reword=("DESK-AUTH-2026", "5"))
 
-    decision = refuse_request_for_other(EmployeeId("EMP-2"), None, book, 1, 4)
+    decision = refuse_request_for_other(
+        EmployeeId("EMP-2"), None, book, 1, 4, CaseType.SERVICE_REQUEST
+    )
 
     assert (decision.queue, decision.rules) == ("Q-APP-FOLLOWUP", ())

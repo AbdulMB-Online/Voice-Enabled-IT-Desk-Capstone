@@ -32,7 +32,8 @@ def record_text(action: WriteAction, deadline: str | None = None) -> str:
         where = f"{action.service_id} at {action.site_id}"
         return f"Shared problem with {where}. People affected: {action.affected_count}."
     if isinstance(action, ReportAction):
-        return f"Report added to {action.incident_ref}. People affected: {action.affected_count}."
+        said = f"Report added to {action.incident_ref}. People affected: {action.affected_count}."
+        return said + _needed_by(deadline)
     raise ValueError("a handoff has no record text")
 
 

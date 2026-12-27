@@ -36,6 +36,7 @@ def refuse_request_for_other(
     book: PolicyBook,
     need_number: Count,
     facts_revision: Count,
+    case_type: CaseType,
 ) -> HandOff:
     """DESK-AUTH-2026 section 5: a delegate may not submit a request for the employee.
 
@@ -46,7 +47,7 @@ def refuse_request_for_other(
     rules = cite(book, ("auth.5",))
     return hand_off(
         book,
-        CaseType.SERVICE_REQUEST,
+        case_type,
         HandoffReason.DELEGATE_CANNOT_REQUEST if is_delegate else HandoffReason.NOT_AUTHORIZED,
         need_number,
         facts_revision,

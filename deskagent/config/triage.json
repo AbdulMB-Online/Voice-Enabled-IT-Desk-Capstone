@@ -9,6 +9,7 @@
   "status_words": ["status", "check", "update", "follow", "followup", "progress", "chase"],
   "access_words": ["access", "permission", "permissions", "join", "into"],
   "access_group": "GRP-ACCESS",
+  "iam_group": "GRP-IAM",
   "symptom_codes": [
     "sign_in_failure",
     "slow_response",

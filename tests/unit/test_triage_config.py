@@ -22,6 +22,7 @@ GOOD = {
     "status_words": ["status", "check"],
     "access_words": ["access"],
     "access_group": "GRP-ACCESS",
+    "iam_group": "GRP-IAM",
     "symptom_codes": ["slow_response"],
     "security": json.loads(DEFAULT_FILE.read_text(encoding="utf-8"))["security"],
 }

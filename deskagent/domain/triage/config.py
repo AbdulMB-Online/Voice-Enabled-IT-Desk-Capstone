@@ -14,5 +14,6 @@ class TriageConfig:
     status_words: frozenset[str]  # words that make a workspace-only need a status check
     access_words: frozenset[str]  # words that make it a request again, whatever else it says
     access_group: GroupId  # owns a new access request until it is fulfilled
+    iam_group: GroupId  # owns an incident ticket for access lost with no owner decision
     symptom_codes: frozenset[str]  # the kinds of fault two descriptions are compared by
     security: SecuritySigns  # what shows a compromise or asks for a reset
