@@ -26,6 +26,11 @@
     "hang", "hold", "moment", "minute", "second", "one", "mute", "muted", "signal", "lost",
     "dropped", "person", "someone", "actually", "instead", "have", "had", "got"
   ],
+  "trouble_signs": [
+    "keeps", "keep getting", "wont", "will not", "cannot", "stopped working", "not working",
+    "isnt working", "doesnt work", "does not work", "crashes", "crashing", "crashed", "freezes",
+    "freezing", "frozen", "fails", "failing", "failed", "error", "errors", "refuses", "very slow"
+  ],
   "reply_words": [
     "a", "an", "is", "it", "im", "i", "am", "me", "my", "we", "us", "of", "in", "at", "on", "to",
     "by", "be", "would", "thats", "there", "theres", "here", "so", "far", "now", "just", "only",

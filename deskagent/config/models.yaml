@@ -12,6 +12,9 @@ models:
   shortest_try_seconds: 0.5  # with less time left than this, a model is not asked
   probe_seconds: 20  # for the one request that checks each model at startup
   recordings_folder: evals/recordings
+  recording:  # one model on its own, with no caller waiting
+    deadline_seconds: 30
+    attempts: 3
   backoff:
     base_seconds: 0.25
     cap_seconds: 2

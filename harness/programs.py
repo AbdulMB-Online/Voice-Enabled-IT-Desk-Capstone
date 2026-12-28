@@ -59,6 +59,23 @@ def app(url: str, run_dir: Path, log: Path, *, mode: str, record_to: Path | None
         ).returncode
 
 
+def openings_app(
+    url: str, out: Path, log: Path, *, mode: str, model: str, recordings: Path
+) -> dict[str, Any] | None:
+    """What was read from each opening, or None when that could not be done."""
+    where = ["--mode", mode, "--service-url", url, "--model", model, "--out", str(out)]
+    where += ["--recordings", str(recordings.resolve())]
+    with log.open("w", encoding="utf-8") as output:
+        subprocess.run(
+            [sys.executable, "-m", "deskagent.cli", "read-openings", *where],
+            cwd=ROOT,
+            stdout=output,
+            stderr=output,
+            check=False,
+        )
+    return _read(out)
+
+
 def stand_ins(run_dir: Path) -> list[str]:
     held = _read(run_dir / "run.json")
     return list(held["stand_ins"]) if held is not None else []

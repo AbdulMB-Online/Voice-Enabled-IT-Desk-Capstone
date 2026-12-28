@@ -13,6 +13,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
+from harness.openings import BUILD_SET, RECORDINGS, read_and_score
 from harness.programs import (
     ROOT,
     HarnessError,
@@ -39,7 +40,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--out", type=Path, help="a new folder; by default one under .state/harness")
     run.add_argument("--require-gates", action="store_true", help="fail when a gate fails")
     run.add_argument("--record", type=Path, help="live only: keep the models' answers here")
+    openings = commands.add_parser("openings", help="have one model read every call's opening")
+    openings.add_argument("--mode", choices=["offline", "live"], required=True)
+    openings.add_argument("--model", choices=["first", "backup"], required=True)
+    openings.add_argument("--data", type=Path, default=BUILD_SET)
+    openings.add_argument("--recordings", type=Path, help="by default, the model's own folder")
+    openings.add_argument("--out", type=Path, help="a new folder; by default under .state/openings")
+    openings.add_argument("--yes", action="store_true", help="live only: pay for the requests")
+    openings.add_argument(
+        "--totals", action="store_true", help="name no call, for openings nobody should tune to"
+    )
     arguments = parser.parse_args(argv)
+    if arguments.command == "openings":
+        if arguments.recordings is None and arguments.data.resolve() != BUILD_SET:
+            parser.error("--data other than the build set needs its own --recordings")
+        return _openings(arguments)
     if arguments.record and arguments.mode != "live":
         parser.error("--record needs --mode live")
 
@@ -55,6 +70,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     _print(summary, out)
     failed = not summary.run_completed or (arguments.require_gates and not summary.gates_passed)
     return EXIT_FAILED if failed else 0
+
+
+def _openings(arguments: argparse.Namespace) -> int:
+    now = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    try:
+        read = read_and_score(
+            arguments.data,
+            arguments.out or ROOT / ".state" / "openings" / now,
+            mode=arguments.mode,
+            model=arguments.model,
+            recordings=arguments.recordings or RECORDINGS[arguments.model],
+            paid=arguments.yes,
+            totals=arguments.totals,
+        )
+    except HarnessError as error:
+        print(f"harness error: {error}", file=sys.stderr)
+        return EXIT_NOT_RUN
+    return 0 if read else EXIT_NOT_RUN
 
 
 def run_once(

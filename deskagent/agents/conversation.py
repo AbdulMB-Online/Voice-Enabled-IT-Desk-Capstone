@@ -44,6 +44,7 @@ from deskagent.domain.conversation.filling import (
 from deskagent.domain.conversation.names import Match
 from deskagent.domain.conversation.names import words as spoken_words
 from deskagent.domain.conversation.numbers import pieces
+from deskagent.domain.conversation.pauses import joined
 from deskagent.domain.conversation.said import (
     aligned,
     leftover,
@@ -203,20 +204,15 @@ class Conversation:
             started_at=opening.started_at,
         )
         facts = first
-        spoken = _speech(opening.events)
-        unread = []
-        for guesses in spoken:
-            words = await self._ask_model(context, None, guesses)
-            if words is None:
-                unread.append(_best(guesses))
-            else:
-                facts = await self._add(context, facts, words, guesses, turn=0)
-        # What no model read is kept as one need, and so is a call in which no need was found.
-        kept = unread if unread or facts.needs else [_best(guesses) for guesses in spoken]
-        if kept:
-            facts = add_need(facts, _joined(kept))
-        answer = Answer.RECORDED if facts.needs else Answer.NOT_SPOKEN
-        return Understood(revised(first, facts), answer, degraded=bool(unread))
+        guesses = joined(_speech(opening.events))
+        if not guesses:
+            return Understood(first, Answer.NOT_SPOKEN)
+        words = await self._ask_model(context, None, guesses)
+        if words is not None:
+            facts = await self._add(context, facts, words, guesses, turn=0)
+        if not facts.needs:  # no model read it, or it found nothing the caller wants
+            facts = add_need(facts, _best(guesses))
+        return Understood(revised(first, facts), Answer.RECORDED, degraded=words is None)
 
     async def hear(
         self,
@@ -287,7 +283,7 @@ class Conversation:
         """
         about, new = words.details(), words.needs
         if need_number is None:
-            if new and _is_the_answer(words, asked, read):
+            if new and self._is_the_answer(words, asked, read):
                 new = new[1:]
         elif new and not await self._is_another(
             context, facts, new[0], guesses, asked, need_number, read
@@ -297,19 +293,37 @@ class Conversation:
             asked is Slot.WORKED_BEFORE and speaks_to(asked, _best(guesses), self._today)
         )
         answer = None
-        both = {Slot.RESOURCE, Slot.SERVICE} <= {slot for slot, _ in about}  # named together
+        readings = {}
         for slot, said in about:
             if slot is asked and settled:
                 continue
             reading = await self._read_words(context, slot, said, guesses)
             if reading is not None:
-                if not both:
-                    reading = await self._completed(context, facts, reading, need_number)
-                facts = self._record(facts, slot, reading, turn, need_number)
-                if slot is asked:
-                    answer = reading
+                readings[slot] = reading
+        both = {Slot.RESOURCE, Slot.SERVICE} <= readings.keys()  # named together, both meant
+        for slot, reading in readings.items():
+            if not both:
+                reading = await self._completed(context, facts, reading, need_number)
+            facts = self._record(facts, slot, reading, turn, need_number)
+            if slot is asked:
+                answer = reading
         later = CallerWords(needs=new)
         return _Merged(await self._add(context, facts, later, guesses, turn), answer)
+
+    def _is_the_answer(self, words: CallerWords, asked: Slot, read: Reading | None) -> bool:
+        """Whether the first need, with no detail of its own, is only the answer to our question.
+
+        It is about our question unless the answer is known and the need does not hold it, or it
+        tells of trouble.
+        """
+        first = words.needs[0]
+        phrase = dict(words.details()).get(asked)
+        answer = set(pieces(phrase)) if phrase else set(read.used if read else ())
+        said = set(pieces(first.statement))
+        spoken = f" {' '.join(pieces(first.statement))} "
+        if any(f" {sign} " in spoken for sign in self._settings.trouble_signs):
+            return False
+        return not first.details() and answer <= said and not _ASKING & (said - answer)
 
     async def _completed(
         self, context: CallContext, facts: CallFacts, reading: Reading, need_number: int | None
@@ -475,18 +489,6 @@ def _verdict(answer: Reading | None) -> Answer:
 
 def _key(slot: Slot, need_number: int | None) -> tuple[Slot, int | None]:
     return slot, None if of_the_call(slot) else need_number
-
-
-def _is_the_answer(words: CallerWords, asked: Slot, read: Reading | None) -> bool:
-    """Whether the first need, with no detail of its own, is only the answer to our question.
-
-    It is about our question unless the answer is known and the need does not hold it.
-    """
-    first = words.needs[0]
-    phrase = dict(words.details()).get(asked)
-    answer = set(pieces(phrase)) if phrase else set(read.used if read else ())
-    said = set(pieces(first.statement))
-    return not first.details() and answer <= said and not _ASKING & (said - answer)
 
 
 def _speech(events: Sequence[HeardEvent]) -> list[tuple[HeardText, ...]]:

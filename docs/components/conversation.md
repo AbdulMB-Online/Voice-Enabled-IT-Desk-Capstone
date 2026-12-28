@@ -106,7 +106,7 @@ A failed lookup raises a `PortError` and changes nothing. A model that is down, 
 ## Who reads what
 
 1. Code reads a reply about one detail. If words are left over that are neither the answer nor filler, the model reads it too.
-2. The model reads every opening. It returns words, never an ID, using the prompt `deskagent/prompts/read_caller.v1.md`, pinned in `prompts.lock`.
+2. The model reads every opening. Pieces with pauses between them are joined first (`domain/conversation/pauses.py`): the likeliest guess of each, then the others, one at a time. It returns words, never an ID, using the prompt `deskagent/prompts/read_caller.v1.md`, pinned in `prompts.lock`.
 3. Code drops anything the model returns that is not in a guess, word for word, then looks it up. A detail of more than `maximum_detail_words` words (100) is dropped too, and asked for.
 4. A need's statement has to be in the likeliest guess, because Triage classifies from it. Otherwise the whole likeliest guess is kept.
 
@@ -116,9 +116,9 @@ A failed lookup raises a `PortError` and changes nothing. A model that is down, 
 | `service` when the caller names a workspace | Both are recorded. Its runners-up are under `resource` |
 | `employee_id`, `principal` by number | A number the directory knows. A less likely guess is not used once a likelier one ruled a number out |
 | `ticket_ref` | The digits with `ticket_prefix`, from `minimum_ticket_digits` to `maximum_ticket_digits` of them. A year is not a reference. Conversation cannot check that the ticket exists |
-| `scope` | People affected, counting the caller. A number that is not about people, such as a floor, or that the caller denies ("not ten people"), is unclear |
+| `scope` | People affected, counting the caller. "The two of us and three others" is 5, and unclear if it is not certain that the others are affected. A number that is not about people, such as a floor, or that the caller denies ("not ten people"), is unclear |
 | `deadline` | A time with am, pm or noon. A range, or "after three pm", is unclear. So is a time in the same clause as another day ("three pm tomorrow"), because the facts hold no day. The day the call started, by weekday or date, is today |
-| `worked_before` | Yes or no, or words such as "it worked yesterday". Unclear if the two disagree, or if there is doubt before the answer or directly on it. "No idea what happened" is not about the answer |
+| `worked_before` | Yes or no, or words such as "it worked yesterday". Unclear if the yes or no is about the fault ("no, this has never happened before"), if the two disagree, or if there is doubt before the answer or directly on it. "No idea what happened" is not about the answer |
 | `symptom` | The caller's words, unless they only say "I don't know" |
 
 A less likely guess is used only when no likelier one said anything about the detail: "just me" never overrides "not just me".
@@ -155,10 +155,13 @@ Of the reading:
 
 Words that show doubt ("I don't think it's just me") are unclear, never an answer. So is a request that is "for me" when somebody else is mentioned, or a name of which only a shared word was said.
 
-- One request split by a pause in the opening becomes two needs. The fix changes what the model is given, so it waits for the real-model test.
-- "The two of us and three others" is counted as 2, and "no, this has never happened before" is read as never having worked.
-- A second problem said along with a location can be lost if the model gives it no details.
-- A workspace and a service can mismatch when both are named and one is ruled out.
+Each of these stays because the caller is asked again or hears a read-back, unless it says otherwise ([VOI-29](../adr/VOI-29-real-model-openings.md)).
+
+- When no model answers, an opening said in pieces is kept whole, as one need.
+- A second problem said along with a location, that the model gives no details, is kept only if it holds one of the `trouble_signs` in `conversation.json` or a word of asking. Otherwise it is lost, and nothing asks for it again.
+- "No, I never had this before" is read as never having worked: "this" may be the fault or the access.
+- Six build-set names are misheard as another real one, or two buildings are said: workspaces in B043, B224, B287, B319 and B343, and the building in B186. The read-back puts them right.
+- Comparing a very long symptom takes up to 0.8 s and holds up other calls meanwhile. `maximum_detail_words` limits it.
 - A known problem mentioned again without its workspace or service ("it's still freezing") becomes a new need.
 - "As soon as possible" and "tomorrow" are not clock times, so the caller is asked again.
 - A name search stops after `maximum_searches` lookups for one reply (40). Build-set answers need 16 at most.
@@ -173,6 +176,7 @@ Words that show doubt ("I don't think it's just me") are unclear, never an answe
 |---|---|
 | `domain/conversation/names.py` | How alike two names are, and ranking |
 | `domain/conversation/numbers.py`, `details.py` | Numbers, counts, times, levels, yes or no |
+| `domain/conversation/pauses.py` | Joins an opening said in pieces |
 | `domain/conversation/days.py` | Whether a time is on another day than the call |
 | `domain/conversation/places.py` | Whether a building was put in another site |
 | `domain/conversation/wording.py` | Whether nearby words rule an answer out or leave it open |
@@ -196,4 +200,4 @@ Words that show doubt ("I don't think it's just me") are unclear, never an answe
 
 `tests/component/test_fresh_world.py` runs a whole queue in wording held back from the build set, with no model. Never copy its phrases into the code, the config or a test.
 
-`tests/component/test_conversation_build_set.py` puts every spoken answer in the build set through the agent, behind the guard gateway and with no model. The model's reading of the openings is tested only on the scripted model until VOI-7 can record real answers.
+`tests/component/test_conversation_build_set.py` puts every spoken answer in the build set through the agent, behind the guard gateway and with no model. The model's reading of the openings is tested only on the scripted model until real answers are recorded. The command for that is in [llm.md](llm.md#one-model-on-the-openings).

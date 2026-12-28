@@ -3,7 +3,7 @@
 import logging
 import sys
 import threading
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -23,11 +23,18 @@ from deskagent.adapters.files import (
     run_lock,
     write_traces,
 )
-from deskagent.adapters.llm.opening import ModelCheck, ModelsNotReady, check_models, open_models
+from deskagent.adapters.llm.opening import (
+    ModelCheck,
+    ModelsNotReady,
+    check_models,
+    open_models,
+    open_one_model,
+)
 from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
 from deskagent.adapters.postgres import DatabaseNotReady, init_database, open_stores
 from deskagent.adapters.redaction import make_redactor
+from deskagent.agents.conversation import Understood
 from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.critic import Critic
 from deskagent.agents.critic_config import load_critic_config
@@ -36,7 +43,7 @@ from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.spoken_config import Spoken, load_spoken
 from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
-from deskagent.contracts import Agent, QueueId, RunInfo
+from deskagent.contracts import Agent, CallId, ModelRole, ModelTrace, QueueId, RunInfo
 from deskagent.domain.conversation.config import ConversationSettings
 from deskagent.domain.critic.config import CriticConfig
 from deskagent.domain.triage.config import TriageConfig
@@ -50,6 +57,7 @@ from deskagent.observability.persistence_report import PersistenceReport, RunHis
 from deskagent.observability.resilience_report import ResilienceReport
 from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.handoff_review import HandoffReview
+from deskagent.orchestration.openings import read_openings
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport, refuse_worked_service
 from deskagent.orchestration.recovery import InterruptedCalls
@@ -64,6 +72,7 @@ from deskagent.ports import (
     ServicePorts,
     StorePorts,
     StoreUnavailable,
+    WriteJournal,
 )
 from deskagent.resilience.service import ServiceResilience
 from deskagent.settings import Settings, secret_values
@@ -74,12 +83,14 @@ __all__ = [
     "DeskTeam",
     "ModelCheck",
     "ModelsNotReady",
+    "OpeningsRead",
     "Worked",
     "bootstrap",
     "check_models",
     "init_database",
     "make_runner",
     "open_backing",
+    "read_call_openings",
     "work_queue",
 ]
 
@@ -311,6 +322,59 @@ async def _export_traces(backing: Backing, kept: RunFolder) -> None:
         backing.persistence.left_to_finish(_NOT_EXPORTED)
 
 
+@dataclass(frozen=True)
+class OpeningsRead:
+    """What one model made of every opening."""
+
+    calls: Mapping[CallId, Understood | None]
+    models: ModelUse
+    late: int  # answers that a call would not have waited for
+
+
+async def read_call_openings(settings: Settings, place: int, recordings: Path) -> OpeningsRead:
+    """Reads each opening with one of Conversation's models, by its place in the list.
+
+    A live run asks only for what is not in the folder yet, and keeps the answers there. The
+    call records stay in memory, whichever database is configured.
+    """
+    in_memory = settings.database.model_copy(update={"url": None, "trace_reader_url": None})
+    settings = settings.model_copy(update={"database": in_memory})
+    role = ModelRole.CONVERSATION
+    async with open_backing(settings) as backing:
+        queue, stores = backing.service.queue, backing.stores
+        await refuse_worked_service(queue, settings.calls.at_once)
+        models = ModelReport(stores.traces, backing.clock)
+        async with open_one_model(
+            settings, role, place, models, backing.listener, recordings
+        ) as llm:
+            calls = await read_openings(
+                queue,
+                _gateway(backing, stores.journal),
+                llm,
+                load_settings(),
+                settings.calls.at_once,
+            )
+        allowed = 1000 * settings.models.roles.of(role).seconds_for(place)
+        took = [
+            event.duration_ms or 0
+            for event in await stores.trace_reads.all_events()
+            if isinstance(event.detail, ModelTrace) and event.detail.model is not None
+        ]
+    return OpeningsRead(calls, models.use, sum(each > allowed for each in took))
+
+
+def _gateway(backing: Backing, journal: WriteJournal) -> GuardGateway:
+    return GuardGateway(
+        backing.service,
+        journal=journal,
+        tracer=backing.tracer,
+        persistence=backing.persistence,
+        screen_events=screen_events,
+        resend=backing.resilience.resend,
+        injection=load_injection_signs(),
+    )
+
+
 async def make_runner(
     settings: Settings, backing: Backing, team: AgentTeam, kept: RunFolder
 ) -> QueueRunner:
@@ -321,15 +385,7 @@ async def make_runner(
     def book_for(started_at: datetime) -> PolicyBook:
         return PolicyBook.for_call(snapshot, rules, started_at)
 
-    gateway = GuardGateway(
-        service,
-        journal=kept.journal,
-        tracer=backing.tracer,
-        persistence=backing.persistence,
-        screen_events=screen_events,
-        resend=backing.resilience.resend,
-        injection=load_injection_signs(),
-    )
+    gateway = _gateway(backing, kept.journal)
     review = HandoffReview(kept.unconfirmed)
     orchestrator = Orchestrator(
         gateway=gateway,

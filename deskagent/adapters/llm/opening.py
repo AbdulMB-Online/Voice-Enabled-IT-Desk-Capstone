@@ -7,7 +7,7 @@ no model that answers.
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,7 +28,13 @@ from deskagent.adapters.llm.provider import (
     ReplyUnusable,
     ask_within,
 )
-from deskagent.adapters.llm.recordings import RecordedLLM, Recorder, load_recordings
+from deskagent.adapters.llm.recordings import (
+    RecordedLLM,
+    Recorder,
+    Recording,
+    RecordingLLM,
+    load_recordings,
+)
 from deskagent.adapters.llm.reply_schema import strict_schema
 from deskagent.adapters.llm.requests import RequestBook
 from deskagent.contracts import Contract, ModelRole
@@ -37,7 +43,15 @@ from deskagent.ports import LLMPort
 from deskagent.resilience.breaker import Breaker
 from deskagent.resilience.cooldown import Cooldown
 from deskagent.resilience.events import ResilienceListener
-from deskagent.settings import AzureSettings, ConfigError, Mode, Provider, Settings
+from deskagent.settings import (
+    AzureSettings,
+    ConfigError,
+    Effort,
+    Mode,
+    ModelsSettings,
+    Provider,
+    Settings,
+)
 
 READY_PROMPT = "ready"
 _READY_TOKENS = 1000  # what the model thinks counts too
@@ -92,6 +106,52 @@ async def open_models(
         yield _fallback(settings, models, prompts, report, listener, recorder)
 
 
+@asynccontextmanager
+async def open_one_model(
+    settings: Settings,
+    role: ModelRole,
+    place: int,
+    report: ModelReport,
+    listener: ResilienceListener,
+    folder: Path,
+) -> AsyncIterator[LLMPort]:
+    """One of a role's models, never its backup, and only for what is not in the folder yet.
+
+    Raises ConfigError or ModelsNotReady when the model cannot be used.
+    """
+    prompts = PromptBook.load()
+    held = dict(load_recordings(folder))
+    replay = RecordedLLM(RequestBook(prompts), held, report)
+    if settings.mode is Mode.OFFLINE:
+        yield replay
+        return
+    chosen = settings.models.roles.of(role).models[place]
+    recorder = _recorder(folder, held)
+    async with _connected(settings, [(chosen.provider, chosen.model)]) as models:
+        (model,) = models.values()
+        await _require(settings, model, prompts)
+        rules, timer = settings.models, SystemTimer()
+        plan = RolePlan(
+            candidates=(_candidate(rules, model, chosen.effort, timer, listener),),
+            deadline_seconds=rules.recording.deadline_seconds,
+            reserve_seconds=0.0,
+            shortest_try_seconds=rules.shortest_try_seconds,
+            attempts=rules.recording.attempts,
+            max_output_tokens=rules.roles.of(role).max_output_tokens,
+        )
+        asked = FallbackLLM(
+            requests=RequestBook(prompts),
+            plans={role: plan},
+            backoff=rules.backoff,
+            timer=timer,
+            chance=SystemChance(),
+            report=report,
+            listener=listener,
+            recorder=recorder,
+        )
+        yield RecordingLLM(RequestBook(prompts), held, replay, asked)
+
+
 async def check_models(settings: Settings) -> ModelCheck:
     if settings.mode is Mode.OFFLINE:
         raise ConfigError("an offline run asks no model, so there is none to check")
@@ -99,21 +159,25 @@ async def check_models(settings: Settings) -> ModelCheck:
         return await _check(settings, models, PromptBook.load())
 
 
-def _recorder(folder: Path) -> Recorder:
+def _recorder(folder: Path, held: dict[str, Recording] | None = None) -> Recorder:
     try:
         folder.mkdir(parents=True, exist_ok=True)
     except OSError:
         raise ConfigError("the folder for recordings cannot be written") from None
-    return Recorder(folder)
+    return Recorder(folder, held)
 
 
 @asynccontextmanager
-async def _connected(settings: Settings) -> AsyncIterator[_Models]:
-    """Every model that some role may use, once each."""
-    choices = dict.fromkeys(
-        (choice.provider, choice.model)
-        for role in ModelRole
-        for choice in settings.models.roles.of(role).models
+async def _connected(
+    settings: Settings, only: Sequence[tuple[Provider, str]] = ()
+) -> AsyncIterator[_Models]:
+    """Every model that some role may use, once each, or only the ones named."""
+    choices = only or list(
+        dict.fromkeys(
+            (choice.provider, choice.model)
+            for role in ModelRole
+            for choice in settings.models.roles.of(role).models
+        )
     )
     async with cloud_http() as http:
         models: dict[tuple[Provider, str], _Model] = {}
@@ -146,14 +210,7 @@ def _on_azure(http: httpx2.AsyncClient, settings: AzureSettings, size: str) -> _
 
 async def _check(settings: Settings, models: _Models, prompts: PromptBook) -> ModelCheck:
     """All at once, so the slowest model sets how long it takes."""
-    request = ModelRequest(
-        system=prompts.get(READY_PROMPT).text,
-        user=json.dumps({}),
-        schema_name=READY_PROMPT,
-        schema=strict_schema(_Ready),
-        effort="low",
-        max_output_tokens=_READY_TOKENS,
-    )
+    request = _ready_request(prompts)
     seconds = settings.models.probe_seconds
     asked = [_problem_with(model.provider, request, seconds) for model in models.values()]
     problems = dict(zip(models, await asyncio.gather(*asked), strict=True))
@@ -163,6 +220,17 @@ async def _check(settings: Settings, models: _Models, prompts: PromptBook) -> Mo
         if all(problems[c.provider, c.model] for c in settings.models.roles.of(role).models)
     )
     return ModelCheck({models[key].name: problem for key, problem in problems.items()}, without)
+
+
+def _ready_request(prompts: PromptBook) -> ModelRequest:
+    return ModelRequest(
+        system=prompts.get(READY_PROMPT).text,
+        user=json.dumps({}),
+        schema_name=READY_PROMPT,
+        schema=strict_schema(_Ready),
+        effort="low",
+        max_output_tokens=_READY_TOKENS,
+    )
 
 
 async def _problem_with(
@@ -178,6 +246,13 @@ async def _problem_with(
     return None
 
 
+async def _require(settings: Settings, model: _Model, prompts: PromptBook) -> None:
+    request = _ready_request(prompts)
+    problem = await _problem_with(model.provider, request, settings.models.probe_seconds)
+    if problem is not None:
+        raise ModelsNotReady(f"{model.name} cannot be recorded: {problem}")
+
+
 def _require_a_model_for_each_role(check: ModelCheck) -> None:
     failed = {name: problem for name, problem in check.problems.items() if problem is not None}
     for name, problem in failed.items():
@@ -186,6 +261,22 @@ def _require_a_model_for_each_role(check: ModelCheck) -> None:
         roles = ", ".join(role.value for role in check.roles_without_a_model)
         reasons = "; ".join(f"{name}: {problem}" for name, problem in failed.items())
         raise ModelsNotReady(f"no working model for: {roles} ({reasons})")
+
+
+def _candidate(
+    rules: ModelsSettings,
+    model: _Model,
+    effort: Effort,
+    timer: SystemTimer,
+    listener: ResilienceListener,
+) -> Candidate:
+    return Candidate(
+        name=model.name,
+        provider=model.provider,
+        effort=effort,
+        breaker=Breaker(model.name, rules.breaker, timer, listener),
+        cooldown=Cooldown(rules.cooldown, timer),
+    )
 
 
 def _fallback(

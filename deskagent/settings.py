@@ -177,6 +177,12 @@ class RoleSettings(Section):
     max_output_tokens: PositiveInt
     models: Annotated[tuple[ModelChoice, ...], Field(min_length=2)]  # one and a fallback
 
+    def seconds_for(self, place: int) -> float:
+        """How long the model in this place may take, if those before it used all their time."""
+        if place:
+            return self.fallback_reserve_seconds
+        return self.deadline_seconds - self.fallback_reserve_seconds * (len(self.models) - 1)
+
     @model_validator(mode="after")
     def _the_fallback_is_another_model(self) -> Self:
         used = [(choice.provider, choice.model) for choice in self.models]
@@ -198,10 +204,18 @@ class RolesSettings(Section):
         return settings
 
 
+class RecordingSettings(Section):
+    """For recording one model's answers. No caller is waiting, so it may take longer."""
+
+    deadline_seconds: PositiveFloat
+    attempts: PositiveInt
+
+
 class ModelsSettings(Section):
     shortest_try_seconds: PositiveFloat  # a model is not asked with less time than this
     probe_seconds: PositiveFloat
     recordings_folder: Path
+    recording: RecordingSettings
     backoff: BackoffSettings
     cooldown: CooldownSettings
     breaker: BreakerRules

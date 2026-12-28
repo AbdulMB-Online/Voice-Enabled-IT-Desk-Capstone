@@ -82,7 +82,7 @@ class QueueRunner:
         async def finish(status: CallStatus) -> None:
             await self._finish(status, held.get(status.call_id))
 
-        await _few_at_a_time(self._at_once, statuses, finish)
+        await few_at_a_time(self._at_once, statuses, finish)
         return await self._report(calls, cut_short)
 
     async def _finish(self, status: CallStatus, held: CallCheckpoint | None) -> None:
@@ -140,12 +140,12 @@ async def _statuses(queue: CallQueue, calls: Iterable[CallInfo], at_once: int) -
         return await queue.status(CallContext(call_id=call.call_id, client=Agent.ORCHESTRATOR))
 
     try:
-        return await _few_at_a_time(at_once, calls, status)
+        return await few_at_a_time(at_once, calls, status)
     except ExceptionGroup as errors:
         raise errors.exceptions[0] from None
 
 
-async def _few_at_a_time(
+async def few_at_a_time(
     at_once: int, items: Iterable[ItemT], work: Callable[[ItemT], Awaitable[ResultT]]
 ) -> list[ResultT]:
     slots = asyncio.Semaphore(at_once)

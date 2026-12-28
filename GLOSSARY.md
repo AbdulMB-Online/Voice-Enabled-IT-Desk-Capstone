@@ -224,6 +224,14 @@ _Avoid_: **Ordinary refusal**
 A rest for one model after its provider said it was asked too often. It is not a **Breaker**, which watches for **Transport failures**.
 _Avoid_: outage, attempt limit, which is the identity service's
 
+**Opening**:
+What the caller says before the desk asks anything. One opening can hold several needs, or be said in pieces with pauses between them.
+_Avoid_: greeting, first turn
+
+**Held-back openings**:
+Openings in wording kept out of the build set. They show whether a change helps in general, so only totals are looked at.
+_Avoid_: test set, holdout, which is the client's
+
 **Recording**:
 A real model's answer to one exact request, kept so it can be replayed without a model.
 _Avoid_: scripted answer, which a person wrote

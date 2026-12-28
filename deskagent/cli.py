@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import json
 import logging
 import shutil
 import sys
@@ -15,6 +16,7 @@ from deskagent.bootstrap import (
     bootstrap,
     check_models,
     init_database,
+    read_call_openings,
     work_queue,
 )
 from deskagent.observability.model_report import ModelUse
@@ -27,6 +29,7 @@ UNCONFIRMED = "unconfirmed_handoffs.json"  # in the run folder
 EXIT_UNFINISHED = 1  # a call has no result or is still open, or --out could not be written
 EXIT_BAD_CONFIG = 2  # nothing was worked
 EXIT_STOPPED = 130  # Ctrl-C, as a shell reports it
+_PLACES = {"first": 0, "backup": 1}  # in the list of Conversation's models
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -42,6 +45,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run(settings, arguments)
     if arguments.command == "check-models":
         return _check_models(settings)
+    if arguments.command == "read-openings":
+        return _read_openings(settings, arguments)
     if arguments.command == "init-db":
         return _init_db(settings)
     logging.getLogger("deskagent").info(
@@ -61,7 +66,16 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     database = commands.add_parser(
         "init-db", help="make the database's tables, or bring them up to date, and stop"
     )
-    for command in (check, models, run, database):
+    openings = commands.add_parser(
+        "read-openings",
+        help="read only the opening of each call with one model. Live, new answers are paid for",
+    )
+    openings.add_argument("--model", choices=tuple(_PLACES), required=True)
+    openings.add_argument(
+        "--recordings", type=Path, required=True, help="replay from here, and record here if live"
+    )
+    openings.add_argument("--out", type=Path, required=True, help="write what was read here")
+    for command in (check, models, run, database, openings):
         command.add_argument("--mode", help="offline, live or deployed (or set DESK_MODE)")
         command.add_argument("--service-url", help="the desk service (or set DESK_SERVICE__URL)")
     run.add_argument(
@@ -92,6 +106,34 @@ def _check_models(settings: Settings) -> int:
         print(f"no working model for: {roles}", file=sys.stderr)
         return EXIT_BAD_CONFIG
     return 0
+
+
+def _read_openings(settings: Settings, arguments: argparse.Namespace) -> int:
+    place = _PLACES[arguments.model]
+    try:
+        read = asyncio.run(read_call_openings(settings, place, arguments.recordings))
+        calls = {
+            call: None
+            if understood is None
+            else {"facts": understood.facts.model_dump(mode="json")}
+            for call, understood in read.calls.items()
+        }
+        held = {"calls": calls, "models": read.models.as_dict(), "late": read.late}
+        arguments.out.write_text(json.dumps(held, indent=1) + "\n", encoding="utf-8")
+    except ConfigError as error:
+        print(f"config error: {error}", file=sys.stderr)
+        return EXIT_BAD_CONFIG
+    except (QueueAlreadyWorked, ModelsNotReady, PortError) as error:
+        print(f"run error: {error}", file=sys.stderr)
+        return EXIT_BAD_CONFIG
+    except OSError:
+        print("run error: --out cannot be written", file=sys.stderr)
+        return EXIT_BAD_CONFIG
+    except KeyboardInterrupt:
+        print("stopped: run it again to go on with what is not recorded yet", file=sys.stderr)
+        return EXIT_STOPPED
+    _print_model_use(read.models)
+    return EXIT_UNFINISHED if None in calls.values() else 0
 
 
 def _init_db(settings: Settings) -> int:

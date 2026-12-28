@@ -21,4 +21,5 @@ class ConversationSettings:
     longest_unlisted_yes: int  # words. A longer reply to a read-back brings news
     minimum_ticket_digits: int  # fewer are not a reference: "three days ago"
     app_reply_words: frozenset[str]  # all that a reply about only the app, or the line, holds
+    trouble_signs: frozenset[str]  # words or phrases that say something is going wrong
     reply_words: frozenset[str]  # ordinary words that add nothing to an answer
