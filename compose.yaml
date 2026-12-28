@@ -1,0 +1,24 @@
+# PostgreSQL for the desk's own records. The desk also runs without it: docs/components/database.md
+#   docker compose up -d --wait db        (passwords come from .env)
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: deskagent
+      POSTGRES_USER: deskagent_admin
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?set it in .env}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?set it in .env}
+      DB_TRACE_READER_PASSWORD: ${DB_TRACE_READER_PASSWORD:?set it in .env}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"  # this machine only
+    volumes:
+      - desk-data:/var/lib/postgresql/data
+      - ./docker/create-logins.sh:/docker-entrypoint-initdb.d/create-logins.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --host 127.0.0.1 --username deskagent_admin --dbname deskagent"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+volumes:
+  desk-data:

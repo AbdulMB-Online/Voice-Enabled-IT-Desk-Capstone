@@ -7,6 +7,7 @@ dependencies = [
     "anthropic[bedrock]>=2.25.0",
     "httpx>=0.29.0",
     "openai>=3.76.1",
+    "psycopg[binary,pool]>=3.2",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.5",
@@ -51,7 +52,8 @@ testpaths = ["tests", "evals/policy_set"]
 pythonpath = ["tests", "."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-q --strict-markers"
+addopts = "-q --strict-markers -m 'not database'"
+markers = ["database: needs the database that `make check-db` starts"]
 
 [tool.coverage.run]
 source = ["deskagent"]
@@ -116,6 +118,7 @@ forbidden_modules = [
     "openai",
     "pipecat",
     "psycopg",
+    "psycopg_pool",
     "requests",
 ]
 

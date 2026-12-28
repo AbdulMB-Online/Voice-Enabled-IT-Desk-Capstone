@@ -1,5 +1,6 @@
 """The records anyone in the app may read: directory, catalog, knowledge and policies."""
 
+from deskagent.adapters.dependency_walk import walk
 from deskagent.adapters.mock_service.client import ServiceClient
 from deskagent.contracts import (
     Article,
@@ -9,6 +10,7 @@ from deskagent.contracts import (
     BuildingId,
     Component,
     ComponentId,
+    Dependencies,
     Employee,
     EmployeeId,
     EmployeeMatches,
@@ -101,6 +103,10 @@ class ServiceCatalog:
 
     async def component(self, context: RequestContext, component_id: ComponentId) -> Component:
         return await self._client.get(context, Component, "components", component_id)
+
+    async def dependencies(self, context: RequestContext, service_id: ServiceId) -> Dependencies:
+        service = await self.service(context, service_id)
+        return await walk(service, lambda part: self.component(context, part))
 
     async def search_resources(self, context: RequestContext, name: str) -> ResourceMatches:
         return await self._client.get(context, ResourceMatches, "resources", query={"name": name})

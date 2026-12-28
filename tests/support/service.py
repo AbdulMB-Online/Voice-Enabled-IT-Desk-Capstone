@@ -7,7 +7,10 @@ from contextlib import AbstractAsyncContextManager, contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from deskagent.adapters.clock import SystemClock
+from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
+from deskagent.observability.tracer import Tracer
 from deskagent.ports import Chance, ServicePorts, Timer
 from deskagent.resilience.events import ResilienceListener
 from deskagent.resilience.service import ServiceResilience
@@ -77,7 +80,8 @@ def resilience_for(
 def connected(url: str, read_timeout: float = 10) -> AbstractAsyncContextManager[ServicePorts]:
     """The real adapters for a service at this address, with retries and a breaker of their own."""
     settings = service_settings(url, read_timeout)
-    return service_ports(settings, resilience_for(settings))
+    tracer = Tracer(MemoryStores().ports().traces, SystemClock())
+    return service_ports(settings, resilience_for(settings), tracer)
 
 
 @contextmanager

@@ -55,6 +55,7 @@ from deskagent.contracts.enums import (
     Outcome,
     PushResult,
     RecordKind,
+    ReplyKind,
     ResilienceEvent,
     Slot,
     StepKind,
@@ -187,6 +188,7 @@ from deskagent.contracts.submission import (
     SubmissionEntry,
 )
 from deskagent.contracts.traces import (
+    GraphTrace,
     GuardTrace,
     ModelTrace,
     RequestTrace,
@@ -294,6 +296,7 @@ __all__ = [
     "Goal",
     "GoalEnd",
     "GoalResult",
+    "GraphTrace",
     "Group",
     "GroupId",
     "GuardTrace",
@@ -353,6 +356,7 @@ __all__ = [
     "Record",
     "RecordKind",
     "RedactedText",
+    "ReplyKind",
     "ReportAction",
     "ReportId",
     "RequestContext",

@@ -21,11 +21,11 @@ uv run python -m deskagent.cli run ... --run-dir SAME_DIR --recover     # after 
 
 If the service stops answering, calls not yet started wait for it, for up to 5 minutes in all ([resilience](resilience.md)). After that they are left unfinished and the run exits 1: run again with `--recover` once the service is back.
 
-The harness writes to `.state/harness/<time>/`. Read `summary.json` first: it keeps `run_completed` apart from `gates_passed` and names the stand-ins. Recovery needs the run folder and the service state of the run it finishes, and refuses a folder that knows nothing of the calls already started. A run folder that another run is using is refused too.
+The harness writes to `.state/harness/<time>/`. Read `summary.json` first: it keeps `run_completed` apart from `gates_passed`, names any stand-ins, and says whether the history is complete. Recovery needs the run folder and the service state of the run it finishes, and refuses a folder that knows nothing of the calls already started. A run folder that another run is using is refused too.
 
 ## Plugging in your agent
 
-The interfaces are in `deskagent/ports/agents.py`. Your agent is made once for each call from a `CallSetup`, and holds only its own guarded ports. Replace the stand-in in `DeskTeam` in `bootstrap.py`, and take its name out of `stand_ins`.
+The interfaces are in `deskagent/ports/agents.py`. Your agent is made once for each call from a `CallSetup`, and holds only its own guarded ports. `DeskTeam` in `bootstrap.py` makes them all, and none is standing in any more.
 
 | Agent | Methods | Ticket |
 |---|---|---|
@@ -33,7 +33,7 @@ The interfaces are in `deskagent/ports/agents.py`. Your agent is made once for e
 | Identity | `identify` | VOI-15 |
 | Triage | `urgent`, `decide` | plugged in |
 | Ticket | `propose`, `send`, `hand_off` | plugged in |
-| Critic | `review` | VOI-10 |
+| Critic | `review` | plugged in |
 
 Raise a `PortError` when you cannot go on. That need is handed off, and the next one is still worked. After a security concern, the call goes to `Q-SECOPS` instead.
 
@@ -63,7 +63,15 @@ Raise a `PortError` when you cannot go on. That need is handed off, and the next
 
 ### Critic
 
-Record your verdict with `approvals.critic_answered`, then return it. The proposal's fingerprint must match.
+Records its verdict with `approvals.critic_answered`, then returns it. The proposal's fingerprint must match. `request.steps` is the call's log, without the instructions tried for other needs. Built in VOI-10: [Critic](critic.md).
+
+| Refused for | What follows |
+|---|---|
+| `summary_overclaims`, `secret_in_summary` | Ticket proposes plain words, which are reviewed again |
+| Any other code but the next one | The overlay forgets every record, and Triage decides again from fresh reads |
+| `suspected_compromise` | The call goes to `Q-SECOPS` at once. There is no second round |
+
+The second refusal on a call hands the need off, and so does a proposal that comes back unchanged.
 
 ## Trying it in a test
 
@@ -87,10 +95,10 @@ assert test.writes == [("handoff", "Q-APP-FOLLOWUP")]
 | The queue, and crash recovery | `orchestration/queue_runner.py`, `recovery.py` |
 | What a call reports | `domain/call/report.py` |
 | Which needs a correction reopens | `domain/call/changes.py` |
-| The run folder | `adapters/files/` |
+| The run folder | `adapters/files/`. What is in it: [database](database.md#the-run-folder) |
 
 ## Limits
 
 - The harness has no `deployed` mode yet. Offline, a request with no [recorded answer](llm.md) goes on as if no model answered.
 - Citations are empty until VOI-24, so both citation gates fail.
-- Steps and traces are in memory until VOI-9.
+- Without a database, steps and call records are in memory. Traces are in the run folder either way.

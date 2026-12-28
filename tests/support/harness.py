@@ -5,12 +5,15 @@ import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
 from pydantic import SecretStr
 
+from deskagent.adapters.clock import FixedClock
 from deskagent.adapters.fake import CallerReply, FakeCaller, FakeDesk, fake_ports
+from deskagent.adapters.memory import MemoryStores
 from deskagent.contracts import (
     ActionTarget,
     Agent,
@@ -24,6 +27,8 @@ from deskagent.contracts import (
     Hypothesis,
     SpeechEvent,
 )
+from deskagent.graph.read_through import read_through
+from deskagent.observability.tracer import Tracer
 from deskagent.ports import ServicePorts
 from support.loader import load_world
 from support.service import VIOLATIONS, connected, mock_service
@@ -182,6 +187,15 @@ class ServiceHarness:
 @asynccontextmanager
 async def fake_harness(folder: Path) -> AsyncIterator[Harness]:
     yield FakeHarness()
+
+
+@asynccontextmanager
+async def read_through_harness(folder: Path) -> AsyncIterator[Harness]:
+    """The fake behind the graph, which is how a run reads reference records."""
+    harness, stores = FakeHarness(), MemoryStores().ports()
+    tracer = Tracer(stores.traces, FixedClock(datetime(2026, 9, 3, 13, 4)))
+    harness.ports = read_through(harness.ports, stores.graph, stores.graph_writes, tracer)
+    yield harness
 
 
 @asynccontextmanager

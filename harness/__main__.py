@@ -13,7 +13,16 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from harness.programs import ROOT, HarnessError, app, checker, model_use, service, stand_ins
+from harness.programs import (
+    ROOT,
+    HarnessError,
+    app,
+    checker,
+    history,
+    model_use,
+    service,
+    stand_ins,
+)
 from harness.summary import Summary, summarise
 
 EXIT_FAILED = 1
@@ -64,6 +73,7 @@ def run_once(
         stand_ins=stand_ins(run_dir),
         report=report,
         models=model_use(run_dir),
+        history=history(run_dir),
     )
     text = json.dumps(asdict(summary), indent=1) + "\n"
     (out / "summary.json").write_text(text, encoding="utf-8")
@@ -82,6 +92,9 @@ def _print(summary: Summary, out: Path) -> None:
         print(f"model answers: {asked - summary.models['unanswered']} of {asked} requests")
         if unrecorded:
             print(f"not recorded:  {unrecorded} (those calls went on as if no model answered)")
+    if summary.history:
+        whole = "complete" if summary.history["complete"] else "INCOMPLETE, see history.json"
+        print(f"history:       {whole} ({summary.history['storage']})")
     if not summary.run_completed:
         print("the app's own words are in app.txt")
     print(f"details:       {out}")

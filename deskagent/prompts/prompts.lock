@@ -30,6 +30,15 @@
       }
     }
   },
+  "review": {
+    "current": 1,
+    "versions": {
+      "1": {
+        "file": "review.v1.md",
+        "sha256": "0d9a89ecacc9502ef753756e68a2a78411965626dadbe707b87fac93b02b7d44"
+      }
+    }
+  },
   "same_symptom": {
     "current": 2,
     "versions": {

@@ -34,6 +34,7 @@ from deskagent.contracts import (
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.guardrails.injection_config import load_injection_signs
+from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import TicketAgent
@@ -103,7 +104,7 @@ class CallTest:
     ) -> None:
         self.script = script or Script(**changes)  # type: ignore[arg-type]
         self.world = GuardedWorld(call)
-        self.overlays = Overlays()
+        self.overlays = Overlays(self.world.persistence)
         self.checkpoints = MemoryCheckpoints()
         self.settings = settings or limits()
         self.team = ScriptedTeam(self._agents)
@@ -136,8 +137,8 @@ class CallTest:
             gateway=GuardGateway(
                 self.service,
                 journal=self.world.stores.journal,
-                traces=self.world.stores.traces,
-                clock=FixedClock(STARTED),
+                tracer=Tracer(self.world.stores.traces, FixedClock(STARTED)),
+                persistence=self.world.persistence,
                 screen_events=screen_events,
                 resend=no_wait(),
                 injection=load_injection_signs(),
@@ -146,7 +147,7 @@ class CallTest:
             overlays=self.overlays,
             checkpoints=self.checkpoints,
             records=self.world.stores.record_writes,
-            clock=FixedClock(STARTED),
+            tracer=Tracer(self.world.stores.traces, FixedClock(STARTED)),
             book_for=real_book,
             settings=self.settings,
             outage=resilience_for(service_settings("http://127.0.0.1:8770")).outage,

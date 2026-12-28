@@ -14,7 +14,8 @@ from deskagent.guardrails.reads import (
     GuardedTickets,
 )
 from deskagent.guardrails.writes import AgentWrites, CallWrites
-from deskagent.ports import AgentPorts, Clock, ServicePorts, TraceSink, WriteJournal
+from deskagent.observability.tracer import Tracer
+from deskagent.ports import AgentPorts, Persistence, ServicePorts, WriteJournal
 from deskagent.resilience.resend import ResendWait
 
 
@@ -52,8 +53,8 @@ class GuardGateway:
         service: ServicePorts,
         *,
         journal: WriteJournal,
-        traces: TraceSink,
-        clock: Clock,
+        tracer: Tracer,
+        persistence: Persistence,
         screen_events: EventScreener,
         resend: ResendWait,
         injection: InjectionSigns,
@@ -61,8 +62,8 @@ class GuardGateway:
     ) -> None:
         self._service = service
         self._journal = journal
-        self._traces = traces
-        self._clock = clock
+        self._tracer = tracer
+        self._persistence = persistence
         self._screen_events = screen_events
         self._templates = templates
         self._resend = resend
@@ -77,8 +78,8 @@ class GuardGateway:
         guard = CallGuard(
             call_id,
             self._service,
-            self._traces,
-            self._clock,
+            self._tracer,
+            self._persistence,
             self._screen_events,
             self._templates,
             self._resend,

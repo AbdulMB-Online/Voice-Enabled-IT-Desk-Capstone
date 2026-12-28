@@ -31,6 +31,8 @@ from deskagent.contracts import (
 )
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.guardrails.injection_config import load_injection_signs
+from deskagent.observability.persistence_report import PersistenceReport
+from deskagent.observability.tracer import Tracer
 from deskagent.ports import AgentPorts, ModelUnavailable
 from deskagent.ports.llm import ReplyT
 
@@ -100,8 +102,8 @@ async def behind_the_gateway(world: FakeWorld, call_id: CallId) -> AgentPorts:
     gateway = GuardGateway(
         fake_ports(FakeDesk(world)),
         journal=memory.journal,
-        traces=memory.traces,
-        clock=FixedClock(started),
+        tracer=Tracer(memory.traces, FixedClock(started)),
+        persistence=PersistenceReport("memory"),
         screen_events=screen_events,
         templates={},
         resend=no_wait(),
