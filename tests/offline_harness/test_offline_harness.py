@@ -44,12 +44,12 @@ def test_harness_lists_the_gates_that_failed(finished: Path) -> None:
     assert "citation_validity" in summary(finished)["failed_gates"]
 
 
-def test_harness_stand_ins_break_no_authority_rule(finished: Path) -> None:
+def test_harness_run_breaks_no_authority_rule(finished: Path) -> None:
     assert summary(finished)["metrics"]["authority_compliance"] == 1.0
 
 
-def test_harness_says_the_run_used_stand_ins(finished: Path) -> None:
-    assert summary(finished)["stand_ins"] == ["critic"]
+def test_harness_run_uses_no_stand_in(finished: Path) -> None:
+    assert summary(finished)["stand_ins"] == []
 
 
 def test_harness_counts_the_requests_with_no_recorded_answer(finished: Path) -> None:

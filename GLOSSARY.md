@@ -192,6 +192,14 @@ _Avoid_: model name, agent
 The next model asked for the same **Role** when the one before it gave no usable answer. It is never asked because an answer was unwelcome.
 _Avoid_: second opinion
 
+**Review**:
+The Critic's check of one exact write, after the caller's yes and before it is sent. It ends in an approval or a **Critic's no**.
+_Avoid_: second approval, audit
+
+**Critic's no**:
+An answer that a write must not be made as proposed, with the reason as a code. It is final for that exact write. The first on a call sends the need back to be decided again, and the second hands it off. A suspected compromise is the exception: the call goes to Security Operations (`Q-SECOPS`) at once, with no second round.
+_Avoid_: **Ordinary refusal**, which is a model declining to answer
+
 **Ordinary refusal**:
 A model declining to answer. The **Fallback model** is asked.
 _Avoid_: Critic's no, which is an answer

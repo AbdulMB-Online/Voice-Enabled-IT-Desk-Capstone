@@ -37,8 +37,18 @@ def test_only_the_orchestrator_records_facts_and_answers() -> None:
 
 
 @pytest.mark.parametrize("operation", [Operation.READ_TICKETS, Operation.READ_PERSONAL])
-def test_critic_and_conversation_read_nothing_private(operation: Operation) -> None:
-    assert allowed(operation).isdisjoint({Agent.CRITIC, Agent.CONVERSATION})
+def test_conversation_reads_nothing_private(operation: Operation) -> None:
+    assert Agent.CONVERSATION not in allowed(operation)
+
+
+def test_critic_may_only_read_and_give_its_verdict() -> None:
+    assert {operation for operation in Operation if may(Agent.CRITIC, operation)} == {
+        Operation.READ_REFERENCE,
+        Operation.READ_INCIDENTS,
+        Operation.READ_TICKETS,
+        Operation.READ_PERSONAL,
+        Operation.RECORD_VERDICT,
+    }
 
 
 @pytest.mark.parametrize("operation", list(Operation))

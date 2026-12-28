@@ -46,7 +46,7 @@ How configuration works: [docs/components/config.md](docs/components/config.md).
 make harness-run   # starts the service, works every build-set call and runs the checker
 ```
 
-The results go to a new folder under `.state/harness/`. Agents that are not built yet hand calls off, so gates fail for now. Details: [docs/components/orchestrator.md](docs/components/orchestrator.md).
+The results go to a new folder under `.state/harness/`. Offline, a question with no recorded model answer hands the call off, so gates fail for now. Details: [docs/components/orchestrator.md](docs/components/orchestrator.md).
 
 Records stay in memory unless you set up the optional database: [docs/components/database.md](docs/components/database.md).
 

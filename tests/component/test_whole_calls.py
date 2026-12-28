@@ -1,7 +1,7 @@
-"""Whole calls over the mock service: the app's own wiring, with the unbuilt agents scripted.
+"""Whole calls over the mock service: the app's own wiring, with Conversation scripted.
 
-Triage, Ticket, the gateway, the overlay and the queue runner are the real ones. Conversation
-starts from facts already confirmed, and the Critic says yes.
+Every other agent, the gateway, the overlay and the queue runner are the real ones. Conversation
+starts from facts already confirmed, and the Critic's model says yes to what its code passed.
 """
 
 import asyncio
@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from support.call_agents import ScriptedConversation, ScriptedCritic, ScriptedTeam
+from support.call_agents import ScriptedConversation, ScriptedTeam
+from support.critic import CONFIG, SaysYes
 from support.incident_facts import IN_SCOPE as SHARED_PROBLEMS
 from support.incident_facts import AnswerKey
 from support.incident_facts import facts as incident_facts
@@ -21,6 +22,7 @@ from support.triage_facts import DATASET, LABELS, Scripted, scripted_call
 
 from deskagent.adapters.files import create_run
 from deskagent.adapters.no_model import NoModel
+from deskagent.agents.critic import Critic
 from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.triage_config import load_triage_config
@@ -121,7 +123,7 @@ def build_set_agents(setup: CallSetup) -> CallAgents:
         identity=Identity(ports_for(Agent.IDENTITY)),
         triage=PluggedInTriage(ports_for(Agent.TRIAGE), llm, load_triage_config(), setup.book),
         ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, setup.book),
-        critic=ScriptedCritic(ports_for(Agent.CRITIC)),
+        critic=Critic(ports_for(Agent.CRITIC), SaysYes(), CONFIG, setup.book),
     )
 
 

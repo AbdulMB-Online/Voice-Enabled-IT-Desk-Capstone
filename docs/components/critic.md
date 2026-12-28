@@ -1,0 +1,71 @@
+# Critic
+
+Reviews every write after the caller's yes and before it is sent. Why it works this way: [VOI-10](../adr/VOI-10-critic.md).
+
+```python
+critic = Critic(ports_for(Agent.CRITIC), llm, load_critic_config(), book)  # one per call
+verdict = await critic.review(request)   # recorded with the gateway, then returned
+```
+
+What a refusal leads to is in [orchestrator](orchestrator.md#critic).
+
+## The order of checks
+
+It stops at the first step that finds something wrong, and only the last one asks a model.
+
+1. **The proposal:** it is the write Triage decided, on the facts as they are now.
+2. **The rules:** each one cited is in force and can apply to this kind of write. Every section that can apply is unchanged.
+3. **The text:** the model screen finds no secret in it.
+4. **The records,** which it reads itself through its own guarded ports.
+5. **The model,** with the prompt `review`. `unsure` is a no, and so is an approval that gives reasons.
+
+A record it cannot read, or no model, raises a `PortError`. There is then no verdict, nothing is written, and the need is handed off.
+
+## What code checks
+
+Every field of the write is checked against what the caller agreed to: the target, the level, the count, the place and the deadline. The queue or group must be the right one.
+
+| Write | On top of that |
+|---|---|
+| Note | It is the ticket the caller meant, and that ticket is still open. Without its number, no other open ticket fits what they named, and they agreed to what they named |
+| Request | The caller does not hold the access, did not lose it, and has no open request for it. The approver is right for the day. It is for the caller |
+| Lost access | The history shows the access was removed with no decision by the owner. No ticket is open for it |
+| Own problem | Only the caller is affected. The article is current and fits their laptop. The steps went as the ticket says |
+| New incident | The desk has not already opened one for the service and site |
+| Report | The incident was open, on a part the service depends on, and at the caller's site |
+
+## What the model sees
+
+The write and its text, this need's words and agreed details, the steps tried, the title and text of the article they come from, and the policy sections. Whether the article is for the caller's symptom is its call, as no field says so. With an incident, also the title and summary of each one that passes every check code can make. All of it is screened for secrets on the way out.
+
+It never sees employee numbers or IDs, entitlements, devices, tickets, the caller's other needs, or the time a step was tried. The caller's deadline is kept.
+
+## Changing it
+
+- **A policy section, a group or a word list:** `config/critic.json`. The service's own words are shared with Triage, in `triage.json`.
+- **A policy rule:** change it in Triage and here. If only one changes, writes are refused, not wrongly made.
+- **The prompt:** as in [llm](llm.md). Every recorded answer to it is then out of date.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| The order of checks, and the question | `agents/critic.py` |
+| The reads | `agents/critic_evidence.py` |
+| The checks, one file for each kind of write | `domain/critic/` |
+| What the model is asked and may answer | `domain/critic/question.py` |
+
+## In a test
+
+- **One review:** `tests/support/critic.py` has a correct write of each kind to break. `SaysYes` is a model that approves whatever code passed.
+- **The build set:** `tests/component/test_critic_build_set.py` reviews every write the labels expect, and each one again with a single mistake in it.
+
+## Limits
+
+- **No live run yet.** The tests prove the code checks and the wiring. Nothing here says how well a real model judges.
+- **Offline runs hand off every write** that reaches the model, until its answers are recorded.
+- A report for one person, which is a loss in a migration, is refused until VOI-23 can read which wave an incident covers.
+- **Two laptops:** a caller whose laptops need different articles is refused unless the facts name one. Triage will pick it in VOI-23, and nothing passes that choice on yet.
+- **"Applies to" lines:** only two forms are understood, "all laptops." and "laptops on the X image, models Y and Z only." with either condition left out. Any other wording refuses the write.
+- It does not notice that Triage missed an article that fits, or that steps of an article were left out.
+- Whether a record says everything the policy asks for is VOI-24's check. The deadline on a note is checked now.

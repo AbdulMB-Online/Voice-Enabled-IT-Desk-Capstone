@@ -4,7 +4,15 @@ from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
-from support.call_agents import ScriptedTriage, detail, proceed, reset, the_facts, wants
+from support.call_agents import (
+    ScriptedCritic,
+    ScriptedTriage,
+    detail,
+    proceed,
+    reset,
+    the_facts,
+    wants,
+)
 from support.calls import CallTest
 from support.faults import Faulty
 from support.gateway import GuardedWorld
@@ -12,11 +20,13 @@ from support.gateway import GuardedWorld
 from deskagent.contracts import (
     Agent,
     CallContext,
+    CriticVerdict,
     Decision,
     GoalEnd,
     GoalResult,
     HandoffReason,
     Outcome,
+    ReviewRequest,
     Slot,
     TicketRef,
     TriageRequest,
@@ -178,3 +188,54 @@ async def test_call_a_handoff_keeps_its_own_reason_while_the_records_are_down() 
     await call.work()
 
     assert call.writes == [("handoff", "Q-IDENTITY-RECOVERY")]
+
+
+class CriticInAnOutage(ScriptedCritic):
+    """Reads the ticket, as the real one does for a note, then approves the write."""
+
+    def __init__(
+        self, world: GuardedWorld, ports: AgentPorts, *, before: Happens, then: Happens
+    ) -> None:
+        super().__init__(ports)
+        self._world, self._before, self._then = world, before, then
+
+    async def review(self, request: ReviewRequest) -> CriticVerdict:
+        self._before(self._world)
+        asking = CallContext(call_id=self._world.call_id, client=Agent.CRITIC)
+        await self._ports.tickets.ticket(asking, TicketRef("IT-1001"))
+        self._then(self._world)
+        return await super().review(request)
+
+
+def call_reviewed_in_an_outage(*, before: Happens = nothing, then: Happens = nothing) -> CallTest:
+    """Triage has read the ticket too, so the Critic is asking for one the call already holds."""
+    call = call_in_an_outage(proceed())
+    make = call.team._make
+
+    def agents(setup: CallSetup) -> CallAgents:
+        ports = setup.ports_for(Agent.CRITIC)
+        critic = CriticInAnOutage(call.world, ports, before=before, then=then)
+        return replace(make(setup), critic=critic)
+
+    call.team._make = agents
+    return call
+
+
+async def test_call_writes_what_a_critic_that_reads_the_ticket_approved() -> None:
+    call = call_reviewed_in_an_outage()
+
+    await call.work()
+
+    assert call.writes == [("note", "IT-1001")]
+
+
+@pytest.mark.parametrize("when", ["before", "then"])
+async def test_call_writes_nothing_when_the_records_go_down_during_the_review(when: str) -> None:
+    call = call_reviewed_in_an_outage(**{when: records_fail})
+
+    entry = await call.work()
+
+    assert (entry.outcome, call.writes) == (
+        Outcome.SECURE_HANDOFF,
+        [("handoff", "Q-APP-FOLLOWUP")],
+    )

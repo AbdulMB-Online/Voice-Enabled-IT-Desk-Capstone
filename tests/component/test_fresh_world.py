@@ -1,7 +1,8 @@
 """A whole queue in wording that nobody tuned for (VOI-14).
 
 The generator holds back a third of its phrases for fresh worlds. Do not copy them into the
-code, the config or a test: then this proves nothing. No model is used, and the Critic says yes.
+code, the config or a test: then this proves nothing. No model is used, except that the
+Critic's says yes to whatever its code checks passed.
 """
 
 import asyncio

@@ -179,7 +179,7 @@ Words that show doubt ("I don't think it's just me") are unclear, never an answe
 
 ## Tests
 
-`tests/component/test_spoken_calls.py` runs 28 build-set calls end to end on the mock service, scored by the client's checker. 14 have a model scripted for the opening only, and 14 use no model. The Critic is scripted to say yes.
+`tests/component/test_spoken_calls.py` runs 28 build-set calls end to end on the mock service, scored by the client's checker. 14 have a model scripted for the opening only, and 14 use no model. The Critic is the real one, with a model that says yes to whatever its code checks passed.
 
 `tests/component/test_fresh_world.py` runs a whole queue in wording held back from the build set, with no model. Never copy its phrases into the code, the config or a test.
 
