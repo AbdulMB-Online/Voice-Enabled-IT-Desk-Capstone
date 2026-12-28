@@ -12,12 +12,20 @@ from pydantic import ValidationError
 from deskagent.adapters.files.atomic import CallFiles, replace_text
 from deskagent.adapters.files.checkpoints import FileCheckpoints
 from deskagent.adapters.files.journal import FileJournal
+from deskagent.adapters.files.unconfirmed import FileUnconfirmed
 from deskagent.contracts import RunInfo, SubmissionEntry
 from deskagent.observability.persistence_report import RunHistory
-from deskagent.ports import Checkpoints, RunFolderError, StoreUnavailable, WriteJournal
+from deskagent.ports import (
+    Checkpoints,
+    RunFolderError,
+    StoreUnavailable,
+    UnconfirmedHandoffs,
+    WriteJournal,
+)
 
 _INFO, _CALLS, _JOURNAL, _SUBMISSION = "run.json", "calls", "journal", "submissions.json"
 _MODELS, _HISTORY, _TRACES = "models.json", "history.json", "traces.jsonl"
+_UNCONFIRMED = "unconfirmed_handoffs.json"  # there once a handoff was not confirmed
 
 # A run from before VOI-9. Its results and its journal are whole, so it can still be recovered.
 _BEFORE_HISTORIES = RunHistory(
@@ -34,6 +42,7 @@ _BEFORE_HISTORIES = RunHistory(
 class RunFolder:
     checkpoints: Checkpoints
     journal: WriteJournal
+    unconfirmed: UnconfirmedHandoffs
     submission: Path
 
     @property
@@ -101,5 +110,6 @@ def _open(folder: Path) -> RunFolder:
     return RunFolder(
         checkpoints=FileCheckpoints(CallFiles(folder / _CALLS)),
         journal=FileJournal(CallFiles(folder / _JOURNAL)),
+        unconfirmed=FileUnconfirmed(folder / _UNCONFIRMED),
         submission=folder / _SUBMISSION,
     )

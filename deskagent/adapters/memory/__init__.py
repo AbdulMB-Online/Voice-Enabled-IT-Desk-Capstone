@@ -2,5 +2,6 @@
 
 from deskagent.adapters.memory.checkpoints import MemoryCheckpoints
 from deskagent.adapters.memory.stores import MemoryStores
+from deskagent.adapters.memory.unconfirmed import MemoryUnconfirmed
 
-__all__ = ["MemoryCheckpoints", "MemoryStores"]
+__all__ = ["MemoryCheckpoints", "MemoryStores", "MemoryUnconfirmed"]

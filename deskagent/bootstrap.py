@@ -47,6 +47,7 @@ from deskagent.observability.model_report import ModelReport, ModelUse
 from deskagent.observability.persistence_report import PersistenceReport, RunHistory
 from deskagent.observability.resilience_report import ResilienceReport
 from deskagent.observability.tracer import Tracer
+from deskagent.orchestration.handoff_review import HandoffReview
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport, refuse_worked_service
 from deskagent.orchestration.recovery import InterruptedCalls
@@ -105,6 +106,7 @@ class Worked:
     submission: Path
     models: ModelUse
     history: RunHistory
+    unconfirmed: int = 0  # handoffs a person must check, listed in the run folder
 
 
 @asynccontextmanager
@@ -232,7 +234,8 @@ async def work_queue(
                 await _export_traces(backing, kept)
         history = backing.persistence.history(finished=True)
         kept.write_history(history)
-        return Worked(report, submission, models.use, history)
+        to_check = len(await kept.unconfirmed.all())
+        return Worked(report, submission, models.use, history, to_check)
 
 
 def _history_to_go_on_with(settings: Settings, folder: Path) -> RunHistory:
@@ -273,12 +276,14 @@ async def make_runner(
         screen_events=screen_events,
         resend=backing.resilience.resend,
     )
+    review = HandoffReview(kept.unconfirmed)
     orchestrator = Orchestrator(
         gateway=gateway,
         team=team,
         overlays=Overlays(backing.persistence),
         checkpoints=kept.checkpoints,
         records=stores.record_writes,
+        review=review,
         tracer=backing.tracer,
         book_for=book_for,
         settings=settings.calls,
@@ -290,6 +295,7 @@ async def make_runner(
         journal=kept.journal,
         records=stores.record_writes,
         kept_before=stores.records,
+        review=review,
         tracer=backing.tracer,
         follow_up=QueueId(rules.handoff_queue),
         security=QueueId(rules.security_queue),

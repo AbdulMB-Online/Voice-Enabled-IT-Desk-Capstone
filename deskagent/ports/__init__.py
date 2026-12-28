@@ -73,6 +73,7 @@ from deskagent.ports.tickets import (
     TicketWriter,
 )
 from deskagent.ports.traces import TraceReader, TraceSink
+from deskagent.ports.unconfirmed import Delivery, UnconfirmedHandoff, UnconfirmedHandoffs
 
 __all__ = [
     "ActionNotPermitted",
@@ -91,6 +92,7 @@ __all__ = [
     "Clock",
     "ConversationAgent",
     "CriticAgent",
+    "Delivery",
     "DirectoryReader",
     "GraphReader",
     "GraphRecord",
@@ -138,6 +140,8 @@ __all__ = [
     "TransportFailure",
     "TriageAgent",
     "TurnOutcomeUnknown",
+    "UnconfirmedHandoff",
+    "UnconfirmedHandoffs",
     "UnexpectedReply",
     "VerificationOutcomeUnknown",
     "WriteAnswerLost",
