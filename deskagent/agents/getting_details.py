@@ -144,7 +144,7 @@ class _Attempt:
             on_the_phone = self._facts.channel is Channel.PHONE
             push = self._slot is Slot.EMPLOYEE_ID and on_the_phone
             turn = self._wording.read_back(self._slot, said, again=again, push=push)
-        reply = await self._asker.ask(turn)
+        reply = await self._asker.ask(turn, answers=self._names_it, yes_or_no=About.DETAIL)
         digits = digits_in(reply, self._slot)
         if digits is not None:
             return await self._key_in(digits, reply.turn)

@@ -36,7 +36,7 @@ class TalkingConversation:
         self._reader = reader = Conversation.for_call(ports, llm, settings)
         self._line = ports.line
         self._wording = wording = Wording(ports, spoken)
-        asker = Asker(ports.line, wording, signs)
+        asker = Asker(ports.line, wording, signs, settings.app_reply_words)
         self._details = DetailGetter(ports, reader, wording, asker)
         self._writes = WriteAsker(reader, wording, asker)
 

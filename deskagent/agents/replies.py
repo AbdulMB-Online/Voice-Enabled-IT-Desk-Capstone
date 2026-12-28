@@ -58,3 +58,10 @@ def as_one_change(before: CallFacts, after: CallFacts) -> CallFacts:
 
 def interrupted(reply: HeardReply) -> bool:
     return any(isinstance(event, HeardSpeech) and event.barge_in for event in reply.events)
+
+
+def words_in(reply: HeardReply) -> frozenset[str]:
+    """The words of the likeliest guess at each thing that was said."""
+    speech = [event.nbest for event in reply.events if isinstance(event, HeardSpeech)]
+    likeliest = [max(guesses, key=lambda guess: guess.confidence).text for guesses in speech]
+    return frozenset(word for text in likeliest for word in pieces(text))

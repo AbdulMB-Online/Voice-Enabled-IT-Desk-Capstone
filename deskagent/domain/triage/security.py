@@ -14,6 +14,7 @@ from deskagent.contracts.base import Contract
 _NEGATION_REACH = 2  # "have not ever given"
 _WITHHELD = "withheld"
 _OBJECT_REACH = 6  # "gave someone on the phone my password"
+_THE_DESK = "you"
 _SPEAKER = frozenset({"i", "we"})  # "oh no, I gave": the "no" is not about the giving
 
 
@@ -209,9 +210,12 @@ def _only_offered(
 ) -> bool:
     """ "Should I give you my pin?" and nothing more.
 
-    Any other word may mean that it is for someone else, so then it stays a compromise.
+    It has to say that it is for us. Any other word may mean that it is for someone else, so
+    then it stays a compromise.
     """
     words = sentence.words
+    if _THE_DESK not in words:
+        return False
     before = words[:verb]
     while before and before[0] in signs.offer_openings:
         before = before[1:]

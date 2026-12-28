@@ -53,7 +53,7 @@ Naming another workspace for a note drops the ticket that was found for the old 
 |---|---|
 | Is silent once | The question is repeated in the same words |
 | Is silent twice in a row | The support app is offered. A clear yes, or a third silence, is `SILENT` |
-| Answers over the offer | Digits keyed in for that number count. So do words that name a value, if it is read back next |
+| Answers over the offer | Digits for that number count, and so does a value that is read back next. At a read-back or write question, so do a refusal and a correction. A yes never does |
 | Says something else to the offer | The question is asked once more. Another silence is `SILENT` |
 | Mentions a compromise, also over several utterances | `SECURITY_CONCERN`. The words are kept as a new need. "Do I give you my pin?" is not one |
 | Hangs up | `HUNG_UP` |

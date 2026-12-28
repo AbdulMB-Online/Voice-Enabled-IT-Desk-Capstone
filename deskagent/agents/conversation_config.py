@@ -29,6 +29,7 @@ class _File(Contract):
     maximum_detail_words: int = Field(ge=1)
     longest_unlisted_yes: int = Field(ge=1)
     filler_words: frozenset[str]
+    app_reply_words: frozenset[str] = Field(min_length=1)
     reply_words: frozenset[str]
 
     @field_validator("ticket_prefix")
@@ -38,7 +39,7 @@ class _File(Contract):
             raise ValueError("blank")
         return value
 
-    @field_validator("filler_words", "reply_words")
+    @field_validator("filler_words", "app_reply_words", "reply_words")
     @classmethod
     def _none_blank(cls, values: frozenset[str]) -> frozenset[str]:
         if any(not value.strip() for value in values):
@@ -75,5 +76,6 @@ def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
         maximum_ticket_digits=file.maximum_ticket_digits,
         maximum_detail_words=file.maximum_detail_words,
         longest_unlisted_yes=file.longest_unlisted_yes,
+        app_reply_words=frozenset(word.lower() for word in file.app_reply_words),
         reply_words=filler | {word.lower() for word in file.reply_words},
     )

@@ -46,9 +46,16 @@ class WriteAsker:
                 return GoalResult(end=GoalEnd.CHANGED, facts=changed)
             if interrupted(told) and consent_in(told, About.WRITE, "") is Consent.NO:
                 return _answered(goal, facts, agreed=False, turn=told.turn)
+
+        async def names_a_change(said: HeardReply) -> bool:
+            slots = _in_the_record(goal.action)
+            return any([await self._reader.names_a_value(context, facts, s, said) for s in slots])
+
         for again in (False, True):
             turn = await self._wording.write(context, goal.action, need, again=again)
-            reply = await self._asker.ask(turn, about=goal.action)
+            reply = await self._asker.ask(
+                turn, about=goal.action, answers=names_a_change, yes_or_no=About.WRITE
+            )
             said = consent_in(reply, About.WRITE, turn.say)
             if said in (Consent.YES, Consent.NO):
                 return _answered(goal, facts, agreed=said is Consent.YES, turn=reply.turn)
@@ -90,7 +97,9 @@ class WriteAsker:
         async def names_it(said: HeardReply) -> bool:
             return await self._reader.names_a_value(context, facts, slot, said)
 
-        reply = await self._asker.ask(self._wording.ask(slot), answers=names_it)
+        reply = await self._asker.ask(
+            self._wording.ask(slot), answers=names_it, yes_or_no=About.WRITE
+        )
         named: CallFacts | None
         digits = digits_in(reply, slot)
         if digits is None:

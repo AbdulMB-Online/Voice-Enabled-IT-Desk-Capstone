@@ -2,7 +2,7 @@
 
 from collections.abc import Awaitable, Callable, Iterator
 
-from deskagent.agents.replies import consent_in, gone
+from deskagent.agents.replies import consent_in, gone, words_in
 from deskagent.agents.wording import Wording
 from deskagent.contracts import (
     AgentTurn,
@@ -33,10 +33,17 @@ class Stopped(Exception):
 
 
 class Asker:
-    def __init__(self, line: GuardedLine, wording: Wording, signs: SecuritySigns) -> None:
+    def __init__(
+        self,
+        line: GuardedLine,
+        wording: Wording,
+        signs: SecuritySigns,
+        app_reply_words: frozenset[str],
+    ) -> None:
         self._line = line
         self._wording = wording
         self._signs = signs
+        self._about_the_app = app_reply_words
 
     async def ask(
         self,
@@ -44,17 +51,19 @@ class Asker:
         *,
         about: ConfirmableWrite | None = None,
         answers: Callable[[HeardReply], Awaitable[bool]] | None = None,
+        yes_or_no: About | None = None,
     ) -> HeardReply:
         """What the caller answered. Raises Stopped if they are gone.
 
-        `answers` tells whether words said to the offer of the app answer this question. Leave
-        it out where a yes or no would: that one is about the app.
+        The reply may be one to the offer of the app that answers this question all the same.
+        `answers` tells whether it names a value. Give `yes_or_no` when a no is an answer too.
+        A yes is never taken from there: the caller may mean the app.
         """
         reply = await self._line.say(turn, about=about)
         if gone(reply) is GoalEnd.SILENT:
             reply = await self._line.say(turn, about=about)
         if gone(reply) is GoalEnd.SILENT:
-            answer = await self._offer_the_app(turn, answers)
+            answer = await self._offer_the_app(turn, answers, yes_or_no)
             if answer is not None:
                 return answer
             reply = await self._line.say(turn, about=about)
@@ -75,7 +84,10 @@ class Asker:
         return reply
 
     async def _offer_the_app(
-        self, asked: AgentTurn, answers: Callable[[HeardReply], Awaitable[bool]] | None
+        self,
+        asked: AgentTurn,
+        answers: Callable[[HeardReply], Awaitable[bool]] | None,
+        yes_or_no: About | None,
     ) -> HeardReply | None:
         """Comes back only if the caller is there, and did not take the app. They may be
         answering what was asked before it."""
@@ -85,6 +97,14 @@ class Asker:
             return reply
         if consent_in(reply, About.WRITE, _question_in(offer.say)) is Consent.YES:
             raise Stopped(GoalEnd.SILENT)  # the call goes to the people behind the app
+        if yes_or_no is not None:
+            consent = consent_in(reply, yes_or_no, asked.say)
+            if consent is Consent.ANOTHER:
+                return reply
+            if consent is Consent.YES or words_in(reply) <= self._about_the_app:
+                return None
+            if consent in (Consent.NO, Consent.NO_AND_MORE):
+                return reply
         return reply if answers is not None and await answers(reply) else None
 
 
