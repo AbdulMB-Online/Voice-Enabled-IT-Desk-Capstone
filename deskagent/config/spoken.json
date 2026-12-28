@@ -41,7 +41,8 @@
     "ticket_by": "I can open a ticket about {target}, needed by {time}. Shall I do that?",
     "solved": "I can record that the problem with {target} is solved. Shall I do that?",
     "incident": "I can report a new problem with {target} at {site}, affecting {people}. Shall I do that?",
-    "report": "I can add your report to incident {target}, affecting {people}. Shall I do that?"
+    "report": "I can add your report to incident {target}, affecting {people}. Shall I do that?",
+    "report_by": "I can add your report to incident {target}, affecting {people}, needed by {time}. Shall I do that?"
   },
   "ticket_status": {
     "pending_owner": "Ticket {ticket} is waiting for approval. The next step is with {owner}.",

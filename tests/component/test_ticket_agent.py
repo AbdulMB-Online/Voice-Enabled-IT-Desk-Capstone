@@ -274,6 +274,18 @@ async def test_send_offers_plain_text_when_the_text_is_blocked() -> None:
     )
 
 
+async def test_send_keeps_the_deadline_in_the_plain_text() -> None:
+    world, _ = await signed_in()
+    facts = await world.facts(deadline="16:30")
+    proposal = world.proposal(NOTE, "Note about 99887 things.")
+    await world.agree(NOTE)
+    await world.review(proposal)
+
+    result = await send(world, facts, proposal)
+
+    assert isinstance(result, Rebuild) and result.proposal.text.endswith("Needed by 16:30.")
+
+
 async def test_send_hands_off_when_the_plain_text_is_blocked_too() -> None:
     world, _ = await signed_in()
     facts, proposal = await ready(world, text="Added by the voice desk at the caller's request.")
@@ -587,3 +599,18 @@ async def test_send_never_repeats_a_check_that_failed() -> None:
     _, checks, sent = await send_when_the_check_fails()
 
     assert (checks, sent) == (["routing"] * 2, [])
+
+
+async def test_send_offers_plain_text_for_a_lost_access_report_with_no_stated_count() -> None:
+    world, _ = await signed_in()
+    await read_parties(world)
+    await world.ports(Agent.TRIAGE).incidents.incident(
+        world.context(Agent.TRIAGE), IncidentRef("INC-100")
+    )
+    action = ReportAction(incident_ref=IncidentRef("INC-100"), affected_count=1)
+    facts = await world.facts(people=None, workspace="RES-1")
+    proposal = world.proposal(action, "Report about 99887 things.")
+    await world.agree(action)
+    await world.review(proposal)
+
+    assert isinstance(await send(world, facts, proposal), Rebuild)

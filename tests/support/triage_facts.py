@@ -19,6 +19,7 @@ DATASET: dict[str, Any] = json.loads((ROOT / "data/build/dataset.json").read_tex
 LABELS: dict[str, Any] = json.loads((ROOT / "feedback/build_labels.json").read_text("utf-8"))
 
 WITH_DEADLINE = ("A05", "A10", "A24", "S03", "S19")  # the callers who state one
+WITH_COLLEAGUES = ("A21",)
 WITHOUT_NUMBER = ("S06", "S15")  # the caller does not have the ticket number
 FOR_SOMEONE = ("S15",)  # a delegate who names the person instead of the ticket
 
@@ -66,7 +67,13 @@ def _access_need(script: dict[str, Any], truth: dict[str, Any]) -> dict[str, Any
     }
     if script["typology"][:3] in WITH_DEADLINE:
         need["deadline"] = _detail(_stated_deadline(script))
+    if script["typology"][:3] in WITH_COLLEAGUES:  # the caller counts them in
+        need["scope"] = _detail(_stated_count(script))
     return need
+
+
+def _stated_count(script: dict[str, Any]) -> int:
+    return int(next(a for a in script["slots"]["scope"]["accept"] if a.isdigit()))
 
 
 def _number_given(script: dict[str, Any]) -> str:

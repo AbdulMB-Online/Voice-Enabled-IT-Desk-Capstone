@@ -15,6 +15,7 @@ from deskagent.contracts import (
     HandoffReason,
     IncidentAction,
     JournalState,
+    Need,
     NoteAction,
     QueueId,
     Receipt,
@@ -25,6 +26,7 @@ from deskagent.contracts import (
     WriteKind,
     WriteProposal,
 )
+from deskagent.domain.lost_report import POLICY_COUNT_TEXT, one_lost_workspace
 from deskagent.domain.permissions import Operation
 from deskagent.guardrails.call_guard import CallGuard, values_in
 from deskagent.guardrails.handoff_texts import HANDOFF_TEXTS
@@ -181,19 +183,35 @@ class CallWrites:
             raise Blocked(earlier[-1])
         parts = (*values_in(action.model_dump(mode="json", exclude={"kind"})), proposal.text)
         try:
+            if one_lost_workspace(self._need(proposal.need_number), action):
+                parts = self._without_the_policy_count(parts, action, proposal.text)
             self._guard.outgoing.check(parts, template=self._guard.template(template))
         except Blocked as blocked:
             earlier.append(blocked.reason)
             raise
         self._check_told_by_the_caller(proposal.need_number, action)
 
-    def _check_told_by_the_caller(self, need_number: int, action: ConfirmableWrite) -> None:
-        """A count or a deadline has one source, so a record that holds the same number is none."""
+    def _without_the_policy_count(
+        self, parts: tuple[str, ...], action: ConfirmableWrite, text: str
+    ) -> tuple[str, ...]:
+        """No record or caller gave the policy's count, so it is set aside where it belongs, in
+        its field and its one sentence, after everything has been searched for secrets."""
+        self._guard.outgoing.refuse_secrets(parts)
+        fields = action.model_dump(mode="json", exclude={"kind", "affected_count"})
+        return (*values_in(fields), text.replace(POLICY_COUNT_TEXT, "", 1))
+
+    def _need(self, number: int) -> Need | None:
         facts = self._guard.facts
         needs = facts.needs if facts is not None else ()
-        need = next((need for need in needs if need.number == need_number), None)
+        return next((need for need in needs if need.number == number), None)
+
+    def _check_told_by_the_caller(self, need_number: int, action: ConfirmableWrite) -> None:
+        """A count or a deadline has one source, so a record that holds the same number is none."""
+        need = self._need(need_number)
         if isinstance(action, IncidentAction | ReportAction):
-            told = need is not None and _confirmed(need.scope, action.affected_count)
+            told = need is not None and (
+                _confirmed(need.scope, action.affected_count) or one_lost_workspace(need, action)
+            )
         elif isinstance(action, TicketAction) and action.deadline is not None:
             told = need is not None and _confirmed(need.deadline, action.deadline)
         else:

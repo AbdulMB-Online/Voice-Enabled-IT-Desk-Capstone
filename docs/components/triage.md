@@ -1,6 +1,6 @@
-# Triage: status, access, shared problems and security
+# Triage: status, access, lost access, shared problems and security
 
-Decides what to do about one need on a call. Why it works this way: [VOI-20](../adr/VOI-20-triage-status-access.md), [VOI-22](../adr/VOI-22-incident-matching.md) and [VOI-23](../adr/VOI-23-security-lost-access-self-help.md). Lost access and isolated problems are still to come (VOI-23).
+Decides what to do about one need on a call. Why it works this way: [VOI-20](../adr/VOI-20-triage-status-access.md), [VOI-22](../adr/VOI-22-incident-matching.md) and [VOI-23](../adr/VOI-23-security-lost-access-self-help.md). Isolated problems are still to come (VOI-23).
 
 ```python
 config = load_triage_config()                       # deskagent/config/triage.json; refuses a bad file
@@ -18,7 +18,7 @@ decision = await triage.decide(context, facts, need_number, book, verified_calle
 | Kind of need | How it is told apart | Decision |
 |---|---|---|
 | Status | A ticket reference or a principal, or only a workspace with a status word in the statement | `update_existing` (a note is proposed), or `status_only` once the note is declined |
-| Access | A workspace and an access level | `new_request`, `update_existing` on an open request, or `status_only` once declined |
+| Access | A workspace and an access level | `new_request`, `update_existing` on an open request, or `status_only` once declined. Access that was lost goes the way below |
 | Incident | A symptom or a service | `link_incident` or `open_incident` for a shared problem. A problem only the caller has hands off until VOI-23 |
 | Nothing recognisable | | `NeedMore(RESOURCE)` |
 
@@ -51,6 +51,22 @@ Both are answered before identity, and neither reads a record.
 | Two with the same symptom, `unsure` with no match, or a component that did not load | A handoff with `CANNOT_DECIDE` |
 | The model failed | A handoff with `DEPENDENCY_DOWN` |
 
+## Lost access
+
+A workspace whose latest grant was removed with no owner decision (DESK-ACCESS-2026 section 4). The entitlement history decides, never the caller's memory. It applies to a need Conversation recorded as access and to one recorded as a fault ("it says I have no access"), and no access level is needed. A fault that two or more people share stays a shared problem unless the words are about access (`access_words`). When the words are not about access and no count is confirmed, Triage asks how many are affected first. This path asks the caller to confirm only the workspace, a principal and a deadline.
+
+1. Triage walks the components of the workspace's service and reads the incidents on them that were open when the call started. There is no site test.
+2. `waves_named` reads the wave numbers in each one's title and summary.
+
+| What is left | Decision |
+|---|---|
+| One incident names the workspace's wave | `link_incident` for one person, owned by the incident's group |
+| None, and no open incident ticket of the caller's for the workspace | `route_specialist` with an incident ticket for `GRP-IAM` (`iam_group`) |
+| None, and one such ticket | `update_existing` with a note, or `status_only` once declined |
+| Two incidents or two tickets, a wave that cannot be read, or a component that did not load | A handoff with `CANNOT_DECIDE` |
+
+A range, "and later", words after a number where punctuation or the end is expected, a sentence that leaves a wave out, a wave written in words, or any other number or number word after the first list, even in a later sentence, counts as unreadable. The policy fixes the count at one, so the [guard](guardrails.md) accepts it on a report about a workspace the caller confirmed, whatever count they confirmed. `domain/lost_report.py` says when, for the guard and the ticket agent alike. A stated deadline goes on the report as well as on a ticket (section 5).
+
 ## What a refusal looks like
 
 | Cause | Handoff reason | Queue |
@@ -59,7 +75,7 @@ Both are answered before identity, and neither reads a record.
 | The caller's own tickets or the workspace not found | `RECORD_NOT_FOUND` | `Q-APP-FOLLOWUP` |
 | The service or the Triage models could not be reached | `DEPENDENCY_DOWN` | `Q-APP-FOLLOWUP` |
 | A rule is blocked (policy not in force, or a section reworded) | `CANNOT_DECIDE` | `Q-APP-FOLLOWUP` |
-| Access lost with no owner decision, already held, or an unreadable history | `CANNOT_DECIDE` | `Q-APP-FOLLOWUP` |
+| Access already held, or a removal with an unclear reason | `CANNOT_DECIDE` | `Q-APP-FOLLOWUP` |
 
 A refusal carries no detail of the ticket.
 
@@ -102,6 +118,7 @@ A need with a principal and an access level, or a principal and an access word w
 | `domain/triage/open_request.py` | The caller's open request on a workspace. The open states are config |
 | `domain/triage/decide_access.py`, `decide_status.py` | The decisions, as pure functions over records already read |
 | `domain/triage/incident_match.py`, `decide_incident.py` | The four match tests, and link or open |
+| `domain/triage/lost_access.py` | Reading wave numbers, the covering incident, and link, note or ticket |
 | `domain/triage/symptom.py` | What the model is asked about symptoms, and its replies |
 | `domain/triage/authority_handoff.py`, `rules.py` | The refusal, and turning rule IDs into references or a handoff |
 | `agents/triage.py` | The staged reads and the error handling |
@@ -109,6 +126,6 @@ A need with a principal and an access level, or a principal and an access word w
 
 ## Tests
 
-`tests/component/test_triage_build_set.py` runs Triage on 74 build-set calls (every S and A typology except lost access) through the guard gateway, with the shipped `triage.json`, and compares each decision with its label. The facts come from `tests/support/triage_facts.py`, which reads the caller scripts. Production code never does.
+`tests/component/test_triage_build_set.py` runs Triage on every S and A build-set call through the guard gateway, with the shipped `triage.json`, and compares each decision with its label. The facts come from `tests/support/triage_facts.py`, which reads the caller scripts. Production code never does.
 
 `tests/component/test_triage_incident_build_set.py` does the same for the 78 shared-problem calls, with the generator's own answers in place of the model.

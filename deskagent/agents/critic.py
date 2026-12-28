@@ -119,7 +119,8 @@ def _the_write(case: WriteCase, request: ReviewRequest, evidence: Evidence) -> P
     action = request.proposal.action
     ticket = action if isinstance(action, TicketAction) else None
     return ProposedWrite(
-        kind=case,
+        # To the model a loss is one more report, told apart by the wave.
+        kind=WriteCase.REPORT if case is WriteCase.LOST_REPORT else case,
         target=action.target,
         target_name=evidence.target_name,
         access_level=ticket.access_level if ticket else None,

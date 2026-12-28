@@ -1,4 +1,4 @@
-"""Triage for status, access, shared problems, compromise and resets (VOI-20, 22, 23).
+"""Triage for status, access, lost access, shared problems, compromise and resets (VOI-20, 22, 23).
 
 It reads in stages through its own guarded ports and hands what it read to the pure decision
 functions in `deskagent.domain.triage`. A model only sorts a symptom into one of the listed
@@ -19,8 +19,10 @@ from deskagent.contracts import (
     Decision,
     DetailStatus,
     DetailWanted,
+    Employee,
     EmployeeId,
     EmployeeNumber,
+    Entitlement,
     HandOff,
     HandoffReason,
     Incident,
@@ -29,6 +31,8 @@ from deskagent.contracts import (
     Need,
     NeedMore,
     RedactedText,
+    Resource,
+    ResourceId,
     Service,
     SiteId,
     Slot,
@@ -36,8 +40,9 @@ from deskagent.contracts import (
     TicketRef,
 )
 from deskagent.domain.authority import Authority, TicketRequester, for_ticket
+from deskagent.domain.triage.access_history import History, classify_history
 from deskagent.domain.triage.authority_handoff import refuse_request_for_other, refuse_ticket
-from deskagent.domain.triage.classify import NeedKind, classify_need
+from deskagent.domain.triage.classify import NeedKind, classify_need, mentions
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.domain.triage.decide_access import AccessCase, decide_access
 from deskagent.domain.triage.decide_incident import IncidentCase, decide_incident
@@ -48,6 +53,12 @@ from deskagent.domain.triage.incident_match import (
     judge,
     normalise,
     possible,
+)
+from deskagent.domain.triage.lost_access import (
+    LostCase,
+    covering,
+    decide_lost_access,
+    open_on,
 )
 from deskagent.domain.triage.rules import cannot_decide, hand_off
 from deskagent.domain.triage.security import Concern, concern_in
@@ -188,8 +199,8 @@ class Triage:
                 return await self._status(context, facts, need, book, caller, declined)
             if kind is NeedKind.ACCESS:
                 return await self._access(context, facts, need, book, caller, declined)
-            if kind is NeedKind.INCIDENT:  # a no to the write changes nothing, so no `declined`
-                return await self._incident(context, facts, need, book)
+            if kind is NeedKind.INCIDENT:
+                return await self._incident(context, facts, need, book, caller, declined)
         except (Blocked, NotAuthorized) as refused:
             if isinstance(refused, Blocked) and refused.reason is BlockReason.CANNOT_KEEP_RECORDS:
                 return hand_off(book, case_type, HandoffReason.DEPENDENCY_DOWN, *marks)
@@ -290,20 +301,22 @@ class Triage:
     ) -> Decision:
         if need.resource is None:
             return _ask(need.number, facts.revision, Slot.RESOURCE)
-        if need.principal is not None:
-            target = await self._ports.directory.find_by_number(
-                context, EmployeeNumber(need.principal.value)
-            )
-            if target is None or target.employee_id != caller:  # never a request for someone else
-                return refuse_request_for_other(caller, target, book, need.number, facts.revision)
+        refused = await self._refused_for_other(
+            context, facts, need, book, caller, CaseType.SERVICE_REQUEST
+        )
+        if refused is not None:
+            return refused
         resource = await self._ports.catalog.resource(context, need.resource.value)
+        entitlements = await self._ports.personal.entitlements(context, caller)
+        if self._lost(entitlements, resource.resource_id):
+            return await self._lost_access(context, facts, need, book, caller, resource, declined)
         case = AccessCase(
             need_number=need.number,
             facts_revision=facts.revision,
             caller=caller,
             resource=resource,
             owner=await self._ports.directory.employee(context, resource.owner_id),
-            entitlements=await self._ports.personal.entitlements(context, caller),
+            entitlements=entitlements,
             tickets=await self._ports.tickets.tickets_for(context, caller),
             level=need.access_level.value if need.access_level else None,
             deadline=need.deadline.value if need.deadline else None,
@@ -312,10 +325,134 @@ class Triage:
         )
         return decide_access(case, book, self._config)
 
+    async def _refused_for_other(
+        self,
+        context: CallContext,
+        facts: CallFacts,
+        need: Need,
+        book: PolicyBook,
+        caller: EmployeeId,
+        case_type: CaseType,
+    ) -> HandOff | None:
+        """Nothing is requested or reported for someone else."""
+        if need.principal is None:
+            return None
+        target: Employee | None = await self._ports.directory.find_by_number(
+            context, EmployeeNumber(need.principal.value)
+        )
+        if target is not None and target.employee_id == caller:
+            return None
+        return refuse_request_for_other(
+            caller, target, book, need.number, facts.revision, case_type
+        )
+
+    def _lost(self, entitlements: tuple[Entitlement, ...], resource_id: ResourceId) -> bool:
+        found = classify_history(
+            entitlements,
+            resource_id,
+            self._config.no_decision_markers,
+            self._config.owner_decision_markers,
+        )
+        return found.history is History.LOST
+
+    async def _lost_access(
+        self,
+        context: CallContext,
+        facts: CallFacts,
+        need: Need,
+        book: PolicyBook,
+        caller: EmployeeId,
+        resource: Resource,
+        declined: bool,
+    ) -> Decision:
+        service = await self._ports.catalog.service(context, resource.service_id)
+        match = await self._migration_incident(context, facts, service, resource.migration_wave)
+        if match is Verdict.CANNOT_TELL:
+            return cannot_decide(book, CaseType.INCIDENT, need.number, facts.revision)
+        case = LostCase(
+            need_number=need.number,
+            facts_revision=facts.revision,
+            caller=caller,
+            resource=resource,
+            incident=None if match is Verdict.NO_MATCH else match,
+            tickets=await self._ports.tickets.tickets_for(context, caller),
+            deadline=need.deadline.value if need.deadline else None,
+            declined=declined,
+        )
+        return decide_lost_access(case, book, self._config)
+
+    async def _migration_incident(
+        self, context: CallContext, facts: CallFacts, service: Service, wave: int
+    ) -> Incident | Verdict:
+        components = await self._dependencies(context, service)
+        if components is None:
+            return Verdict.CANNOT_TELL
+        listed = await self._ports.incidents.incidents(context, IncidentFilter.ALL)
+        details = [
+            await self._ports.incidents.incident(context, found.incident_ref)
+            for found in open_on(listed, components, facts.started_at)
+        ]
+        return covering(details, wave)
+
+    def _may_be_lost_access(self, need: Need) -> bool:
+        """A fault that others share is one of its own, unless it is about access."""
+        shared = need.scope is not None and need.scope.value >= 2
+        return not shared or self._about_access(need)
+
+    def _about_access(self, need: Need) -> bool:
+        return any(mentions(said, self._config.access_words) for said in _said(need))
+
+    async def _lost_fault(
+        self,
+        context: CallContext,
+        facts: CallFacts,
+        need: Need,
+        book: PolicyBook,
+        caller: EmployeeId,
+        resource_id: ResourceId,
+        declined: bool,
+    ) -> Decision:
+        """Lost access that Conversation recorded as a fault."""
+        unconfirmed = _first_unagreed(
+            (Slot.PRINCIPAL, need.principal.status if need.principal else None),
+            (Slot.DEADLINE, need.deadline.status if need.deadline else None),
+        )
+        if unconfirmed is not None:
+            return _ask(need.number, facts.revision, unconfirmed)
+        refused = await self._refused_for_other(
+            context, facts, need, book, caller, CaseType.INCIDENT
+        )
+        if refused is not None:
+            return refused
+        resource = await self._ports.catalog.resource(context, resource_id)
+        return await self._lost_access(context, facts, need, book, caller, resource, declined)
+
     async def _incident(
-        self, context: CallContext, facts: CallFacts, need: Need, book: PolicyBook
+        self,
+        context: CallContext,
+        facts: CallFacts,
+        need: Need,
+        book: PolicyBook,
+        caller: EmployeeId,
+        declined: bool,
     ) -> Decision:
         marks = (need.number, facts.revision)
+        if need.resource is not None and self._may_be_lost_access(need):
+            entitlements = await self._ports.personal.entitlements(context, caller)
+            if self._lost(entitlements, need.resource.value):
+                counted = need.scope is not None and need.scope.confirmed
+                if not counted and not self._about_access(need):  # it may be a shared fault
+                    return _ask(*marks, Slot.SCOPE)
+                return await self._lost_fault(
+                    context, facts, need, book, caller, need.resource.value, declined
+                )
+        unconfirmed = _first_unagreed(
+            (Slot.SERVICE, need.service.status if need.service else None),
+            (Slot.SCOPE, need.scope.status if need.scope else None),
+            (Slot.LOCATION, facts.location.status if facts.location else None),
+        )
+        if unconfirmed is not None:
+            return _ask(*marks, unconfirmed)
         if need.service is None:
             return _ask(*marks, Slot.SERVICE)
         if need.symptom is None:
@@ -331,6 +468,10 @@ class Triage:
         match = await self._match(context, facts, service, site_id, need.symptom.value)
         if match is Verdict.CANNOT_TELL:
             return cannot_decide(book, CaseType.INCIDENT, *marks)
+        # Only a report records a deadline, and one the caller corrected is so far only heard.
+        heard = need.deadline is not None and not need.deadline.confirmed
+        if match is not Verdict.NO_MATCH and heard:
+            return _ask(*marks, Slot.DEADLINE)
         case = IncidentCase(
             need_number=need.number,
             facts_revision=facts.revision,
@@ -443,12 +584,12 @@ def _unconfirmed(facts: CallFacts, need: Need, kind: NeedKind) -> Slot | None:
             (Slot.PRINCIPAL, need.principal.status if need.principal else None),
             (Slot.DEADLINE, need.deadline.status if need.deadline else None),
         )
-    if kind is NeedKind.INCIDENT:
-        used = (
-            (Slot.SERVICE, need.service.status if need.service else None),
-            (Slot.SCOPE, need.scope.status if need.scope else None),
-            (Slot.LOCATION, facts.location.status if facts.location else None),
-        )
+    if kind is NeedKind.INCIDENT:  # the rest depends on the path, so `_incident` checks it
+        used = ((Slot.RESOURCE, need.resource.status if need.resource else None),)
+    return _first_unagreed(*used)
+
+
+def _first_unagreed(*used: tuple[Slot, DetailStatus | None]) -> Slot | None:
     return next((slot for slot, status in used if not _agreed(slot, status)), None)
 
 

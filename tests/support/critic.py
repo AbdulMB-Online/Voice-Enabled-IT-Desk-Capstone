@@ -58,6 +58,7 @@ FIXED: dict[str, Any] = {
     "article_id": "KB-1",
 }
 NOT_FIXED: dict[str, Any] = {**FIXED, "assignee_group": "GRP-PLATFORM", "state": "open"}
+LOST_REPORT: dict[str, Any] = {"kind": "report", "incident_ref": "INC-100", "affected_count": 1}
 NEW_INCIDENT: dict[str, Any] = {
     "kind": "incident",
     "service_id": "SVC-1",

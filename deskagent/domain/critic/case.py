@@ -27,6 +27,7 @@ class WriteCase(StrEnum):
     OWN_PROBLEM = "own_problem"
     NEW_INCIDENT = "new_incident"
     REPORT = "report"
+    LOST_REPORT = "lost_report"
 
 
 def case_of(action: WriteAction, need: Need) -> WriteCase | None:
@@ -36,9 +37,10 @@ def case_of(action: WriteAction, need: Need) -> WriteCase | None:
     if isinstance(action, IncidentAction):
         return WriteCase.NEW_INCIDENT
     if isinstance(action, ReportAction):
-        # One person is a loss in a migration (DESK-ACCESS-2026 section 4). VOI-23 adds the
-        # pattern that reads the wave an incident covers.
-        return WriteCase.REPORT if action.affected_count > 1 else None
+        if action.affected_count > 1:
+            return WriteCase.REPORT
+        # One person is a workspace lost in a migration (DESK-ACCESS-2026 section 4).
+        return WriteCase.LOST_REPORT if need.resource is not None else None
     if isinstance(action, TicketAction):
         if action.type is TicketType.REQUEST:
             return WriteCase.REQUEST

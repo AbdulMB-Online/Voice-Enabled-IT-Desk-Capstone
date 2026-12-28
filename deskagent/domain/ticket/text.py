@@ -32,13 +32,14 @@ def record_text(action: WriteAction, deadline: str | None = None) -> str:
         where = f"{action.service_id} at {action.site_id}"
         return f"Shared problem with {where}. People affected: {action.affected_count}."
     if isinstance(action, ReportAction):
-        return f"Report added to {action.incident_ref}. People affected: {action.affected_count}."
+        said = f"Report added to {action.incident_ref}. People affected: {action.affected_count}."
+        return said + _needed_by(deadline)
     raise ValueError("a handoff has no record text")
 
 
-def plain_text(action: WriteAction) -> str:
-    """For when the fuller text is blocked: no number and no name."""
-    return _PLAIN[action.kind]
+def plain_text(action: WriteAction, deadline: str | None = None) -> str:
+    """For when the fuller text is blocked: no name, and no number but the caller's deadline."""
+    return _PLAIN[action.kind] + _needed_by(deadline)
 
 
 def _ticket_text(action: TicketAction) -> str:

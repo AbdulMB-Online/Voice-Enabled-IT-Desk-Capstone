@@ -38,8 +38,6 @@ from deskagent.settings import load_settings
 
 from evaluate import evaluate  # isort: skip  (tools/, put on the path by support.service)
 
-# Lost access is an incident, which VOI-23 decides.
-LOST_ACCESS = ("A15", "A16", "A17", "A18", "A19", "A21", "A27", "A28", "A33")
 # The caller interrupts or corrects a detail partway, which takes the real Conversation (VOI-14
 # and VOI-16). Here they say no to the write, and the call is handed off with nothing written.
 CORRECTED = ("C03", "C04", "C13", "I25")
@@ -68,7 +66,7 @@ SECURITY = [
 BUILT = sorted(
     call_id
     for call_id, label in LABELS.items()
-    if (label["typology"][0] in "SA" and label["typology"][:3] not in LOST_ACCESS)
+    if label["typology"][0] in "SA"
     or call_id in INCIDENTS
     or call_id in CHECKED_FOR_IDENTITY
     or call_id in SECURITY

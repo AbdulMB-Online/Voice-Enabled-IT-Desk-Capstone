@@ -29,17 +29,17 @@ def classify_need(
     if need.access_level is not None:  # also for someone else: that request is refused later
         return NeedKind.ACCESS
     if need.principal is not None:
-        asks_access = _mentions(need.statement, access_words)
+        asks_access = mentions(need.statement, access_words)
         return (
             NeedKind.ACCESS
-            if asks_access and not _mentions(need.statement, status_words)
+            if asks_access and not mentions(need.statement, status_words)
             else NeedKind.STATUS
         )
     if need.resource is not None:
-        asks_status = _mentions(need.statement, status_words)
+        asks_status = mentions(need.statement, status_words)
         return (
             NeedKind.STATUS
-            if asks_status and not _mentions(need.statement, access_words)
+            if asks_status and not mentions(need.statement, access_words)
             else NeedKind.ACCESS
         )
     if need.service is not None:
@@ -47,5 +47,5 @@ def classify_need(
     return NeedKind.UNCLEAR
 
 
-def _mentions(statement: str, words: frozenset[str]) -> bool:
+def mentions(statement: str, words: frozenset[str]) -> bool:
     return bool(words & set(re.findall(r"[a-z']+", statement.lower())))

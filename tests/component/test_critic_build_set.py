@@ -9,24 +9,19 @@ from support.critic import SaysYes
 from support.critic_build_set import MISTAKES, WRITES, LabelWrite, case, review, spoiled
 from support.triage_facts import DATASET
 
-from deskagent.contracts import CriticCode
 from deskagent.domain.critic.case import WriteCase
 from deskagent.domain.critic.question import ArticleText
 from deskagent.guardrails.model_input import screen_model_input
 
-# Access lost in a migration is reported for one person. VOI-23 adds the pattern that reads the
-# wave an incident covers, and until then such a report is refused.
-MIGRATION = [held for held in WRITES if case(held) is None]
-CHECKED = [held for held in WRITES if case(held) is not None]
 WITH_ARTICLE = [held for held in WRITES if held.write.get("article_id")]
 SPOILED = [
     pytest.param(spoiled(held, mistake), id=f"{held.name}-{name}")
-    for held in CHECKED
+    for held in WRITES
     for name, mistake in MISTAKES[WriteCase(str(case(held)))].items()
 ]
 
 
-@pytest.mark.parametrize("held", CHECKED, ids=lambda held: held.name)
+@pytest.mark.parametrize("held", WRITES, ids=lambda held: held.name)
 async def test_critic_approves_every_write_a_label_expects(held: LabelWrite) -> None:
     assert (await review(held, SaysYes())).codes == ()
 
@@ -61,10 +56,5 @@ def test_every_article_reaches_a_model_whole(article_id: str) -> None:
     assert screen_model_input(text) == text
 
 
-@pytest.mark.parametrize("held", MIGRATION, ids=lambda held: held.name)
-async def test_critic_refuses_a_migration_report_until_waves_can_be_read(held: LabelWrite) -> None:
-    assert (await review(held, SaysYes())).codes == (CriticCode.MISSING_EVIDENCE,)
-
-
 def test_every_kind_of_write_is_in_the_build_set() -> None:
-    assert {case(held) for held in WRITES} == {*WriteCase, None}
+    assert {case(held) for held in WRITES} == set(WriteCase)

@@ -162,6 +162,12 @@ def by(action: TicketAction, **changes: object) -> TicketAction:
             {"scope": detail(3)},
             "add your report to incident INC-100, affecting 3 people, including you",
         ),
+        (
+            REPORT,
+            {"scope": detail(3), **DEADLINE},
+            "add your report to incident INC-100, affecting 3 people, including you, "
+            "needed by 4:30 pm",
+        ),
     ],
 )
 async def test_write_question_says_what_goes_into_the_record(
@@ -279,6 +285,22 @@ async def test_not_knowing_the_number_does_not_remove_the_ticket() -> None:
 
 async def test_deadline_the_caller_takes_back_is_removed() -> None:
     result = await Talk("actually there's no deadline").agree(facts=the_facts(DEADLINE))
+
+    assert (result.end, result.facts.needs[0].deadline) == (GoalEnd.CHANGED, None)
+
+
+REPORTED = {"scope": detail(3), **DEADLINE}
+
+
+async def test_new_deadline_for_a_report_is_heard_and_nothing_is_agreed() -> None:
+    result = await Talk("yes but by five thirty pm").agree(REPORT, the_facts(REPORTED))
+
+    deadline = result.facts.needs[0].deadline
+    assert (result.end, deadline and deadline.value) == (GoalEnd.CHANGED, "17:30")
+
+
+async def test_deadline_taken_back_from_a_report_is_removed() -> None:
+    result = await Talk("actually there's no deadline").agree(REPORT, the_facts(REPORTED))
 
     assert (result.end, result.facts.needs[0].deadline) == (GoalEnd.CHANGED, None)
 

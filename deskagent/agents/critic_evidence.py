@@ -25,7 +25,13 @@ from deskagent.contracts import (
     ServiceId,
     TicketAction,
 )
-from deskagent.domain.critic.access import AccessRecords, check_lost_access, check_request
+from deskagent.domain.critic.access import (
+    AccessRecords,
+    LossRecords,
+    check_lost_access,
+    check_lost_report,
+    check_request,
+)
 from deskagent.domain.critic.case import WriteCase, agreed
 from deskagent.domain.critic.config import CriticConfig
 from deskagent.domain.critic.note import NoteRecords, check_note
@@ -65,6 +71,8 @@ class EvidenceReader:
         if isinstance(action, IncidentAction):
             return await self._new_incident(context, action, need, facts)
         if isinstance(action, ReportAction):
+            if case is WriteCase.LOST_REPORT:
+                return await self._lost_report(context, action, need, facts)
             return await self._report(context, action, need, facts)
         if not isinstance(action, TicketAction):
             return Evidence((CriticCode.MISSING_EVIDENCE,))  # a handoff, which is not reviewed
@@ -113,6 +121,39 @@ class EvidenceReader:
         return Evidence(
             target_name=resource.name,
             others=await self._in_full(context, found),
+            migration_wave=resource.migration_wave,
+        )
+
+    async def _lost_report(
+        self, context: CallContext, action: ReportAction, need: Need, facts: CallFacts
+    ) -> Evidence:
+        """The caller is whoever the service says is verified, by push or by the app session.
+        An app caller is never asked for a number."""
+        workspace = agreed(need.resource)
+        if workspace is None:
+            return Evidence((CriticCode.MISSING_EVIDENCE,))
+        caller = (await self._ports.status.status()).verified_employee_id
+        if caller is None:
+            return Evidence((CriticCode.MISSING_EVIDENCE,))
+        directory, personal = self._ports.directory, self._ports.personal
+        requester = await directory.employee(context, caller)
+        resource = await self._ports.catalog.resource(context, workspace)
+        platform = await self._components(context, resource.service_id)
+        found = open_on(await self._listed(context), platform, facts.started_at)
+        records = LossRecords(
+            resource=resource,
+            requester=requester,
+            entitlements=await personal.entitlements(context, requester.employee_id),
+            incidents=await self._in_full(context, found),
+        )
+        codes = check_lost_report(action, need, records, self._config)
+        if codes:
+            return Evidence(codes)
+        ref = action.incident_ref
+        return Evidence(
+            target_name=resource.name,
+            incident=next(i for i in records.incidents if i.incident_ref == ref),
+            others=tuple(i for i in records.incidents if i.incident_ref != ref),
             migration_wave=resource.migration_wave,
         )
 

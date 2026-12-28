@@ -76,10 +76,11 @@ class _File(Contract):
     status_words: frozenset[str]
     access_words: frozenset[str]
     access_group: str
+    iam_group: str
     symptom_codes: frozenset[Token] = Field(min_length=1)
     security: _Security
 
-    @field_validator("access_group")
+    @field_validator("access_group", "iam_group")
     @classmethod
     def _not_blank(cls, value: str) -> str:
         if not value.strip():
@@ -109,6 +110,7 @@ def load_triage_config(path: Path = DEFAULT_FILE) -> TriageConfig:
         status_words=frozenset(word.lower() for word in file.status_words),
         access_words=frozenset(word.lower() for word in file.access_words),
         access_group=GroupId(file.access_group),
+        iam_group=GroupId(file.iam_group),
         symptom_codes=file.symptom_codes,
         security=file.security.signs(),
     )

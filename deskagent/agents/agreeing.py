@@ -15,6 +15,7 @@ from deskagent.contracts import (
     GoalResult,
     HeardReply,
     NoteAction,
+    ReportAction,
     Slot,
     TicketAction,
 )
@@ -121,6 +122,8 @@ def _in_the_record(action: ConfirmableWrite) -> tuple[Slot, ...]:
         if action.access_level is not None:
             return (Slot.RESOURCE, Slot.ACCESS_LEVEL, Slot.DEADLINE)
         return (Slot.SERVICE, Slot.DEADLINE)
+    if isinstance(action, ReportAction):
+        return (Slot.SERVICE, Slot.LOCATION, Slot.SCOPE, Slot.DEADLINE)
     return (Slot.SERVICE, Slot.LOCATION, Slot.SCOPE)
 
 

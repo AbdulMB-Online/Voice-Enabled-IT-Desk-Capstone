@@ -4,7 +4,7 @@
 
 **Context:** Three kinds of call were still undecided: a suspected compromise or a credential reset, lost access, and a problem only the caller has.
 
-**Delivery:** three pull requests, in this order: security and resets, lost access, self-help. Only the first is built.
+**Delivery:** three pull requests, in this order: security and resets, lost access, self-help. The first two are built.
 
 ## Security and resets
 
@@ -22,12 +22,26 @@
 - **A blocked rule drops the citation, never the handoff.** Failing to cite must not leave a compromise with the desk. This is the one place a blocked rule does not mean `CANNOT_DECIDE`.
 - Triage reads what Conversation recorded about each need. A concern Conversation raises that Triage cannot place still ends the call (VOI-8).
 
-## Lost access (next)
+## Lost access
 
-- **The migration wave is read from incident text** with a fixed pattern, not a model. An incident that names a migration wave the pattern cannot read hands off.
+- **The migration wave is read from incident text** with a fixed pattern, not a model. An incident that names a migration wave the pattern cannot read hands off. So does a list of waves that runs into a word ("2 and 12 members"), an open end ("2 or later"), a range word ahead of the wave ("up to wave 5", but not "after wave 5") and a sentence that leaves a wave out ("wave 8 is not affected").
 - The incident must be open at the time of the call and on a component the resource's service depends on. There is no site test, because DESK-ACCESS-2026 section 4 asks for none.
 - One covering incident links, with an affected count of 1. Two hand off. None opens an incident ticket for `GRP-IAM`.
 - An unclear removal reason still hands off.
+- The history also decides for a need Conversation recorded as a fault on a workspace.
+- **The write guard takes the count of one without the caller saying it,** for any report about a confirmed workspace, also when the caller confirmed a larger count, since colleagues do not change a number the policy fixes at one (Abdul to review). Rejected for now: the guard reading the entitlement history itself, so a wrong report of one about a shared problem with a confirmed workspace would still pass it.
+- A fault shared by two or more people is taken as lost access only when the words are about access. When the words are not about access and no count is agreed, Triage asks how many are affected first.
+- A stated deadline is written on a report too, and `access.5` cited. Section 5 says "request or note", and leaving it off would lose it.
+- Only an open incident ticket of the caller's gets a note. An open access request does not stand in for it.
+
+**Follow-ups, not yet done** (from the review of the lost access PR)
+
+- A workspace only heard is asked about for a shared fault that never uses it.
+- An access level only heard is asked about for lost access, which needs none.
+- A read that fails during lost access recorded as an access need hands off as `service_request`, not `incident`.
+- A caller who confirmed three people is asked about a report "affecting only you", and "no, three of us" counts as a no.
+- An incident saying "members have no access" cannot be read, so the call hands off.
+- A caller who still has read-only but lost contributor is lost to Triage and held to the Critic, so the write is refused.
 
 ## Self-help (after that)
 

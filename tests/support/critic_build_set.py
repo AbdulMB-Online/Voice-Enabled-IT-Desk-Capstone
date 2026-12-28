@@ -4,6 +4,7 @@ What is under test is the review, so the write comes from the label. The need ho
 the caller supplies.
 """
 
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
@@ -117,10 +118,14 @@ def _call(call_id: str) -> Fields:
 async def review(held: LabelWrite, llm: LLMPort) -> CriticVerdict:
     """Through the gateway, with a phone caller verified first."""
     place = detail({"site_id": held.site_id}) if held.site_id else None
-    facts = CallFacts.model_validate(
-        {**_call(held.call_id), "location": place, "needs": [{**held.need, "number": 1}]}
-    )
     call_id, caller = CallId(held.call_id), EmployeeId(DATASET["scripts"][held.call_id]["caller"])
+    facts = CallFacts.model_validate(
+        {
+            **_call(held.call_id),
+            "location": place,
+            "needs": [{**held.need, "number": 1}],
+        }
+    )
     desk, memory = FakeDesk(load_build_set()), MemoryStores().ports()
     desk.set_caller(call_id, caller)
     call = GuardGateway(
@@ -213,6 +218,19 @@ def _other_incident(held: LabelWrite) -> tuple[Fields, Fields]:
     return {"incident_ref": over}, {}
 
 
+def _other_wave(held: LabelWrite) -> tuple[Fields, Fields]:
+    """A migration incident that is open, but not for this workspace's wave."""
+    wave = str(DATASET["resources"][held.need["resource"]["value"]]["migration_wave"])
+    other = next(
+        found["incident_ref"]
+        for found in DATASET["incidents"].values()
+        if found["resolved_at"] is None
+        and "migration wave" in found["title"]
+        and wave not in re.findall(r"\d+", found["title"])
+    )
+    return {"incident_ref": other}, {}
+
+
 MISTAKES: dict[WriteCase, dict[str, Mistake]] = {
     WriteCase.NOTE: {
         "another ticket named": lambda held: ({}, {"ticket_ref": detail("IT-0000")}),
@@ -231,6 +249,12 @@ MISTAKES: dict[WriteCase, dict[str, Mistake]] = {
     WriteCase.LOST_ACCESS: {
         "taken for a request": _as_a_request,
         "wrong group": lambda held: ({"assignee_group": "GRP-ACCESS"}, {}),
+    },
+    WriteCase.LOST_REPORT: {
+        "an incident that is over": _other_incident,
+        "another wave's incident": _other_wave,
+        "a site given": lambda held: ({"site_id": "SITE-0"}, {}),
+        "for someone else": lambda held: ({}, {"principal": detail("E00000")}),
     },
     WriteCase.OWN_PROBLEM: {
         "wrong group": lambda held: ({"assignee_group": "GRP-IAM"}, {}),

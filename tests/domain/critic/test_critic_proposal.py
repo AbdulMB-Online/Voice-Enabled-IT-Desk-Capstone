@@ -51,9 +51,14 @@ def test_case_of_each_write(
     assert case_of(request.proposal.action, request.facts.needs[0]) is expected
 
 
-def test_case_of_a_report_for_one_person_is_not_known_yet() -> None:
-    """Only a migration incident takes one, and VOI-23 adds the pattern that reads its wave."""
+def test_case_of_a_report_for_one_person_about_a_workspace_is_a_loss() -> None:
     request = review({**REPORT, "affected_count": 1}, ACCESS_NEED)
+
+    assert case_of(request.proposal.action, request.facts.needs[0]) is WriteCase.LOST_REPORT
+
+
+def test_case_of_a_report_for_one_person_with_no_workspace_is_not_known() -> None:
+    request = review({**REPORT, "affected_count": 1}, SHARED_NEED)
 
     assert case_of(request.proposal.action, request.facts.needs[0]) is None
 

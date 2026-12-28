@@ -7,6 +7,7 @@
     "lost_access": ["access.3", "access.4", "access.5", "records.2"],
     "own_problem": ["triage.2", "triage.5", "triage.6", "records.2"],
     "new_incident": ["triage.2", "triage.3", "triage.4", "records.2"],
-    "report": ["triage.2", "triage.3", "triage.4", "records.2"]
+    "report": ["triage.2", "triage.3", "triage.4", "records.2"],
+    "lost_report": ["access.3", "access.4", "access.5", "records.2"]
   }
 }
