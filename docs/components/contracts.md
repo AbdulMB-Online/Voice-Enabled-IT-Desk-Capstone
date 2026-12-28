@@ -26,6 +26,7 @@ One example of each, apart from the stores, traces, agent requests and run files
 
 ## Things to know when using them
 
+- **`ReviewRequest.unresolved`** holds the caller's own words for a laptop, so the Critic can match them itself and need not trust Triage's choice. It is None until the Orchestrator passes them.
 - **Stale approvals.** Compare `action.fingerprint` with `Confirmation.action_fingerprint`, `proposal.fingerprint` with `CriticVerdict.proposal_fingerprint`, and both `facts_revision` values with `CallFacts.revision`. The contracts carry these; the guard gateway has to check them.
 - **Caller text and digits are `SecretStr`.** Dumping a contract writes `**********` in their place, so a dump cannot be replayed.
 - **Service responses** need `model_validate(..., extra="ignore")` in the adapter.

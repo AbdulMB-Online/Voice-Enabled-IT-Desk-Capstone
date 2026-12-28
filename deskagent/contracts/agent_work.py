@@ -51,6 +51,8 @@ class ReviewRequest(Contract):
     decision: Proceed
     facts: CallFacts
     steps: tuple[ResolutionStep, ...] = ()
+    # The caller's words for a detail Conversation could not match, such as which laptop.
+    unresolved: Unresolved | None = None
 
 
 class Written(Contract):
