@@ -46,7 +46,8 @@ def steps_of(text: str) -> tuple[str, ...]:
             return ()
         steps.append(found[2])
     rest = lines[len(steps) :]
-    wrapped = bool(rest) and rest[0][:1].isspace()
+    following = next((line for line in rest if line.strip()), "")  # past any blank lines
+    wrapped = following[:1].isspace()
     if wrapped or any(_STEP.match(line.strip()) for line in rest):
         return ()
     return tuple(steps)

@@ -54,6 +54,7 @@ def test_symptom_of_an_article_is_its_symptom_line() -> None:
         "1. One.\n   and more of it.\n2. Two.\n",
         "1. One.\n\n2. Two.\n",
         "1. One.\n2. Two.\n   and more of it.\n",
+        "1. One.\n2. Two.\n\n   and more of it.\n",
     ],
 )
 def test_steps_of_a_list_that_cannot_be_read_whole_are_none(steps: str) -> None:
