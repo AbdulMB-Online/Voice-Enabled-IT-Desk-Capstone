@@ -28,6 +28,8 @@ from deskagent.contracts import (
 from deskagent.domain.critic.case import WriteCase, case_of
 from deskagent.domain.ticket.text import record_text
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.observability.persistence_report import PersistenceReport
+from deskagent.observability.tracer import Tracer
 from deskagent.ports import LLMPort
 from support.book import real_book
 from support.call_agents import detail, proceed
@@ -123,8 +125,8 @@ async def review(held: LabelWrite, llm: LLMPort) -> CriticVerdict:
     call = GuardGateway(
         fake_ports(desk),
         journal=memory.journal,
-        traces=memory.traces,
-        clock=FixedClock(facts.started_at),
+        tracer=Tracer(memory.traces, FixedClock(facts.started_at)),
+        persistence=PersistenceReport("memory"),
         screen_events=screen_events,
         resend=no_wait(),
     ).open(call_id)

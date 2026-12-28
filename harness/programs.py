@@ -69,6 +69,11 @@ def model_use(run_dir: Path) -> dict[str, Any]:
     return _read(run_dir / "models.json") or {}
 
 
+def history(run_dir: Path) -> dict[str, Any]:
+    """Whether the run could keep all its records. Empty when it did not get that far."""
+    return _read(run_dir / "history.json") or {}
+
+
 def checker(
     data: Path, labels: Path, submission: Path, state: Path, out: Path
 ) -> Mapping[str, Any] | None:

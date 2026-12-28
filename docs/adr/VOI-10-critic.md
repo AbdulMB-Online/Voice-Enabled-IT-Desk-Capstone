@@ -1,6 +1,6 @@
 # Critic: the review before every write
 
-**Date:** 2026-12-26 · **Status:** Accepted by Abdul, the assumptions included. **Dheepthi and Sanket still have to agree the new refusal code,** and Sanket reviews the changes around Triage and Ticket. It builds on the [VOI-5 guard gateway](VOI-5-guard-gateway.md), the [VOI-7 model adapter](VOI-7-llm-adapter.md) and the [VOI-8 orchestrator](VOI-8-orchestrator.md).
+**Date:** 2026-12-26 · **Status:** Accepted by Abdul, the assumptions included. The new refusal code was merged first, in its own pull request. It builds on the [VOI-5 guard gateway](VOI-5-guard-gateway.md), the [VOI-7 model adapter](VOI-7-llm-adapter.md) and the [VOI-8 orchestrator](VOI-8-orchestrator.md).
 
 **Context:** Every write needs the Critic's approval. The order of steps, the one refusal allowed on a call, and "no model, no write" were settled in VOI-7 and VOI-8. Still open: what the Critic looks at, who judges what, and what a refusal leads to. Until now it was given a decision and a log of record IDs, with none of the records behind them, so it could not tell a correct "never held access" from a wrong one. 243 of the 355 build-set calls end in a write, so a wrong refusal costs score and a wrong approval costs the caller.
 

@@ -16,6 +16,7 @@ from deskagent.contracts import (
     EmployeeId,
     IncidentRef,
     RequestContext,
+    ServiceId,
     TicketRef,
 )
 from deskagent.ports import AgentPorts, NotFound, ServiceUnreachable
@@ -146,3 +147,13 @@ async def test_the_guards_own_checks_carry_the_agents_name() -> None:
     await read(world, PRIVATE[1])
 
     assert {request.client for request in world.desk.requests} == {Agent.TRIAGE}
+
+
+async def test_what_a_service_depends_on_comes_from_the_catalog() -> None:
+    world = await GuardedWorld().started()
+
+    found = await world.ports(Agent.TRIAGE).catalog.dependencies(
+        world.context(Agent.TRIAGE), ServiceId("SVC-1")
+    )
+
+    assert found.components == {"CMP-1", "CMP-2"}

@@ -207,6 +207,15 @@ async def test_decide_access_when_a_guard_blocks_a_read_hands_off_with_no_citati
     assert isinstance(decision, HandOff) and decision.rules == ()
 
 
+async def test_decide_while_no_history_can_be_kept_hands_off_as_dependency_down() -> None:
+    """The caller may be allowed. It is the desk that cannot look right now."""
+    triage, context, _ = agent(tickets=Stub(Blocked(BlockReason.CANNOT_KEEP_RECORDS)))
+
+    decision = await decide(triage, context, facts(ticket_ref="IT-1001"))
+
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.DEPENDENCY_DOWN
+
+
 async def test_decide_when_the_service_cannot_be_reached_hands_off_as_dependency_down() -> None:
     triage, context, _ = agent(tickets=Stub(ServiceUnreachable()))
 
