@@ -23,11 +23,16 @@ def replace_text(path: Path, text: str) -> None:
         file.flush()
         os.fsync(file.fileno())
     os.replace(unfinished, path)
-    folder = os.open(path.parent, os.O_RDONLY)
+    keep_names(path.parent)
+
+
+def keep_names(folder: Path) -> None:
+    """Without this a crash of the machine could lose a new file's name, and so the file."""
+    opened = os.open(folder, os.O_RDONLY)
     try:
-        os.fsync(folder)  # or the new name itself could be lost
+        os.fsync(opened)
     finally:
-        os.close(folder)
+        os.close(opened)
 
 
 class CallFiles:

@@ -25,6 +25,7 @@ from deskagent.ports import (
 
 _INFO, _CALLS, _JOURNAL, _SUBMISSION = "run.json", "calls", "journal", "submissions.json"
 _MODELS, _HISTORY, _TRACES = "models.json", "history.json", "traces.jsonl"
+_MISSED = "missed_history.jsonl"  # there while the database misses something
 _UNCONFIRMED = "unconfirmed_handoffs.json"  # there once a handoff was not confirmed
 
 # A run from before VOI-9. Its results and its journal are whole, so it can still be recovered.
@@ -48,6 +49,10 @@ class RunFolder:
     @property
     def traces(self) -> Path:
         return self.submission.with_name(_TRACES)
+
+    @property
+    def missed_history(self) -> Path:
+        return self.submission.with_name(_MISSED)
 
     def write_history(self, history: RunHistory) -> None:
         """Written at the start too, so a run that was cut short is known to be one."""

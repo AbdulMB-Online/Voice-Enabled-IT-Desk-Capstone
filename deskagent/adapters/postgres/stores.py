@@ -11,11 +11,13 @@ from pydantic import SecretStr
 from deskagent.adapters.postgres.database import Connect, Connection, Database
 from deskagent.adapters.postgres.graph import PostgresGraph
 from deskagent.adapters.postgres.records import PostgresRecords
+from deskagent.adapters.postgres.replay import Replay
 from deskagent.adapters.postgres.schema_files import DatabaseNotReady, apply_missing, require_known
 from deskagent.adapters.postgres.traces import PostgresTraceReader, PostgresTraceSink
 from deskagent.contracts import RunInfo
 from deskagent.ports import (
     Chance,
+    MissedHistory,
     PersistenceListener,
     StorePorts,
     StoreUnavailable,
@@ -37,7 +39,7 @@ INSERT INTO run (run_id, service_url, mode) VALUES (%s, %s, %s) ON CONFLICT DO N
 
 
 class _NotWatched:
-    """The trace reader keeps nothing, so losing it does not stop private work."""
+    """For the trace reader, which keeps nothing, and the replay, which runs beside no call."""
 
     def answered(self) -> None: ...
 
@@ -45,11 +47,16 @@ class _NotWatched:
 
 
 class OpenStores:
-    def __init__(self, database: Database, reader: Database, run_id: str) -> None:
+    def __init__(self, database: Database, reader: Database, replay: Replay, run_id: str) -> None:
         self._graph = PostgresGraph(database, run_id)
         self._records = PostgresRecords(database, run_id)
         self._traces = PostgresTraceSink(database, run_id)
         self._trace_reads = PostgresTraceReader(reader, run_id)
+        self._replay = replay
+
+    async def add_missed(self) -> int:
+        """What an outage kept out. How it ends is told by Replay.run. Use it beside no call."""
+        return await self._replay.run()
 
     def ports(self, journal: WriteJournal) -> StorePorts:
         """The journal comes from the run folder, which is what a crash is recovered from."""
@@ -91,13 +98,16 @@ async def open_stores(
     timer: Timer,
     chance: Chance,
     persistence: PersistenceListener,
+    missed: MissedHistory,
     between: Callable[[Connect], Connect] = lambda connect: connect,
 ) -> AsyncIterator[OpenStores]:
     """Raises DatabaseNotReady before anything is kept, also when the run to recover is not there:
     a new one in its place would pass for its whole history. `between` lets a test cause an outage.
     """
 
-    def database(connect: Connect, listener: PersistenceListener) -> Database:
+    def database(
+        connect: Connect, listener: PersistenceListener, missed: MissedHistory | None = None
+    ) -> Database:
         return Database(
             between(connect),
             operations=settings.operations,
@@ -105,13 +115,14 @@ async def open_stores(
             timer=timer,
             chance=chance,
             persistence=listener,
+            missed=missed,
         )
 
     async with (
         _pool(settings, settings.url, settings.connections) as app,
         _pool(settings, settings.trace_reader_url, 1) as reader,
     ):
-        writes, reads = database(app, persistence), database(reader, _NotWatched())
+        writes, reads = database(app, persistence, missed), database(reader, _NotWatched())
         for checked in (writes, reads):
             try:
                 await checked.run(None, require_known)
@@ -131,7 +142,11 @@ async def open_stores(
                 raise DatabaseNotReady(_RUN_MISSING)
         except StoreUnavailable:
             raise DatabaseNotReady(_UNREACHABLE) from None
-        yield OpenStores(writes, reads, run_id)
+        # Its own breaker, so one that opened during the outage does not stop the replay after it,
+        # and nowhere to save what it misses, because that is where it reads from.
+        again = database(app, _NotWatched())
+        replay = Replay(missed, PostgresRecords(again, run_id), PostgresTraceSink(again, run_id))
+        yield OpenStores(writes, reads, replay, run_id)
 
 
 @asynccontextmanager

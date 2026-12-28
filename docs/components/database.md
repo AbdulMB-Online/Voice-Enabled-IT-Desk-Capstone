@@ -33,7 +33,9 @@ The passwords are set when the database is first made. Changing `.env` later doe
 |---|---|
 | `calls/`, `journal/` | Each call's result and each write. **Recovery uses only these**, with or without a database |
 | `traces.jsonl` | Every trace, one JSON event to a line. Without a database it is written as the run goes on. With one, it is exported at the end |
-| `history.json` | The run ID, where the records are, and what could not be kept |
+| `history.json` | The run ID, where the records are, what could not be kept, and what `--recover` can still add |
+| `missed_history.jsonl` | What the database missed, one entry to a line. It is there only until the database holds every entry |
+| `unconfirmed_handoffs.json` | Handoffs a person must check. See [orchestrator](orchestrator.md#handoffs-to-check) |
 
 A run also prints `history: complete`, or what is missing. An incomplete history does not change the exit code.
 
@@ -53,9 +55,12 @@ IDs, codes, lengths and times. Never a word that was said, and never a whole rec
 
 - **Before the first call:** the run stops, with exit code 2.
 - **During a run:** the call goes on, and reference records come from the service. Private reads and writes are refused with `cannot_keep_records`, also for a record the call has already read, and that need is handed off. So is a need that was being decided on a private record when the database stopped. This ends with the next operation the database answers, at most 30 seconds after it is back.
-- **What was missed** is counted in `history.json`, not saved later. VOI-11 adds that.
+- **What was missed** is saved to `missed_history.jsonl`: steps, call records and traces, with every field. It is added to the database after the last call, before the export. If the file cannot be written either, `history.json` counts what was lost. Reference records are neither saved nor counted, because the service has them. An incident signal is counted, not saved (VOI-25).
+- **If the database is still down at the end,** the file stays and the history is incomplete. Run again with `--recover` and the same `--run-dir`. That adds the file before it touches any call, and stops with exit code 2 if it cannot.
+- **If the database refuses an entry,** the others are still added, the whole file stays, and the run says how many were refused. Adding an entry twice changes nothing.
+- **The history is complete** only when the run was not cut short, nothing was lost and nothing is left to add.
 - **If only the export failed,** run again with `--recover` and the same `--run-dir`.
-- **To finish the run without the database,** unset the two addresses and use `--recover`. A run that began without a database cannot move into one.
+- **To finish the run without the database,** unset the two addresses and use `--recover`. A run that began without a database cannot move into one. After that, `missed_history.jsonl` can no longer be added, and the history stays incomplete.
 - **If the database no longer holds the run,** `--recover` stops with exit code 2 and changes nothing. Use the database the run began in, or finish without one.
 
 ## Delete old runs
@@ -96,6 +101,7 @@ make check-db    # starts a throwaway PostgreSQL, runs the tests marked `databas
 | Recording a trace | `observability/tracer.py` |
 | What was not kept | `observability/persistence_report.py` |
 | `traces.jsonl` | `adapters/files/trace_file.py` |
+| What an outage kept out | `ports/missed_history.py`, `adapters/files/missed_history.py`, `adapters/postgres/replay.py` |
 
 ## Limits
 

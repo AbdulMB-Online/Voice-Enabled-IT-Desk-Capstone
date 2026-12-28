@@ -180,6 +180,20 @@ def test_run_command_with_every_handoff_confirmed_names_none_to_check(
     assert "handoffs to check: none\n" in capsys.readouterr().out
 
 
+def test_run_command_says_what_a_recovery_can_still_add(
+    run: Callable[..., int], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = PersistenceReport("postgres")
+    report.left_to_finish("the traces are in the database")
+    monkeypatch.setattr(cli, "work_queue", ended_with(history=report.history(finished=True)))
+    run()
+
+    assert (
+        "history: INCOMPLETE: the traces are in the database; "
+        "to add what is missing, use --recover with the same --run-dir\n"
+    ) in capsys.readouterr().out
+
+
 def test_run_command_refused_leaves_nothing_to_recover_by_mistake(
     run: Callable[..., int], tmp_path: Path
 ) -> None:

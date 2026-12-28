@@ -1,36 +1,21 @@
 """What only a real database can show: logins, runs kept apart, cleaning up, and lost answers."""
 
 from collections.abc import Awaitable, Callable
-from datetime import datetime
 from uuid import uuid4
 
 import psycopg
 import pytest
-from support.postgres import Outages, as_admin, login, stores_for
+from support.kept_records import AT, CALL, EVENT, RECORD, STEP
+from support.postgres import Outages, as_admin, login, ports, stores_for
 from support.world import small_dataset
 
-from deskagent.adapters.memory.journal import MemoryJournal
-from deskagent.adapters.memory.outage import Outage
 from deskagent.adapters.postgres import DatabaseNotReady
 from deskagent.contracts import (
-    Agent,
-    CallId,
-    CallRecord,
-    CaseSignature,
-    CaseType,
     Component,
     IncidentSignal,
-    LookupStep,
-    Outcome,
-    RecordKind,
-    RequestTrace,
-    ResolutionStep,
     Service,
     ServiceId,
     SiteId,
-    StepKind,
-    StepResult,
-    TraceEvent,
 )
 from deskagent.ports import StorePorts, StoreUnavailable
 from deskagent.settings import DatabaseSettings
@@ -38,23 +23,7 @@ from deskagent.settings import DatabaseSettings
 pytestmark = pytest.mark.database
 
 DATA = small_dataset()
-AT = datetime(2026, 9, 3, 13, 4)
-CALL = CallId("CALL-1")
 SERVICE = Service.model_validate(DATA["services"]["SVC-1"])
-STEP = ResolutionStep(
-    seq=1,
-    at=AT,
-    actor=Agent.TRIAGE,
-    detail=LookupStep(kind=StepKind.LOOKUP, record=RecordKind.TICKET, record_id="IT-1"),
-    result=StepResult.OK,
-)
-RECORD = CallRecord(
-    call_id=CALL,
-    started_at=AT,
-    signature=CaseSignature(
-        case_type=CaseType.INCIDENT, outcome=Outcome.OPEN_INCIDENT, resolved=False
-    ),
-)
 SIGNAL = IncidentSignal(
     call_id=CALL,
     started_at=AT,
@@ -62,9 +31,6 @@ SIGNAL = IncidentSignal(
     site_id=SiteId("SITE-1"),
     symptom_code="save",
     affected_count=2,
-)
-EVENT = TraceEvent(
-    call_id=CALL, client=Agent.TRIAGE, at=AT, detail=RequestTrace(operation="read", result="200")
 )
 TABLES = (
     "run",
@@ -75,10 +41,6 @@ TABLES = (
     "incident_signal",
     "trace.event",
 )
-
-
-def ports(opened: object) -> StorePorts:
-    return opened.ports(MemoryJournal(Outage()))  # type: ignore[attr-defined, no-any-return]
 
 
 async def fill(stores: StorePorts) -> None:

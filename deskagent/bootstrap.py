@@ -3,7 +3,7 @@
 import logging
 import sys
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -14,6 +14,7 @@ from typing import TextIO
 from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import SystemChance, SystemClock, SystemTimer
 from deskagent.adapters.files import (
+    MissedHistoryFile,
     RunFolder,
     TraceFile,
     create_run,
@@ -84,6 +85,23 @@ __all__ = [
 SERVICE = "service"  # the mock service's name in logs and traces, never its address
 
 
+_CANNOT_ADD_MISSED = (
+    "what the database missed could not be added to it, so no call was touched: use --recover "
+    "again once it answers"
+)
+_STILL_MISSED = "what the database missed is in the run folder, in missed_history.jsonl"
+_REFUSED = "the database refused {count} of the entries in missed_history.jsonl"
+_NOT_EXPORTED = "the traces could not be exported when the run ended: they are in the database"
+
+
+@dataclass(frozen=True)
+class Missed:
+    """What an outage of the database kept out of it, and how to add it after all."""
+
+    file: MissedHistoryFile
+    add: Callable[[], Awaitable[int]]  # gives how many it refused
+
+
 @dataclass(frozen=True)
 class Backing:
     """What every call shares: the service, what guards it, the stores and the clock."""
@@ -96,6 +114,7 @@ class Backing:
     tracer: Tracer
     persistence: PersistenceReport
     trace_file: TraceFile | None  # None when a database keeps the traces until the export
+    missed: Missed | None  # None without a database
 
 
 @dataclass(frozen=True)
@@ -121,7 +140,7 @@ async def open_backing(
     persistence = PersistenceReport("postgres" if settings.database.in_use else "memory", held)
     clock = SystemClock()
     async with _open_stores(settings, persistence, recover=held is not None) as opened:
-        stores, trace_file = opened
+        stores, trace_file, missed = opened
         tracer = Tracer(stores.traces, clock)
         listener = ResilienceReport(stores.traces, clock)
         resilience = ServiceResilience.build(
@@ -137,19 +156,21 @@ async def open_backing(
                 tracer=tracer,
                 persistence=persistence,
                 trace_file=trace_file,
+                missed=missed,
             )
 
 
 @asynccontextmanager
 async def _open_stores(
     settings: Settings, persistence: PersistenceReport, *, recover: bool
-) -> AsyncIterator[tuple[StorePorts, TraceFile | None]]:
+) -> AsyncIterator[tuple[StorePorts, TraceFile | None, Missed | None]]:
     """The journal in here is not used by a run: its own is in the run folder."""
     memory = MemoryStores().ports()
     if not settings.database.in_use:
         with TraceFile(memory.traces, persistence) as trace_file:
-            yield replace(memory, traces=trace_file), trace_file
+            yield replace(memory, traces=trace_file), trace_file, None
         return
+    file = MissedHistoryFile()
     async with open_stores(
         settings.database,
         persistence.run_id,
@@ -158,8 +179,9 @@ async def _open_stores(
         timer=SystemTimer(),
         chance=SystemChance(),
         persistence=persistence,
+        missed=file,
     ) as opened:
-        yield opened.ports(memory.journal), None
+        yield opened.ports(memory.journal), None, Missed(file, opened.add_missed)
 
 
 class DeskTeam:
@@ -214,7 +236,10 @@ async def work_queue(
     with run_lock(folder, create=not recover):
         held = _history_to_go_on_with(settings, folder) if recover else None
         async with open_backing(settings, held) as backing:
-            if not recover:
+            if recover:
+                # First of all: a recovered call goes on from the last step the database holds.
+                await _add_missed_before(backing, reopen_run(folder, info))
+            else:
                 await refuse_worked_service(backing.service.queue, settings.calls.at_once)
             models = ModelReport(backing.stores.traces, backing.clock)
             async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
@@ -225,12 +250,15 @@ async def work_queue(
                 kept.write_history(backing.persistence.history(finished=False))
                 if backing.trace_file is not None:
                     backing.trace_file.start(kept.traces)
+                if backing.missed is not None:
+                    backing.missed.file.start(kept.missed_history)
                 runner = await make_runner(settings, backing, team, kept)
                 report = await runner.run(recover=recover)
             # The result first: nothing about the history may cost a run its submission.
             kept.write_model_use(models.use.as_dict())
             submission = kept.write_submission(report.entries)
-            if backing.trace_file is None:
+            if backing.missed is not None:
+                await _add_missed_after(backing.missed, backing.persistence)
                 await _export_traces(backing, kept)
         history = backing.persistence.history(finished=True)
         kept.write_history(history)
@@ -249,13 +277,33 @@ def _history_to_go_on_with(settings: Settings, folder: Path) -> RunHistory:
     return held
 
 
-async def _export_traces(backing: Backing, kept: RunFolder) -> None:
+async def _add_missed_before(backing: Backing, kept: RunFolder) -> None:
+    if backing.missed is None:
+        return
+    backing.missed.file.start(kept.missed_history)
     try:
-        write_traces(kept.traces, await backing.stores.trace_reads.all_events())
+        await backing.missed.add()
     except StoreUnavailable:
-        backing.persistence.note(
-            "the traces could not be exported when the run ended: they are in the database"
-        )
+        raise DatabaseNotReady(_CANNOT_ADD_MISSED) from None
+
+
+async def _add_missed_after(missed: Missed, persistence: PersistenceReport) -> None:
+    try:
+        refused = await missed.add()
+    except StoreUnavailable:
+        persistence.left_to_finish(_STILL_MISSED)
+        return
+    if refused:
+        persistence.left_to_finish(_REFUSED.format(count=refused))
+
+
+async def _export_traces(backing: Backing, kept: RunFolder) -> None:
+    """In the order they happened: those an outage kept out were added last."""
+    try:
+        events = await backing.stores.trace_reads.all_events()
+        write_traces(kept.traces, sorted(events, key=lambda event: event.at))
+    except StoreUnavailable:
+        backing.persistence.left_to_finish(_NOT_EXPORTED)
 
 
 async def make_runner(

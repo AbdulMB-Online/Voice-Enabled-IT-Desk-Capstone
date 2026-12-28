@@ -1,10 +1,11 @@
 """Traces of one run. Recording and reading use different logins, so they are different classes."""
 
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from deskagent.adapters.postgres.database import Connection, Database
 from deskagent.contracts import CallId, TraceEvent
+from deskagent.ports import MissedTrace
 
 # No conflict target is named, because naming one needs the right to read the table.
 _RECORD = """
@@ -28,13 +29,16 @@ class PostgresTraceSink:
         self._run_id = run_id
 
     async def record(self, event: TraceEvent) -> None:
-        # Made once, so an event sent again after a lost answer is kept once.
-        row = (uuid4(), self._run_id, event.call_id, event.model_dump_json())
+        await self.add(uuid4(), event)
+
+    async def add(self, event_id: UUID, event: TraceEvent) -> None:
+        """An event sent again under its ID, after a lost answer, is kept once."""
+        row = (event_id, self._run_id, event.call_id, event.model_dump_json())
 
         async def work(connection: Connection) -> None:
             await connection.execute(_RECORD, row)
 
-        await self._database.run("trace", work)
+        await self._database.run("trace", work, MissedTrace(event_id=event_id, event=event))
 
 
 class PostgresTraceReader:

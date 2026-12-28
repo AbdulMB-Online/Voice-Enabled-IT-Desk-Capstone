@@ -62,6 +62,13 @@ from deskagent.ports.incidents import (
 from deskagent.ports.journal import WriteJournal
 from deskagent.ports.knowledge import KnowledgeReader
 from deskagent.ports.llm import LLMPort
+from deskagent.ports.missed_history import (
+    MissedCall,
+    MissedEntry,
+    MissedHistory,
+    MissedStep,
+    MissedTrace,
+)
 from deskagent.ports.persistence import Persistence, PersistenceListener
 from deskagent.ports.personal import PersonalRecordsReader
 from deskagent.ports.policy import PolicyReader
@@ -111,6 +118,11 @@ __all__ = [
     "InvalidRequest",
     "KnowledgeReader",
     "LLMPort",
+    "MissedCall",
+    "MissedEntry",
+    "MissedHistory",
+    "MissedStep",
+    "MissedTrace",
     "ModelBlocked",
     "ModelInputBlocked",
     "ModelRefused",

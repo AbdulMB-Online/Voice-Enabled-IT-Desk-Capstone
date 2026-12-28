@@ -155,7 +155,9 @@ def _print_history(history: RunHistory) -> None:
         print("history: complete")
         return
     lost = ", ".join(f"{count} {what}" for what, count in history.lost.items())
-    reasons = ([f"lost {lost}"] if lost else []) + list(history.notes)
+    reasons = ([f"lost {lost}"] if lost else []) + list(history.notes + history.to_finish)
+    if history.to_finish:
+        reasons.append("to add what is missing, use --recover with the same --run-dir")
     print(f"history: INCOMPLETE: {'; '.join(reasons)}")
 
 
