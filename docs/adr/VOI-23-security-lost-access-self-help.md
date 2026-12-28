@@ -56,7 +56,7 @@
 - **No article fits:** no steps are given, and an incident ticket is opened for the service's group.
 - One step at a time. "Fixed" at any step records a resolved ticket for `GRP-DESK`. All steps failing opens a ticket for the service's group. No answer hands off.
 - A problem only the caller has is not compared with open incidents. The affected count means people at the caller's location with the same symptom.
-- **Two laptops:** Triage asks for the device and matches the caller's words against the model and image of their own devices. Exactly one match is used. Conversation cannot do this, because only Triage may read devices. Conversation must return the words as unresolved.
+- **Two laptops:** Triage asks for the device and matches the caller's words against the model and image of their own devices. Exactly one match is used. Conversation cannot do this, because only Triage may read devices. Conversation must return the words as unresolved. The Orchestrator passes the same words to the Critic, which matches them itself (agreed by Abdul and Dheepthi), so it never takes Triage's choice on trust. A correction ("the Vale 14, no, the other one") matches nothing, in both readers.
 
 ## Existing tickets
 

@@ -96,7 +96,6 @@ None of this needs Abdul's code:
 | Question | Who decides | Affects | What can go ahead |
 |---|---|---|---|
 | Azure OpenAI first with Claude on Bedrock as the backup: do Dheepthi and Sanket agree? ([VOI-7](docs/adr/VOI-7-llm-adapter.md)) | Team | VOI-10, VOI-29 | Everything. An offline run needs no cloud |
-| How does the laptop Triage picks reach the Critic? ([VOI-10](docs/adr/VOI-10-critic.md)) | Abdul, Sanket | VOI-23 | Everything else. Until then, a caller whose laptops differ is handed off |
 | Are `decision.md` entries 6 and 7 accepted? They are still marked Proposed. Entries 1, 3, 4 and 8 are accepted by Abdul and wait for review | Team | VOI-19, VOI-26 | Work that does not depend on them |
 | Are Deepgram and ElevenLabs approved? | Team | VOI-12 | Everything except VOI-12 |
 | ClickSend sender, keys, test recipients, and when a broadcast is allowed | Team | VOI-17 | VOI-17 against the stub |

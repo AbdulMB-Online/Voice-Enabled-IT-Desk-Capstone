@@ -65,7 +65,7 @@ It never sees employee numbers or IDs, entitlements, devices, tickets, the calle
 - **No live run yet.** The tests prove the code checks and the wiring. Nothing here says how well a real model judges.
 - **Offline runs hand off every write** that reaches the model, until its answers are recorded.
 - **A report of one is a loss in a migration.** It passes only when the verified caller's history shows the loss and the open incident it names is the only one that covers the workspace's wave. An incident whose waves cannot be read refuses the write. The Critic reads waves with the same code as Triage (`domain/waves.py`), so a fault there passes both.
-- **Two laptops:** a caller whose laptops need different articles is refused unless the facts name one. Triage will pick it in VOI-23, and nothing passes that choice on yet.
+- **Two laptops:** when the facts name none, the Critic matches the caller's own words (`ReviewRequest.unresolved`) against the requester's laptops with its own code (`domain/critic/laptop.py`), not Triage's choice. Words that deny a laptop or point to another settle nothing, and a write whose article fits only some laptops is then refused.
 - **"Applies to" lines:** only two forms are understood, "all laptops." and "laptops on the X image, models Y and Z only." with either condition left out. Any other wording refuses the write.
 - It does not notice that Triage missed an article that fits, or that steps of an article were left out.
 - Whether a record says everything the policy asks for is VOI-24's check. The deadline on a note is checked now.

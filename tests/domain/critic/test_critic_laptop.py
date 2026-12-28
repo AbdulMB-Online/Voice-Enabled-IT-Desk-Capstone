@@ -1,0 +1,46 @@
+"""Which of the requester's laptops their words mean, as the Critic reads them (VOI-23)."""
+
+import pytest
+from support.critic import laptop
+
+from deskagent.domain.critic.laptop import laptop_named
+
+TWO = (laptop("Harbor", "Vale 14", "DEV-1"), laptop("Classic", "Ridge 13", "DEV-2"))
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [
+        ("its the vale 14", "DEV-1"),
+        ("no its the vale 14", "DEV-1"),
+        ("nope the ridge 13", "DEV-2"),
+        ("ridge 13 classic", "DEV-2"),
+        ("the harbor one", "DEV-1"),
+        ("the vale 14, it is not working", "DEV-1"),
+        ("the vale 14 has no sound", "DEV-1"),
+    ],
+)
+def test_laptop_named_words_about_one_of_them_pick_it(said: str, expected: str) -> None:
+    found = laptop_named(said, TWO)
+
+    assert found is not None and found.device_id == expected
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "the grey one",
+        "vale 14 or ridge 13",
+        "the vale 140",
+        "not the vale 14",
+        "it wasnt the vale 14",
+        "anything but the vale 14",
+        "other than the vale 14",
+        "the vale 14, no, the other one",
+        "the vale 14 no",
+        "the vale 14 no wait",
+        "i have a vale 14 but use another one",
+    ],
+)
+def test_laptop_named_words_that_do_not_settle_on_one_pick_none(said: str) -> None:
+    assert laptop_named(said, TWO) is None

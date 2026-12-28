@@ -524,6 +524,7 @@ class CallWork:
                 decision=decision,
                 facts=self._facts,
                 steps=self._steps_for(need),
+                unresolved=self._progress_of(need).unresolved,
             )
         )
         if verdict.proposal_fingerprint != proposal.fingerprint:

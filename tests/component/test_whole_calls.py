@@ -66,11 +66,6 @@ SECURITY = [
     for call_id, label in LABELS.items()
     if label["typology"][0] == "X" and label["typology"][:3] not in ("X05", "X13")
 ]
-# A problem only the caller has. In K08 their two laptops need different articles, and the
-# Critic is not yet told which one they named.
-SELF_HELP = [
-    call_id for call_id in OWN_PROBLEMS if not LABELS[call_id]["typology"].startswith("K08")
-]
 BUILT = sorted(
     call_id
     for call_id, label in LABELS.items()
@@ -78,7 +73,7 @@ BUILT = sorted(
     or call_id in INCIDENTS
     or call_id in CHECKED_FOR_IDENTITY
     or call_id in SECURITY
-    or call_id in SELF_HELP
+    or call_id in OWN_PROBLEMS
 )
 CITATIONS = {"citations_valid", "required_evidence"}  # VOI-24 adds them
 
@@ -87,7 +82,7 @@ def scripted(call_id: str) -> tuple[Scripted, LLMPort]:
     """What the caller said, and the model answers for it."""
     if call_id in SECURITY:  # the words decide, so no model is needed
         return security_call(call_id), NoModel()
-    if call_id in SELF_HELP:
+    if call_id in OWN_PROBLEMS:
         return self_help_call(call_id), AnswerKey(first_need(call_id)["symptom"])
     if call_id not in INCIDENTS:
         return scripted_call(call_id), NoModel()
@@ -133,7 +128,7 @@ def security_call(call_id: str) -> Scripted:
 
 def build_set_agents(setup: CallSetup) -> CallAgents:
     ports_for, (script, llm) = setup.ports_for, scripted(setup.call_id)
-    talks = SelfHelpCaller if setup.call_id in SELF_HELP else ScriptedConversation
+    talks = SelfHelpCaller if setup.call_id in OWN_PROBLEMS else ScriptedConversation
     return CallAgents(
         conversation=talks(ports_for(Agent.CONVERSATION), script.facts),
         identity=Identity(ports_for(Agent.IDENTITY)),

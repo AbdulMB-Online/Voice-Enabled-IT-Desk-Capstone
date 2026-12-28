@@ -245,6 +245,24 @@ def own_codes(
     return check_own_problem(write, need_in(asked), asked.steps, records, CONFIG)
 
 
+OTHER_LAPTOP = (laptop(), laptop("Classic", "Ridge 13", "DEV-2"))
+
+
+@pytest.mark.parametrize(
+    ("said", "codes"),
+    [
+        ("the vale 14", ()),
+        (None, (CriticCode.MISSING_EVIDENCE,)),
+        ("not the vale 14", (CriticCode.MISSING_EVIDENCE,)),
+        ("the ridge 13", (CriticCode.POLICY_MISMATCH,)),
+    ],
+)
+def test_own_problem_on_two_laptops_goes_by_the_callers_words(
+    said: str | None, codes: tuple[CriticCode, ...]
+) -> None:
+    assert own_codes(FIXED, devices=OTHER_LAPTOP, said=said) == codes
+
+
 NOTHING_WORKED = ("still_failing", "still_failing")
 
 

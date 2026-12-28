@@ -38,6 +38,7 @@ from deskagent.contracts import (
     ModelRole,
     ReviewRequest,
     RuleRef,
+    Unresolved,
     WriteProposal,
 )
 from deskagent.domain.critic.case import WriteCase
@@ -634,3 +635,25 @@ async def test_critic_asks_the_same_question_whenever_the_steps_were_tried() -> 
     later = tuple(step.model_copy(update={"at": step.at + timedelta(minutes=7)}) for step in steps)
 
     assert await asked("own_problem", steps=steps) == await asked("own_problem", steps=later)
+
+
+@pytest.mark.parametrize(("slot", "approved"), [("device", True), ("resource", False)])
+async def test_critic_takes_only_words_about_a_laptop_to_pick_one(
+    slot: str, approved: bool
+) -> None:
+    case = CASES["own_problem"]
+    devices = {
+        **small_dataset()["devices"],
+        "DEV-2": {"device_id": "DEV-2", "owner_id": ANA, "model": "Ridge 13", "image": "Classic"},
+    }
+    text = "Applies to: laptops on the Harbor image.\nStep 1. Sign out and back in."
+    articles = {ref: {**found, "text": text} for ref, found in small_dataset()["articles"].items()}
+    held = small_dataset()["employees"]
+    held[ANA]["device_ids"].append("DEV-2")
+    words = Unresolved(slot=slot, said="the harbor one")
+    request = case.request().model_copy(update={"unresolved": words})
+    world = {**case.world, "devices": devices, "articles": articles, "employees": held}
+
+    verdict = await reviewed(request, answers(), world)
+
+    assert verdict.approved is approved

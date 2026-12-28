@@ -43,6 +43,10 @@ def test_named_device_words_naming_one_of_two_pick_it(said: str, expected: str) 
         "the northbay 14 is not the one",
         "i am not using the northbay 14",
         "its not working and its not the northbay 14",
+        "the northbay 14, no, the other one",
+        "the northbay 14 no",
+        "the northbay 14 no wait",
+        "i have a northbay 14 but use another one",
     ],
 )
 def test_named_device_words_that_do_not_settle_on_one_pick_none(said: str) -> None:
@@ -55,6 +59,8 @@ def test_named_device_words_that_do_not_settle_on_one_pick_none(said: str) -> No
         "the northbay 14, it is not working",
         "the northbay 14 but it isnt loading",
         "it is not opening on the northbay 14",
+        "no its the northbay 14",
+        "the northbay 14 has no sound",
     ],
 )
 def test_named_device_words_about_a_fault_still_name_the_laptop(said: str) -> None:

@@ -195,6 +195,18 @@ async def test_call_a_step_cut_short_is_not_recorded_as_tried() -> None:
     assert test.triage.requests[1].tried == ()
 
 
+async def test_call_words_nobody_could_place_reach_the_critic() -> None:
+    said = Unresolved(slot=Slot.DEVICE, said="the vale 14")
+    test = CallTest(
+        decisions=[wants(Slot.DEVICE), proceed()],
+        steps=[ends(GoalEnd.UNRESOLVED, unresolved=said)],
+    )
+
+    await test.work()
+
+    assert test.critic.reviewed[0].unresolved == said
+
+
 async def test_call_words_nobody_could_place_reach_triage() -> None:
     said = Unresolved(slot=Slot.DEVICE, said="my old laptop")
     test = CallTest(
