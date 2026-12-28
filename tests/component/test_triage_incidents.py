@@ -294,3 +294,9 @@ async def test_decide_with_the_comparison_failing_hands_off() -> None:
     decision, _ = await decide(llm)
 
     assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
+
+
+async def test_decide_a_shared_problem_reported_for_a_colleague_is_refused() -> None:
+    decision, _ = await decide(ScriptedLLM(), facts(principal="E10003"))
+
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.NOT_AUTHORIZED

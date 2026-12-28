@@ -23,7 +23,7 @@ def applies_to(text: str, device: Device) -> bool:
         return False
     if found["models"] is None:
         return True
-    models = re.split(r",\s*|\s+and\s+", found["models"])
+    models = re.split(r",\s*(?:and\s+)?|\s+and\s+", found["models"])
     return device.model.casefold() in {model.strip().casefold() for model in models}
 
 
@@ -33,14 +33,20 @@ def symptom_of(text: str) -> str | None:
 
 
 def steps_of(text: str) -> tuple[str, ...]:
-    """The numbered lines after `Steps:`. Empty when the numbering has a gap."""
+    """The numbered lines after `Steps:`. Empty when the list cannot be read whole: a gap in the
+    numbering, a wrapped line, or a step after a break."""
     _, _, after = text.partition("\nSteps:\n")
+    lines = after.splitlines()
     steps: list[str] = []
-    for line in after.splitlines():
+    for line in lines:
         found = _STEP.match(line)
         if found is None:
             break
         if int(found[1]) != len(steps) + 1:
             return ()
         steps.append(found[2])
+    rest = lines[len(steps) :]
+    wrapped = bool(rest) and rest[0][:1].isspace()
+    if wrapped or any(_STEP.match(line.strip()) for line in rest):
+        return ()
     return tuple(steps)

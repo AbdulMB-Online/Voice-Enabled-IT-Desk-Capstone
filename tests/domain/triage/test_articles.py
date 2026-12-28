@@ -24,6 +24,7 @@ TEXT = (
         ("Applies to: laptops on the Harbor image, models Northbay 14 and Northbay 15 only.", True),
         ("Applies to: laptops on the Harbor image, models Calder X2 and Calder X4 only.", False),
         ("Applies to: laptops on the Harbor image, model Northbay 14 only.", True),
+        ("Applies to: laptops on the Harbor image, models A 1, B 2, and Northbay 14 only.", True),
         ("Applies to: laptops on the Harbor image bought after 2025.", False),
         ("Applies to: all laptops.", False),
         ("Symptom: nothing says what it applies to.", False),
@@ -45,3 +46,15 @@ def test_steps_of_a_broken_numbering_are_none() -> None:
 
 def test_symptom_of_an_article_is_its_symptom_line() -> None:
     assert symptom_of(TEXT) == "no sound in Huddle Meetings. Video works."
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        "1. One.\n   and more of it.\n2. Two.\n",
+        "1. One.\n\n2. Two.\n",
+        "1. One.\n2. Two.\n   and more of it.\n",
+    ],
+)
+def test_steps_of_a_list_that_cannot_be_read_whole_are_none(steps: str) -> None:
+    assert steps_of("Symptom: x.\nSteps:\n" + steps) == ()

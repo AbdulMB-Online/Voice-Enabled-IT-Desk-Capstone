@@ -1016,10 +1016,19 @@ async def test_any_other_unstated_count_is_still_blocked(
     assert (reason, world.desk.writes) == (BlockReason.UNKNOWN_NUMBER, [])
 
 
-async def test_a_confirmed_larger_count_is_not_overridden_by_the_policy_count() -> None:
+async def test_a_report_of_one_about_lost_access_goes_whatever_count_was_confirmed() -> None:
     world = await told_about(ONE_LOST, people=5, workspace="RES-1")
 
-    reason = await blocked(writes(world).write(world.proposal(ONE_LOST)))
+    await writes(world).write(world.proposal(ONE_LOST))
+
+    assert len(world.desk.writes) == 1
+
+
+async def test_a_confirmed_larger_count_is_not_overridden_on_a_shared_problem_report() -> None:
+    shared = ONE_LOST.model_copy(update={"site_id": SiteId("SITE-1")})
+    world = await told_about(shared, people=5, workspace="RES-1")
+
+    reason = await blocked(writes(world).write(world.proposal(shared)))
 
     assert (reason, world.desk.writes) == (BlockReason.UNKNOWN_NUMBER, [])
 

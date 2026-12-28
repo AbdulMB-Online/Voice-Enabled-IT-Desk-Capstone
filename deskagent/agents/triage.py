@@ -326,7 +326,7 @@ class Triage:
             return refused
         resource = await self._ports.catalog.resource(context, need.resource.value)
         entitlements = await self._ports.personal.entitlements(context, caller)
-        if self._lost(entitlements, resource.resource_id):
+        if self._history(entitlements, resource.resource_id) is History.LOST:
             return await self._lost_access(context, facts, need, book, caller, resource, declined)
         case = AccessCase(
             need_number=need.number,
@@ -364,14 +364,14 @@ class Triage:
             caller, target, book, need.number, facts.revision, case_type
         )
 
-    def _lost(self, entitlements: tuple[Entitlement, ...], resource_id: ResourceId) -> bool:
+    def _history(self, entitlements: tuple[Entitlement, ...], resource_id: ResourceId) -> History:
         found = classify_history(
             entitlements,
             resource_id,
             self._config.no_decision_markers,
             self._config.owner_decision_markers,
         )
-        return found.history is History.LOST
+        return found.history
 
     async def _lost_access(
         self,
@@ -428,17 +428,9 @@ class Triage:
         declined: bool,
     ) -> Decision:
         """Lost access that Conversation recorded as a fault."""
-        unconfirmed = _first_unagreed(
-            (Slot.PRINCIPAL, need.principal.status if need.principal else None),
-            (Slot.DEADLINE, need.deadline.status if need.deadline else None),
-        )
-        if unconfirmed is not None:
-            return _ask(need.number, facts.revision, unconfirmed)
-        refused = await self._refused_for_other(
-            context, facts, need, book, caller, CaseType.INCIDENT
-        )
-        if refused is not None:
-            return refused
+        deadline = need.deadline
+        if deadline is not None and not _agreed(Slot.DEADLINE, deadline.status):
+            return _ask(need.number, facts.revision, Slot.DEADLINE)
         resource = await self._ports.catalog.resource(context, resource_id)
         return await self._lost_access(context, facts, need, book, caller, resource, declined)
 
@@ -453,9 +445,20 @@ class Triage:
     ) -> Decision | None:
         """None for a problem only the caller has."""
         marks = (need.number, facts.revision)
+        status = need.principal.status if need.principal else None
+        if not _agreed(Slot.PRINCIPAL, status):
+            return _ask(*marks, Slot.PRINCIPAL)
+        refused = await self._refused_for_other(
+            context, facts, need, book, caller, CaseType.INCIDENT
+        )
+        if refused is not None:
+            return refused
         if need.resource is not None and self._may_be_lost_access(need):
             entitlements = await self._ports.personal.entitlements(context, caller)
-            if self._lost(entitlements, need.resource.value):
+            history = self._history(entitlements, need.resource.value)
+            if history is History.UNCLEAR:
+                return cannot_decide(book, CaseType.INCIDENT, *marks)
+            if history is History.LOST:
                 return await self._lost_fault(
                     context, facts, need, book, caller, need.resource.value, declined
                 )
@@ -532,7 +535,8 @@ class Triage:
         device = _laptop(devices, need, unresolved)
         if device is None:
             words_given = unresolved is not None and unresolved.slot is Slot.DEVICE
-            if len(devices) > 1 and need.device is None and not words_given:
+            unagreed = need.device is None or not _agreed(Slot.DEVICE, need.device.status)
+            if len(devices) > 1 and unagreed and not words_given:
                 return _ask(*marks, Slot.DEVICE)
             return cannot_decide(book, CaseType.INCIDENT, *marks)
         article = await self._article(context, service, device, need.symptom.value)
@@ -652,10 +656,9 @@ def _laptop(
     """The caller's only laptop, or the one they identified among their own."""
     if len(devices) == 1:
         return devices[0]
-    if need.device is not None:
+    if need.device is not None and _agreed(Slot.DEVICE, need.device.status):
         wanted: DeviceId = need.device.value
-        agreed = _agreed(Slot.DEVICE, need.device.status)
-        return next((d for d in devices if agreed and d.device_id == wanted), None)
+        return next((d for d in devices if d.device_id == wanted), None)
     if unresolved is None or unresolved.slot is not Slot.DEVICE:
         return None
     return named_device(unresolved.said, devices)

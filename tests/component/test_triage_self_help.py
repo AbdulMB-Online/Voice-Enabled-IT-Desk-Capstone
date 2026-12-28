@@ -63,7 +63,14 @@ def article(ref: str = "KB-1", **change: object) -> dict[str, Any]:
     } | change
 
 
-def facts(*, deadline: DetailStatus | None = None, device: str | None = None) -> CallFacts:
+def facts(
+    *,
+    deadline: DetailStatus | None = None,
+    device: str | None = None,
+    device_status: DetailStatus = DetailStatus.CONFIRMED,
+    principal: str | None = None,
+    principal_status: DetailStatus = DetailStatus.CONFIRMED,
+) -> CallFacts:
     def detail(value: object, status: DetailStatus = DetailStatus.CONFIRMED) -> dict[str, object]:
         return {"value": value, "status": status, "turn": 1}
 
@@ -77,7 +84,9 @@ def facts(*, deadline: DetailStatus | None = None, device: str | None = None) ->
     if deadline is not None:
         need["deadline"] = detail("16:00", deadline)
     if device is not None:
-        need["device"] = detail(device)
+        need["device"] = detail(device, device_status)
+    if principal is not None:
+        need["principal"] = detail(principal, principal_status)
     return CallFacts.model_validate(
         {
             "call_id": "CALL-APP",
@@ -254,3 +263,40 @@ async def test_self_help_unconfirmed_deadline_is_read_back_first() -> None:
 
     assert isinstance(decision, NeedMore)
     assert decision.wanted == DetailWanted(slot=Slot.DEADLINE)
+
+
+async def test_self_help_for_a_colleague_is_refused() -> None:
+    decision = await decide(world(), facts(principal="E10003"))
+
+    assert reason(decision) is HandoffReason.NOT_AUTHORIZED
+
+
+async def test_self_help_with_the_callers_own_number_as_principal_goes_on() -> None:
+    decision = await decide(world(), facts(principal="E10001"))
+
+    assert isinstance(decision, NeedMore)
+
+
+async def test_self_help_principal_only_heard_is_read_back_first() -> None:
+    decision = await decide(world(), facts(principal="E10003", principal_status=DetailStatus.HEARD))
+
+    assert isinstance(decision, NeedMore)
+    assert decision.wanted == DetailWanted(slot=Slot.PRINCIPAL)
+
+
+async def test_self_help_two_laptops_and_one_only_heard_asks_which_one() -> None:
+    given = facts(device="DEV-1", device_status=DetailStatus.HEARD)
+
+    decision = await decide(world(laptops=2), given)
+
+    assert isinstance(decision, NeedMore)
+    assert decision.wanted == DetailWanted(slot=Slot.DEVICE)
+
+
+async def test_self_help_words_identify_the_laptop_over_one_only_heard() -> None:
+    given = facts(device="DEV-2", device_status=DetailStatus.HEARD)
+
+    decision = await decide(world(laptops=2), given, said="the vale 14")
+
+    assert isinstance(decision, NeedMore)
+    assert decision.wanted == StepWanted(article_id="KB-1", step=1)

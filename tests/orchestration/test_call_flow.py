@@ -908,3 +908,16 @@ async def test_call_the_handoff_step_names_its_actor() -> None:
     await test.work()
 
     assert (await test.steps())[-1].actor is Agent.TICKET
+
+
+async def test_call_the_callers_laptop_is_remembered_when_other_facts_change() -> None:
+    said = Unresolved(slot=Slot.DEVICE, said="my old laptop")
+    later = the_facts({"resource": detail("RES-1")}, revision=2)
+    test = CallTest(
+        decisions=[wants(Slot.DEVICE), wants(Slot.RESOURCE), proceed(None)],
+        steps=[ends(GoalEnd.UNRESOLVED, unresolved=said), reached(later)],
+    )
+
+    await test.work()
+
+    assert test.triage.requests[2].unresolved == said

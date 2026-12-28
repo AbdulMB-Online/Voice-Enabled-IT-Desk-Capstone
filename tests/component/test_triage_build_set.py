@@ -279,10 +279,8 @@ async def test_triage_takes_several_people_losing_access_as_lost_access() -> Non
     assert isinstance(decision, Proceed) and decision.affected_count == 1
 
 
-@pytest.mark.parametrize("detail", ["deadline", "principal"])
-async def test_triage_does_not_confirm_what_a_shared_problem_never_uses(detail: str) -> None:
-    value = {"deadline": "16:30", "principal": "E0000000"}[detail]
-    shared = fault("sync is failing for us", resource=None, **{detail: heard(value, "heard")})
+async def test_triage_does_not_confirm_a_deadline_a_shared_problem_never_uses() -> None:
+    shared = fault("sync is failing for us", resource=None, deadline=heard("16:30", "heard"))
 
     decision, _ = await decide(LOST[0], shared)
 
@@ -295,3 +293,19 @@ async def test_triage_asks_about_a_deadline_only_heard_on_lost_access_told_as_a_
     decision, _ = await decide(LOST[0], hurried)
 
     assert isinstance(decision, NeedMore) and decision.wanted.slot == "deadline"
+
+
+async def test_triage_hands_off_a_fault_on_access_removed_for_an_unclear_reason() -> None:
+    world = load_build_set()
+    unclear = world.model_copy(
+        update={
+            "entitlements": tuple(
+                e.model_copy(update={"removed_reason": "tidied"}) if e.removed else e
+                for e in world.entitlements
+            )
+        }
+    )
+
+    decision, _ = await decide(LOST[0], AS_A_FAULT, unclear)
+
+    assert reason_and_case(decision) == ("cannot_decide", "incident")

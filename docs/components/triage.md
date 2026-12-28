@@ -4,7 +4,7 @@ Decides what to do about one need on a call. Why it works this way: [VOI-20](../
 
 ```python
 config = load_triage_config()                       # deskagent/config/triage.json; refuses a bad file
-triage = Triage(TriagePorts(directory, catalog, tickets, personal, incidents, llm), config)
+triage = Triage(TriagePorts(directory, catalog, tickets, personal, incidents, knowledge, llm), config)
 book = PolicyBook.for_call(snapshot, rules, facts.started_at)
 handoff = await triage.urgent(context, facts, book)     # a compromise, or None
 decision = await triage.decide(context, facts, need_number, book, verified_caller)
@@ -65,11 +65,11 @@ A workspace whose latest grant was removed with no owner decision (DESK-ACCESS-2
 | None, and one such ticket | `update_existing` with a note, or `status_only` once declined |
 | Two incidents or two tickets, a wave that cannot be read, or a component that did not load | A handoff with `CANNOT_DECIDE` |
 
-A range, "and later", a wave written in words, or any other number or number word after the first list, even in a later sentence, counts as unreadable. The policy fixes the count at one, so the [guard](guardrails.md) accepts it on a report about a workspace the caller confirmed, when they confirmed no count of their own. `domain/lost_report.py` says when, for the guard and the ticket agent alike. A stated deadline goes on the report as well as on a ticket (section 5).
+A range, "and later", a wave written in words, or any other number or number word after the first list, even in a later sentence, counts as unreadable. The policy fixes the count at one, so the [guard](guardrails.md) accepts it on a report with no site about a workspace the caller confirmed, whatever count they gave. A removal with an unclear reason hands off, told as a fault too. `domain/lost_report.py` says when, for the guard and the ticket agent alike. A stated deadline goes on the report as well as on a ticket (section 5).
 
 ## A problem only the caller has
 
-DESK-TRIAGE-2026 section 5. It needs a service, a symptom and a count of one, and reads the caller's own tickets and devices.
+DESK-TRIAGE-2026 section 5. A need naming another person is refused before anything is read, as on every incident path. It needs a service, a symptom and a count of one, and reads the caller's own tickets and devices.
 
 1. **An open incident ticket** of the caller's for the service or workspace gets a note. Two or more hand off.
 2. **The laptop.** The only one on record, or else the one the caller identifies. Triage asks `NeedMore(DEVICE)` and matches `unresolved` words against their own devices. Still unclear hands off.

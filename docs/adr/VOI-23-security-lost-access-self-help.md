@@ -29,7 +29,7 @@
 - One covering incident links, with an affected count of 1. Two hand off. None opens an incident ticket for `GRP-IAM`.
 - An unclear removal reason still hands off.
 - The history also decides for a need Conversation recorded as a fault on a workspace.
-- **The write guard takes the count of one without the caller saying it,** only for a report about a confirmed workspace with no confirmed count (Abdul to review). Rejected: asking "how many are affected?", since colleagues would raise a number the policy fixes at one. Also rejected for now: the guard reading the entitlement history itself, so a wrong report of one about a shared problem with no confirmed count would still pass it.
+- **The write guard takes the count of one without the caller saying it,** only for a report with no site about a confirmed workspace (Abdul to review). It was first limited to a caller who confirmed no count, which blocked the policy's report when three people said they had lost access. A shared problem's report names a site, so its confirmed count still stands. Rejected: asking "how many are affected?", since colleagues would raise a number the policy fixes at one. Also rejected for now: the guard reading the entitlement history itself, so a wrong report of one about a shared problem with no confirmed count would still pass it.
 - A fault shared by two or more people is taken as lost access only when the words are about access.
 - A stated deadline is written on a report too, and `access.5` cited. Section 5 says "request or note", and leaving it off would lose it.
 - Only an open incident ticket of the caller's gets a note. An open access request does not stand in for it.
