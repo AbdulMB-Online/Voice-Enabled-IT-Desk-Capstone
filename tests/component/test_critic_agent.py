@@ -32,6 +32,7 @@ from deskagent.adapters.fake import ScriptedLLM
 from deskagent.agents.critic import REVIEW_PROMPT, Critic
 from deskagent.contracts import (
     Agent,
+    CallStatus,
     CriticCode,
     CriticVerdict,
     ModelRole,
@@ -162,7 +163,6 @@ CASES = {
         LOST_IT,
         ("access.4",),
         world_with(tickets={}, entitlements=[REMOVED], incidents=migration()),
-        facts={"employee_number": detail("E10001")},
     ),
     "own_problem": Case(FIXED, ALONE, ("triage.5",), world_with(tickets={}), ("fixed",)),
     "new_incident": Case(NEW_INCIDENT, PROBLEM, ("triage.4",), world_with(incidents={})),
@@ -357,6 +357,7 @@ async def test_critic_with_no_model_gives_no_verdict() -> None:
         ("request", "personal", "entitlements"),
         ("lost_access", "incidents", "incidents"),
         ("lost_report", "personal", "entitlements"),
+        ("lost_report", "status", "status"),
         ("lost_report", "incidents", "incident"),
         ("own_problem", "personal", "devices"),
         ("new_incident", "incidents", "incidents"),
@@ -426,8 +427,6 @@ UNCLEAR = {**REMOVED, "removed_reason": "Removed"}
             {},
             CriticCode.POLICY_MISMATCH,
         ),
-        ({"employee_number": None}, {}, CriticCode.MISSING_EVIDENCE),
-        ({"employee_number": detail("E99999")}, {}, CriticCode.MISSING_EVIDENCE),
     ],
 )
 async def test_critic_refuses_a_lost_report_the_records_do_not_bear_out(
@@ -438,6 +437,33 @@ async def test_critic_refuses_a_lost_report_the_records_do_not_bear_out(
     verdict = await reviewed(case.request(**changes), ScriptedLLM(), {**case.world, **world})
 
     assert verdict.codes == (code,)
+
+
+async def test_critic_approves_a_lost_report_from_an_app_caller_who_gave_no_number() -> None:
+    """The session verified them, so they are never asked for one."""
+    case = CASES["lost_report"]
+    request = case.request()
+
+    verdict = await reviewed(request, answers(), case.world)
+
+    assert (request.facts.employee_number, verdict.approved) == (None, True)
+
+
+class NobodyVerified:
+    """The service's status of a call on which no caller has been verified."""
+
+    async def status(self) -> CallStatus:
+        return CallStatus(
+            call_id="CALL-APP", started_at=STARTED, channel="phone", started=True, ended=False
+        )
+
+
+async def test_critic_refuses_a_lost_report_when_nobody_is_verified() -> None:
+    case = CASES["lost_report"]
+
+    verdict = await reviewed(case.request(), ScriptedLLM(), case.world, status=NobodyVerified())
+
+    assert verdict.codes == (CriticCode.MISSING_EVIDENCE,)
 
 
 async def test_critic_approves_a_lost_report_when_the_caller_counted_colleagues() -> None:

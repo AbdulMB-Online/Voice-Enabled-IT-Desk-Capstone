@@ -24,7 +24,7 @@
 
 ## Lost access
 
-- **The migration wave is read from incident text** with a fixed pattern, not a model. An incident that names a migration wave the pattern cannot read hands off. So does a list of waves that runs into a word ("2 and 12 members"), an open end ("2 or later") and a sentence that leaves a wave out ("wave 8 is not affected").
+- **The migration wave is read from incident text** with a fixed pattern, not a model. An incident that names a migration wave the pattern cannot read hands off. So does a list of waves that runs into a word ("2 and 12 members"), an open end ("2 or later"), a range word ahead of the wave ("up to wave 5", but not "after wave 5") and a sentence that leaves a wave out ("wave 8 is not affected").
 - The incident must be open at the time of the call and on a component the resource's service depends on. There is no site test, because DESK-ACCESS-2026 section 4 asks for none.
 - One covering incident links, with an affected count of 1. Two hand off. None opens an incident ticket for `GRP-IAM`.
 - An unclear removal reason still hands off.
@@ -39,6 +39,9 @@
 - A workspace only heard is asked about for a shared fault that never uses it.
 - An access level only heard is asked about for lost access, which needs none.
 - A read that fails during lost access recorded as an access need hands off as `service_request`, not `incident`.
+- A caller who confirmed three people is asked about a report "affecting only you", and "no, three of us" counts as a no.
+- An incident saying "members have no access" cannot be read, so the call hands off.
+- A caller who still has read-only but lost contributor is lost to Triage and held to the Critic, so the write is refused.
 
 ## Self-help (after that)
 

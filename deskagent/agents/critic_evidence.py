@@ -127,15 +127,16 @@ class EvidenceReader:
     async def _lost_report(
         self, context: CallContext, action: ReportAction, need: Need, facts: CallFacts
     ) -> Evidence:
-        """The caller is the one the number they gave names. The gateway refuses their records
-        to anyone but the verified caller."""
-        workspace, number = agreed(need.resource), agreed(facts.employee_number)
-        if workspace is None or number is None:
+        """The caller is whoever the service says is verified, by push or by the app session.
+        An app caller is never asked for a number."""
+        workspace = agreed(need.resource)
+        if workspace is None:
+            return Evidence((CriticCode.MISSING_EVIDENCE,))
+        caller = (await self._ports.status.status()).verified_employee_id
+        if caller is None:
             return Evidence((CriticCode.MISSING_EVIDENCE,))
         directory, personal = self._ports.directory, self._ports.personal
-        requester = await directory.find_by_number(context, number)
-        if requester is None:
-            return Evidence((CriticCode.MISSING_EVIDENCE,))
+        requester = await directory.employee(context, caller)
         resource = await self._ports.catalog.resource(context, workspace)
         platform = await self._components(context, resource.service_id)
         found = open_on(await self._listed(context), platform, facts.started_at)

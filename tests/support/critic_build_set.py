@@ -123,7 +123,6 @@ async def review(held: LabelWrite, llm: LLMPort) -> CriticVerdict:
         {
             **_call(held.call_id),
             "location": place,
-            "employee_number": detail(DATASET["employees"][caller]["employee_number"]),
             "needs": [{**held.need, "number": 1}],
         }
     )

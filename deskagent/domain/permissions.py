@@ -65,6 +65,7 @@ _ALLOWED: Mapping[Agent, frozenset[Operation]] = MappingProxyType(
                 Operation.READ_INCIDENTS,
                 Operation.READ_TICKETS,
                 Operation.READ_PERSONAL,
+                Operation.READ_CALL_STATUS,  # who is verified
                 Operation.RECORD_VERDICT,
             }
         ),

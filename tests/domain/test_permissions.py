@@ -47,6 +47,7 @@ def test_critic_may_only_read_and_give_its_verdict() -> None:
         Operation.READ_INCIDENTS,
         Operation.READ_TICKETS,
         Operation.READ_PERSONAL,
+        Operation.READ_CALL_STATUS,
         Operation.RECORD_VERDICT,
     }
 
