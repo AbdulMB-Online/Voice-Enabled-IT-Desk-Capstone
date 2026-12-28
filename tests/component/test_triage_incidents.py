@@ -187,7 +187,9 @@ async def test_decide_a_symptom_with_no_service_asks_for_the_service() -> None:
 
 
 async def test_decide_a_problem_only_the_caller_has_is_not_matched_to_an_incident() -> None:
-    decision, _ = await decide(ScriptedLLM(), facts(scope=1))
+    no_articles = small_dataset() | {"articles": {}}
+
+    decision, _ = await decide(ScriptedLLM(), facts(scope=1), no_articles)
 
     assert isinstance(decision, Proceed) and decision.reference is None
 

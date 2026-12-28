@@ -71,7 +71,7 @@ A range, "and later", words after a number where punctuation or the end is expec
 
 DESK-TRIAGE-2026 section 5. A need naming another person is refused before anything is read, as on every incident path. It needs a service, a symptom and a count of one, and reads the caller's own tickets and devices.
 
-1. **An open incident ticket** of the caller's for the service or workspace gets a note. Two or more hand off.
+1. **An open incident ticket** of the caller's for the workspace they named, or else the service, gets a note. Two or more hand off. A named workspace with a ticket only on its service hands off, because the Critic would refuse both a note and a second ticket.
 2. **The laptop.** The only one on record, or else the one the caller identifies. Triage asks `NeedMore(DEVICE)` and matches `unresolved` words against their own devices. Still unclear hands off.
 3. **The article.** Current ones for the service whose condition line the laptop meets (`domain/triage/articles.py`), then the symptom, compared as for incidents.
 4. **One step at a time,** as `NeedMore` with a `StepWanted`. `decide` takes the answers in `tried`.
@@ -81,7 +81,8 @@ DESK-TRIAGE-2026 section 5. A need naming another person is refused before anyth
 | A step fixed it | `resolved_self_help`: a resolved ticket for `GRP-DESK` (`desk_group`) with the article |
 | Every step failed, or no article fits | `route_specialist`: an open ticket for the service's group |
 | No answer to a step | A handoff with `NO_RESPONSE` |
-| Two articles fit, a symptom cannot be read, or the model failed | A handoff with `CANNOT_DECIDE` |
+| Two articles fit, or a symptom or condition line cannot be read | A handoff with `CANNOT_DECIDE` |
+| The model failed | A handoff with `DEPENDENCY_DOWN` |
 
 Conversation cannot speak a step yet, so on a whole call these still hand off.
 

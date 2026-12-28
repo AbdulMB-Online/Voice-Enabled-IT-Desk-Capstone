@@ -30,7 +30,34 @@ def test_named_device_words_naming_one_of_two_pick_it(said: str, expected: str) 
 
 
 @pytest.mark.parametrize(
-    "said", ["the grey one", "not the harbor one", "harbor or classic", "the northbay 140"]
+    "said",
+    [
+        "the grey one",
+        "not the harbor one",
+        "harbor or classic",
+        "the northbay 140",
+        "it wasnt the northbay 14",
+        "anything but the northbay 14",
+        "every one except the northbay 14",
+        "other than the northbay 14",
+        "the northbay 14 is not the one",
+        "i am not using the northbay 14",
+        "its not working and its not the northbay 14",
+    ],
 )
 def test_named_device_words_that_do_not_settle_on_one_pick_none(said: str) -> None:
     assert named_device(said, TWO) is None
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "the northbay 14, it is not working",
+        "the northbay 14 but it isnt loading",
+        "it is not opening on the northbay 14",
+    ],
+)
+def test_named_device_words_about_a_fault_still_name_the_laptop(said: str) -> None:
+    found = named_device(said, TWO)
+
+    assert found is not None and found.device_id == DeviceId("DEV-1")

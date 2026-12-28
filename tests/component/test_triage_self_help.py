@@ -300,3 +300,88 @@ async def test_self_help_words_identify_the_laptop_over_one_only_heard() -> None
 
     assert isinstance(decision, NeedMore)
     assert decision.wanted == StepWanted(article_id="KB-1", step=1)
+
+
+class Counted(SaveFailure):
+    """Remembers each question, and stops answering once it is told to."""
+
+    def __init__(self) -> None:
+        self.asked: list[object] = []
+        self.down = False
+
+    async def complete(self, context, role: ModelRole, prompt, data, reply: type[ReplyT]) -> ReplyT:
+        if self.down:
+            raise ModelUnavailable
+        self.asked.append(data)
+        return await super().complete(context, role, prompt, data, reply)
+
+
+async def decide_twice(llm: Counted, *, then_down: bool = False) -> Decision:
+    """The same call deciding again, as after a step the caller tried."""
+    data = world()
+    desk = FakeDesk(load_world(data))
+    desk.set_caller(CallId("CALL-APP"), EmployeeId(ANA))
+    desk.start_call(CallId("CALL-APP"))
+    ports = fake_ports(desk)
+    triage = Triage(
+        TriagePorts(
+            ports.directory,
+            ports.catalog,
+            ports.tickets,
+            ports.personal,
+            ports.incidents,
+            ports.knowledge,
+            llm,
+        ),
+        CONFIG,
+    )
+    given = facts()
+    context = CallContext(call_id=CallId("CALL-APP"), client=Agent.TRIAGE)
+    book = real_book(given.started_at)
+    await triage.decide(context, given, 1, book, EmployeeId(ANA))
+    llm.down = then_down
+    return await triage.decide(context, given, 1, book, EmployeeId(ANA))
+
+
+async def test_self_help_asks_the_model_about_the_same_words_once_a_call() -> None:
+    llm = Counted()
+
+    await decide_twice(llm)
+
+    assert len(llm.asked) == len(set(map(str, llm.asked)))
+
+
+async def test_self_help_keeps_its_article_when_the_model_goes_down_mid_call() -> None:
+    decision = await decide_twice(Counted(), then_down=True)
+
+    assert isinstance(decision, NeedMore)
+
+
+async def test_self_help_an_article_with_a_condition_it_cannot_read_hands_off() -> None:
+    unread = article(text="Applies to: laptops bought after 2025.\nSymptom: x.\nSteps:\n1. No.\n")
+
+    decision = await decide(world(article(), unread | {"kb_id": "KB-2"}))
+
+    assert reason(decision) is HandoffReason.CANNOT_DECIDE
+
+
+def about_a_workspace() -> CallFacts:
+    given = facts()
+    need = given.needs[0].model_dump(mode="json") | {
+        "resource": {"value": "RES-1", "status": "confirmed", "turn": 1}
+    }
+    return CallFacts.model_validate(given.model_dump(mode="json") | {"needs": [need]})
+
+
+async def test_self_help_a_named_workspace_with_a_service_ticket_hands_off() -> None:
+    """The Critic would refuse a note on the service's ticket, and a second ticket beside it."""
+    decision = await decide(world(ticket="SVC-1"), about_a_workspace())
+
+    assert reason(decision) is HandoffReason.CANNOT_DECIDE
+
+
+async def test_self_help_a_named_workspace_with_its_own_ticket_gets_a_note() -> None:
+    decision = await decide(world(ticket="RES-1"), about_a_workspace())
+
+    assert isinstance(decision, Proceed)
+    assert decision.write == NoteAction(ticket_ref="IT-1001")

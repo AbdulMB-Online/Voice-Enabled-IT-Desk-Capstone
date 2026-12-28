@@ -145,6 +145,9 @@ class Triage:
         self._ports = ports
         self._config = config
         self._cleared: set[str] = set()  # words the model has already said are no concern
+        # One answer for the same words all call, so a later turn cannot change what was decided.
+        self._codes: dict[str, str] = {}
+        self._likeness: dict[tuple[str, str], Likeness] = {}
 
     async def urgent(
         self, context: CallContext, facts: CallFacts, book: PolicyBook
@@ -538,13 +541,15 @@ class Triage:
             tried=tried,
             deadline=deadline.value if deadline else None,
         )
-        subjects = [service.service_id, *([need.resource.value] if need.resource else [])]
         listed = await self._ports.tickets.tickets_for(context, caller)
-        waiting = tuple(
-            found
-            for subject in subjects
-            for found in open_problem_tickets(listed, caller, subject, self._config)
-        )
+        waiting = open_problem_tickets(listed, caller, service.service_id, self._config)
+        if need.resource is not None:
+            own = open_problem_tickets(listed, caller, need.resource.value, self._config)
+            # The Critic takes the workspace named as the subject, so it would refuse a note on
+            # the service's ticket, and a second ticket beside it.
+            if waiting and not own:
+                return cannot_decide(book, CaseType.INCIDENT, *marks)
+            waiting = own
         if waiting:
             return decide_existing(case, waiting, book, declined=declined)
         devices = await self._ports.personal.devices(context, caller)
@@ -569,7 +574,10 @@ class Triage:
         listed = await self._ports.knowledge.articles(context, service.service_id)
         current = [found for found in listed if found.status is ArticleStatus.CURRENT]
         read = [await self._ports.knowledge.article(context, found.kb_id) for found in current]
-        fits = [found for found in read if applies_to(found.text, device)]
+        covers = [(found, applies_to(found.text, device)) for found in read]
+        if any(fit is None for _, fit in covers):  # it could be the one, so no other is picked
+            return Verdict.CANNOT_TELL
+        fits = [found for found, fit in covers if fit]
         if not fits:
             return Verdict.NO_MATCH
         caller_code = await self._code(context, symptom)
@@ -619,6 +627,8 @@ class Triage:
         return None if found.missing else found.components
 
     async def _code(self, context: CallContext, text: RedactedText) -> str:
+        if text in self._codes:
+            return self._codes[text]
         codes = tuple(sorted(self._config.symptom_codes))
         reply = await self._ports.llm.complete(
             context,
@@ -627,12 +637,15 @@ class Triage:
             SymptomQuestion(text=text, codes=codes),
             SymptomReply,
         )
-        return normalise(reply.code, codes)
+        self._codes[text] = normalise(reply.code, codes)
+        return self._codes[text]
 
     async def _compare(
         self, context: CallContext, caller: RedactedText, incident: RedactedText
     ) -> Likeness:
         """For a fault outside the codes: ask about the two descriptions themselves."""
+        if (caller, incident) in self._likeness:
+            return self._likeness[caller, incident]
         reply = await self._ports.llm.complete(
             context,
             ModelRole.TRIAGE,
@@ -640,6 +653,7 @@ class Triage:
             SymptomPair(caller=caller, incident=incident),
             SameSymptomReply,
         )
+        self._likeness[caller, incident] = reply.answer
         return reply.answer
 
 

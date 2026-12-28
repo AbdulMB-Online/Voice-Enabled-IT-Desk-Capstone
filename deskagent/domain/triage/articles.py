@@ -8,23 +8,38 @@ import re
 
 from deskagent.contracts import Device
 
-_APPLIES = re.compile(
-    r"^Applies to: laptops on the (?P<image>\w+) image"
-    r"(?:, models? (?P<models>[\w ,]+?) only)?\.$",
-    re.MULTILINE,
+_APPLIES = re.compile(r"(?im)^applies to:(.*)$")
+_ALL_LAPTOPS = "all laptops."
+# "laptops on the X image, models Y and Z only." Either condition may be missing, not both.
+_CONDITIONS = re.compile(
+    r"(?i)(?:all )?laptops(?: on the (?P<image>\w+) image)?"
+    r"(?:, models? (?P<models>.+?)(?: only)?)?\."
 )
+_BETWEEN_MODELS = re.compile(r", (?:and |or )?| and | or ")
+# Each word starts with a capital or a digit, so "newer than X" is not taken for a model.
+_MODEL = re.compile(r"[A-Z][\w-]*(?: [A-Z0-9][\w-]*)*")
 _SYMPTOM = re.compile(r"^Symptom: (.+)$", re.MULTILINE)
 _STEP = re.compile(r"^(\d+)\. (.+)$")
 
 
-def applies_to(text: str, device: Device) -> bool:
-    found = _APPLIES.search(text)
-    if found is None or found["image"].casefold() != device.image.casefold():
-        return False
-    if found["models"] is None:
+def applies_to(text: str, device: Device) -> bool | None:
+    """Whether the article's one condition line covers the laptop. None when it cannot be read
+    in full, because a condition we miss may be the one this laptop fails."""
+    lines = [line.strip() for line in _APPLIES.findall(text)]
+    if len(lines) != 1:
+        return None
+    if lines[0].lower() == _ALL_LAPTOPS:
         return True
-    models = re.split(r",\s*(?:and\s+)?|\s+and\s+", found["models"])
-    return device.model.casefold() in {model.strip().casefold() for model in models}
+    found = _CONDITIONS.fullmatch(lines[0])
+    if found is None or not any(found.groups()):
+        return None
+    image, models = found["image"], found["models"]
+    names = _BETWEEN_MODELS.split(models) if models else []
+    if not all(_MODEL.fullmatch(name) for name in names):
+        return None
+    on_image = image is None or image.casefold() == device.image.casefold()
+    listed = not names or device.model.casefold() in {name.casefold() for name in names}
+    return on_image and listed
 
 
 def symptom_of(text: str) -> str | None:

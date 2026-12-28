@@ -19,21 +19,36 @@ TEXT = (
 @pytest.mark.parametrize(
     ("line", "expected"),
     [
+        ("Applies to: all laptops.", True),
+        ("Applies to: all laptops on the Harbor image.", True),
         ("Applies to: laptops on the Harbor image.", True),
         ("Applies to: laptops on the Classic image.", False),
         ("Applies to: laptops on the Harbor image, models Northbay 14 and Northbay 15 only.", True),
         ("Applies to: laptops on the Harbor image, models Calder X2 and Calder X4 only.", False),
         ("Applies to: laptops on the Harbor image, model Northbay 14 only.", True),
         ("Applies to: laptops on the Harbor image, models A 1, B 2, and Northbay 14 only.", True),
-        ("Applies to: laptops on the Harbor image bought after 2025.", False),
-        ("Applies to: all laptops.", False),
-        ("Symptom: nothing says what it applies to.", False),
+        ("Applies to: all laptops, models Northbay 14 or Northbay 15.", True),
     ],
 )
-def test_applies_to_a_condition_line_matches_only_a_device_that_meets_it(
+def test_applies_to_a_readable_condition_says_whether_the_device_meets_it(
     line: str, expected: bool
 ) -> None:
     assert applies_to(line, HARBOR) is expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Applies to: laptops on the Harbor image bought after 2025.",
+        "Applies to: laptops.",
+        "Applies to: all laptops except Northbay 14.",
+        "Applies to: all laptops, models newer than Northbay 13.",
+        "Applies to: all laptops.\nApplies to: all laptops.",
+        "Symptom: nothing says what it applies to.",
+    ],
+)
+def test_applies_to_a_condition_it_cannot_read_is_unknown(text: str) -> None:
+    assert applies_to(text, HARBOR) is None
 
 
 def test_steps_of_an_article_are_its_numbered_lines_only() -> None:
