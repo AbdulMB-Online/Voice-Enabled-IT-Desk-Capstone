@@ -15,5 +15,6 @@ class TriageConfig:
     access_words: frozenset[str]  # words that make it a request again, whatever else it says
     access_group: GroupId  # owns a new access request until it is fulfilled
     iam_group: GroupId  # owns an incident ticket for access lost with no owner decision
+    desk_group: GroupId  # owns a problem resolved on the call
     symptom_codes: frozenset[str]  # the kinds of fault two descriptions are compared by
     security: SecuritySigns  # what shows a compromise or asks for a reset

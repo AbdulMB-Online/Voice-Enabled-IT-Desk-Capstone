@@ -104,6 +104,7 @@ async def decide(
             ports.tickets,
             ports.personal,
             ports.incidents,
+            ports.knowledge,
             llm,
         ),
         CONFIG,
@@ -185,10 +186,10 @@ async def test_decide_a_symptom_with_no_service_asks_for_the_service() -> None:
     )
 
 
-async def test_decide_a_problem_only_the_caller_has_is_left_to_a_later_ticket() -> None:
+async def test_decide_a_problem_only_the_caller_has_is_not_matched_to_an_incident() -> None:
     decision, _ = await decide(ScriptedLLM(), facts(scope=1))
 
-    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
+    assert isinstance(decision, Proceed) and decision.reference is None
 
 
 async def test_decide_two_matching_incidents_hands_off() -> None:

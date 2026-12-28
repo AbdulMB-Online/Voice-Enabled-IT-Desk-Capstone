@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from deskagent.contracts import WRITE_ACTION, WriteAction
+from deskagent.contracts import WRITE_ACTION, TicketAction, TicketType, WriteAction
 from deskagent.domain.ticket.text import plain_text, record_text
 
 
@@ -68,3 +68,18 @@ def test_plain_text_holds_no_number(write: WriteAction) -> None:
 @pytest.mark.parametrize("write", [NOTE, REQUEST, INCIDENT, REPORT], ids=lambda w: w.kind)
 def test_plain_text_is_long_enough_for_the_service(write: WriteAction) -> None:
     assert len(plain_text(write)) >= 10
+
+
+def test_record_text_of_an_open_ticket_with_an_article_says_its_steps_were_tried() -> None:
+    action = TicketAction(
+        type=TicketType.INCIDENT,
+        requester_id="EMP-1",
+        subject_id="SVC-1",
+        assignee_group="GRP-NETWORK",
+        article_id="KB-1",
+    )
+
+    assert record_text(action) == (
+        "Problem with SVC-1 reported on the voice desk. Article used: KB-1."
+        " All its steps were tried and the problem remains."
+    )

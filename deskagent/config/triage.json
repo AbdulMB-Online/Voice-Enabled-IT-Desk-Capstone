@@ -10,6 +10,7 @@
   "access_words": ["access", "permission", "permissions", "join", "into"],
   "access_group": "GRP-ACCESS",
   "iam_group": "GRP-IAM",
+  "desk_group": "GRP-DESK",
   "symptom_codes": [
     "sign_in_failure",
     "slow_response",

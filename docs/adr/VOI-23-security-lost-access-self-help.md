@@ -4,7 +4,7 @@
 
 **Context:** Three kinds of call were still undecided: a suspected compromise or a credential reset, lost access, and a problem only the caller has.
 
-**Delivery:** three pull requests, in this order: security and resets, lost access, self-help. The first two are built.
+**Delivery:** three pull requests, in this order: security and resets, lost access, self-help. All three are built. In self-help, Conversation still has to speak a step (`TryStep`).
 
 ## Security and resets
 
@@ -34,11 +34,14 @@
 - A stated deadline is written on a report too, and `access.5` cited. Section 5 says "request or note", and leaving it off would lose it.
 - Only an open incident ticket of the caller's gets a note. An open access request does not stand in for it.
 
-## Self-help (after that)
+## Self-help
 
 - **The caller is verified first,** because the device record is private.
 - Code filters articles to current ones for the service, the laptop image and the model. An "Applies to" line it cannot read rules the article out.
 - **The symptom picks among what is left,** as VOI-22 does: codes, then a comparison when either is `other`. No keyword matching, so these calls hand off until VOI-7. Two matching articles hand off.
+- **A condition line must be read in full** ("laptops on the X image", with or without "models A and B only"). Any other condition rules the article out. The model sees only an article's title and symptom line, never its steps or comments.
+- **Laptop words match on model first, then image.** A denial ("not the Harbor one") matches nothing.
+- **A ticket opened after every step failed says so.** It names the article, not each step; the steps are in the step log (VOI-24 summaries).
 - **No article fits:** no steps are given, and an incident ticket is opened for the service's group.
 - One step at a time. "Fixed" at any step records a resolved ticket for `GRP-DESK`. All steps failing opens a ticket for the service's group. No answer hands off.
 - A problem only the caller has is not compared with open incidents. The affected count means people at the caller's location with the same symptom.

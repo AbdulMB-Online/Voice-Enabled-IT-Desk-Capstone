@@ -75,6 +75,7 @@ async def decide(
             ports.tickets,
             ports.personal,
             ports.incidents,
+            ports.knowledge,
             ScriptedLLM(),  # none of these calls is about a fault, so no model is asked
         ),
         load_triage_config(),

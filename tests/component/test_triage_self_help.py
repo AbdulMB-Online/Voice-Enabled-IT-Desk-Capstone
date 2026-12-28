@@ -1,0 +1,256 @@
+"""Triage for a problem only the caller has, on a small world (VOI-23).
+
+Ana has one Harbor laptop, DEV-1. KB-1 is the current Harbor article for SVC-1 and describes
+save errors.
+"""
+
+from typing import Any
+
+import pytest
+from support.book import real_book
+from support.loader import load_world
+from support.triage import CONFIG
+from support.world import ANA, small_dataset
+
+from deskagent.adapters.fake import FakeDesk, fake_ports
+from deskagent.agents.triage import Triage, TriagePorts
+from deskagent.contracts import (
+    Agent,
+    CallContext,
+    CallFacts,
+    CallId,
+    Decision,
+    DetailWanted,
+    EmployeeId,
+    HandOff,
+    HandoffReason,
+    ModelRole,
+    NeedMore,
+    NoteAction,
+    Outcome,
+    Proceed,
+    Slot,
+    StepWanted,
+    TicketAction,
+    Unresolved,
+)
+from deskagent.contracts.enums import DetailStatus
+from deskagent.domain.triage.symptom import SymptomReply
+from deskagent.ports import LLMPort, ModelUnavailable
+from deskagent.ports.llm import ReplyT
+
+
+class SaveFailure:
+    """A model that reads every description as a save error."""
+
+    async def complete(self, context, role: ModelRole, prompt, data, reply: type[ReplyT]) -> ReplyT:
+        return reply.model_validate(SymptomReply(code="save_failure"))
+
+
+class Down:
+    async def complete(self, context, role: ModelRole, prompt, data, reply: type[ReplyT]) -> ReplyT:
+        raise ModelUnavailable
+
+
+def article(ref: str = "KB-1", **change: object) -> dict[str, Any]:
+    return {
+        "kb_id": ref,
+        "title": "Project Workspaces: save errors",
+        "service_id": "SVC-1",
+        "status": "current",
+        "text": "Applies to: laptops on the Harbor image.\nSymptom: changes are refused.\n"
+        "Steps:\n1. Reset the cache.\n",
+    } | change
+
+
+def facts(*, deadline: DetailStatus | None = None, device: str | None = None) -> CallFacts:
+    def detail(value: object, status: DetailStatus = DetailStatus.CONFIRMED) -> dict[str, object]:
+        return {"value": value, "status": status, "turn": 1}
+
+    need: dict[str, object] = {
+        "number": 1,
+        "statement": "it will not save",
+        "service": detail("SVC-1"),
+        "symptom": detail("it will not save"),
+        "scope": detail(1),
+    }
+    if deadline is not None:
+        need["deadline"] = detail("16:00", deadline)
+    if device is not None:
+        need["device"] = detail(device)
+    return CallFacts.model_validate(
+        {
+            "call_id": "CALL-APP",
+            "revision": 2,
+            "channel": "app",
+            "started_at": "2026-09-03T13:04",
+            "needs": [need],
+        }
+    )
+
+
+def world(*articles: dict[str, Any], laptops: int = 1, ticket: str | None = None) -> dict[str, Any]:
+    data = small_dataset()
+    data["articles"] = {found["kb_id"]: found for found in articles or (article(),)}
+    if laptops == 2:
+        data["devices"]["DEV-2"] = {
+            "device_id": "DEV-2",
+            "owner_id": ANA,
+            "model": "Calder X2",
+            "image": "Classic",
+        }
+        data["employees"][ANA]["device_ids"].append("DEV-2")
+    if laptops == 0:
+        data["devices"], data["employees"][ANA]["device_ids"] = {}, []
+    if ticket is not None:
+        data["tickets"]["IT-1001"] |= {
+            "type": "incident",
+            "subject_id": ticket,
+            "state": "open",
+            "access_level": None,
+            "approver_id": None,
+        }
+    return data
+
+
+async def decide(
+    data: dict[str, Any],
+    given: CallFacts | None = None,
+    *,
+    llm: LLMPort | None = None,
+    said: str | None = None,
+    declined: bool = False,
+) -> Decision:
+    desk = FakeDesk(load_world(data))
+    desk.set_caller(CallId("CALL-APP"), EmployeeId(ANA))
+    desk.start_call(CallId("CALL-APP"))
+    ports = fake_ports(desk)
+    triage = Triage(
+        TriagePorts(
+            ports.directory,
+            ports.catalog,
+            ports.tickets,
+            ports.personal,
+            ports.incidents,
+            ports.knowledge,
+            llm or SaveFailure(),
+        ),
+        CONFIG,
+    )
+    given = given or facts()
+    return await triage.decide(
+        CallContext(call_id=CallId("CALL-APP"), client=Agent.TRIAGE),
+        given,
+        1,
+        real_book(given.started_at),
+        EmployeeId(ANA),
+        declined=declined,
+        unresolved=None if said is None else Unresolved(slot=Slot.DEVICE, said=said),
+    )
+
+
+def reason(decision: Decision) -> HandoffReason:
+    assert isinstance(decision, HandOff), decision
+    return decision.reason
+
+
+async def test_self_help_one_fitting_article_asks_for_its_first_step() -> None:
+    decision = await decide(world())
+
+    assert isinstance(decision, NeedMore)
+    assert decision.wanted == StepWanted(article_id="KB-1", step=1)
+
+
+@pytest.mark.parametrize("subject", ["SVC-1"])
+async def test_self_help_open_ticket_for_the_service_gets_a_note(subject: str) -> None:
+    decision = await decide(world(ticket=subject))
+
+    assert isinstance(decision, Proceed)
+    assert decision.write == NoteAction(ticket_ref="IT-1001")
+
+
+async def test_self_help_declined_note_gives_the_status_only() -> None:
+    decision = await decide(world(ticket="SVC-1"), declined=True)
+
+    assert isinstance(decision, Proceed)
+    assert (decision.outcome, decision.write) == (Outcome.STATUS_ONLY, None)
+
+
+@pytest.mark.parametrize(
+    "unfit",
+    [
+        article(status="archived"),
+        article(text="Applies to: laptops on the Classic image.\nSymptom: x.\nSteps:\n1. No.\n"),
+    ],
+)
+async def test_self_help_no_current_article_for_the_laptop_opens_a_ticket(
+    unfit: dict[str, Any],
+) -> None:
+    decision = await decide(world(unfit))
+
+    assert isinstance(decision, Proceed) and isinstance(decision.write, TicketAction)
+    assert (decision.outcome, decision.write.article_id) == (Outcome.ROUTE_SPECIALIST, None)
+
+
+@pytest.mark.parametrize(
+    "articles",
+    [
+        (article("KB-1"), article("KB-2")),
+        (article(text="Applies to: laptops on the Harbor image.\nSteps:\n1. No.\n"),),
+    ],
+)
+async def test_self_help_article_that_cannot_be_picked_hands_off(
+    articles: tuple[dict[str, Any], ...],
+) -> None:
+    decision = await decide(world(*articles))
+
+    assert reason(decision) is HandoffReason.CANNOT_DECIDE
+
+
+async def test_self_help_with_no_model_hands_off() -> None:
+    decision = await decide(world(), llm=Down())
+
+    assert reason(decision) is HandoffReason.CANNOT_DECIDE
+
+
+async def test_self_help_two_laptops_asks_which_one() -> None:
+    decision = await decide(world(laptops=2))
+
+    assert isinstance(decision, NeedMore)
+    assert decision.wanted == DetailWanted(slot=Slot.DEVICE)
+
+
+@pytest.mark.parametrize(
+    ("given", "said"), [(facts(), "the northbay one"), (facts(device="DEV-9"), None)]
+)
+async def test_self_help_laptop_that_is_not_one_of_theirs_hands_off(
+    given: CallFacts, said: str | None
+) -> None:
+    decision = await decide(world(laptops=2), given, said=said)
+
+    assert reason(decision) is HandoffReason.CANNOT_DECIDE
+
+
+@pytest.mark.parametrize(
+    ("given", "said"), [(facts(), "the vale 14"), (facts(device="DEV-1"), None)]
+)
+async def test_self_help_identified_laptop_gets_its_article(
+    given: CallFacts, said: str | None
+) -> None:
+    decision = await decide(world(laptops=2), given, said=said)
+
+    assert isinstance(decision, NeedMore)
+    assert decision.wanted == StepWanted(article_id="KB-1", step=1)
+
+
+async def test_self_help_with_no_laptop_on_record_hands_off() -> None:
+    decision = await decide(world(laptops=0))
+
+    assert reason(decision) is HandoffReason.CANNOT_DECIDE
+
+
+async def test_self_help_unconfirmed_deadline_is_read_back_first() -> None:
+    decision = await decide(world(), facts(deadline=DetailStatus.HEARD))
+
+    assert isinstance(decision, NeedMore)
+    assert decision.wanted == DetailWanted(slot=Slot.DEADLINE)

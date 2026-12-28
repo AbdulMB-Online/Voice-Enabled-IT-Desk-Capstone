@@ -42,6 +42,7 @@ class PluggedInTriage:
                 tickets=ports.tickets,
                 personal=ports.personal,
                 incidents=ports.incidents,
+                knowledge=ports.knowledge,
                 llm=llm,
             ),
             config,
@@ -62,6 +63,8 @@ class PluggedInTriage:
             self._book,
             request.caller,
             declined=request.declined,
+            tried=request.tried,
+            unresolved=request.unresolved,
         )
         if isinstance(decision, NeedMore):
             return decision.model_copy(update={"case_type": self._case_type(request)})

@@ -51,6 +51,8 @@ def _ticket_text(action: TicketAction) -> str:
         said += f" Article used: {action.article_id}."
     if action.state is TicketState.RESOLVED_FIRST_CONTACT:
         said += " Resolved on the call."
+    elif action.article_id is not None:  # opened with an article only once every step failed
+        said += " All its steps were tried and the problem remains."
     return said + _needed_by(action.deadline)
 
 

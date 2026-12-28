@@ -58,7 +58,7 @@ A misheard word is only found when its first three letters survived, because tha
 
 **Saying goodbye.** What was done for each need, with its reference, and then the goodbye, in as few turns as fit under 40 words.
 
-`TryStep` gives up for now, because Triage cannot ask for a step until VOI-23 is finished.
+`TryStep` gives up for now. Triage asks for steps (VOI-23), and speaking them is still to be built here.
 
 ## Understanding a reply
 

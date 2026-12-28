@@ -76,7 +76,13 @@ def agent(
     ports = fake_ports(desk)
     reader = tickets or ports.tickets
     triage_ports = TriagePorts(
-        ports.directory, ports.catalog, reader, ports.personal, ports.incidents, ScriptedLLM()
+        ports.directory,
+        ports.catalog,
+        reader,
+        ports.personal,
+        ports.incidents,
+        ports.knowledge,
+        ScriptedLLM(),
     )
     triage = Triage(triage_ports, CONFIG)
     return triage, CallContext(call_id=CallId(call_id), client=Agent.TRIAGE), desk
