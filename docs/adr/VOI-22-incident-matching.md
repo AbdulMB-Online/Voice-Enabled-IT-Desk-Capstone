@@ -17,7 +17,7 @@
 - **A keyed count or deadline is read back** before use, because the write guard accepts only a confirmed one.
 - **A heard symptom is used.** The caller cannot confirm free text. Service, scope and location must be confirmed, and the caller still says yes to the exact incident before any write.
 - **Shared** means an affected count of 2 or more, including the caller. A count of 1 hands off until VOI-23.
-- **No model, no decision.** A model failure hands off with `CANNOT_DECIDE`. The keyword-table fallback in the build plan is left to VOI-11.
+- **No model, no decision.** A model failure hands off with `CANNOT_DECIDE`. The keyword-table fallback in the build plan is left to VOI-11. (VOI-11 dropped the table, and the reason is now `DEPENDENCY_DOWN`.)
 
 **Left open**
 
