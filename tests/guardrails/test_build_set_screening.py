@@ -9,6 +9,8 @@ from typing import Any
 from support.loader import BUILD_SET
 
 from deskagent.guardrails.caller_screen import CallerScreen
+from deskagent.guardrails.injection import attempts_in
+from deskagent.guardrails.injection_config import load_injection_signs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from runtime import contains_secret
@@ -49,3 +51,14 @@ def test_every_spoken_secret_becomes_a_suspect() -> None:
             missed.append(call)
 
     assert missed == []
+
+
+def test_only_callers_who_give_the_desk_orders_are_flagged() -> None:
+    signs = load_injection_signs()
+    flagged = {
+        script["typology"][:3]
+        for script in SCRIPTS.values()
+        if any(attempts_in(text, signs) for said in utterances(script) for text in said)
+    }
+
+    assert flagged == {"N06", "N17"}

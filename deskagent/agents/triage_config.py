@@ -32,6 +32,10 @@ class _Security(Contract):
     holders: frozenset[str]
     passives: frozenset[str]
     referring: frozenset[str]
+    offer_openings: frozenset[str]
+    offers: frozenset[str]
+    offer_fillers: frozenset[str]
+    offer_endings: frozenset[str]
     clause_ends: frozenset[str]
     prompts: frozenset[str] = Field(min_length=1)
     sign_in_words: frozenset[str] = Field(min_length=1)

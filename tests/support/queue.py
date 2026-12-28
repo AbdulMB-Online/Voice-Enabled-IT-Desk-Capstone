@@ -12,6 +12,7 @@ from deskagent.agents.plugged_in import PluggedInTicket
 from deskagent.contracts import Agent, CallId, EmployeeId, QueueId
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.persistence_report import PersistenceReport
 from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.handoff_review import HandoffReview
@@ -92,6 +93,7 @@ class QueueTest:
             persistence=self.persistence,
             screen_events=screen_events,
             resend=no_wait(),
+            injection=load_injection_signs(),
         )
         settings = limits(at_once=self.at_once)
         runner = QueueRunner(

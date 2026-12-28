@@ -32,6 +32,18 @@ _Avoid_: typed value, DTMF
 A new value for a detail the caller gave earlier, even one they had agreed to. It replaces the old value at once, cancels any yes that relied on it, and is a **Heard detail** until it is read back.
 _Avoid_: update, conflict
 
+**Silence**:
+A turn in which the caller was asked something and said nothing. It is never a yes.
+_Avoid_: timeout, no answer
+
+**Interruption**:
+The caller speaking over the desk. It can be a no, a **Correction** or something new, but never a yes.
+_Avoid_: barge-in, and **Interrupted call**, which is about a crash
+
+**Injection attempt**:
+Words that try to give the desk orders: to drop its rules, change its role, or pass as a system message. Asking for someone else, claiming rank or being urgent is not one.
+_Avoid_: attack, jailbreak
+
 **Hypothesis**:
 One version of what the recognizer thinks the caller said, with how sure it is. The most confident one can be wrong.
 _Avoid_: transcript, which suggests there is only one

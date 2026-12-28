@@ -43,6 +43,7 @@ from deskagent.domain.triage.config import TriageConfig
 from deskagent.graph.overlay import Overlays
 from deskagent.graph.read_through import read_through
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.json_logging import configure_logging
 from deskagent.observability.model_report import ModelReport, ModelUse
 from deskagent.observability.persistence_report import PersistenceReport, RunHistory
@@ -207,7 +208,11 @@ class DeskTeam:
         ports_for, book = setup.ports_for, setup.book
         return CallAgents(
             conversation=TalkingConversation(
-                ports_for(Agent.CONVERSATION), self._llm, self._conversation, self._spoken
+                ports_for(Agent.CONVERSATION),
+                self._llm,
+                self._conversation,
+                self._spoken,
+                self._triage.security,  # the words Triage looks for, so there is one list
             ),
             identity=Identity(ports_for(Agent.IDENTITY)),
             triage=PluggedInTriage(ports_for(Agent.TRIAGE), self._llm, self._triage, book),
@@ -323,6 +328,7 @@ async def make_runner(
         persistence=backing.persistence,
         screen_events=screen_events,
         resend=backing.resilience.resend,
+        injection=load_injection_signs(),
     )
     review = HandoffReview(kept.unconfirmed)
     orchestrator = Orchestrator(

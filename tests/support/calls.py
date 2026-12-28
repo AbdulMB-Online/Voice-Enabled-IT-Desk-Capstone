@@ -33,6 +33,7 @@ from deskagent.contracts import (
 )
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.handoff_review import HandoffReview
 from deskagent.orchestration.orchestrator import Orchestrator
@@ -142,6 +143,7 @@ class CallTest:
                 persistence=self.world.persistence,
                 screen_events=screen_events,
                 resend=no_wait(),
+                injection=load_injection_signs(),
             ),
             team=self.team,
             overlays=self.overlays,
