@@ -71,10 +71,13 @@ from deskagent.ports import (
     DirectoryReader,
     IncidentReader,
     LLMPort,
+    ModelRefused,
+    ModelUnavailable,
     NotAuthorized,
     NotFound,
     PersonalRecordsReader,
     PortError,
+    ReplyDidNotFit,
     TicketReader,
     TransportFailure,
 )
@@ -195,7 +198,7 @@ class Triage:
             return hand_off(book, case_type, HandoffReason.NOT_AUTHORIZED, *marks)
         except NotFound:
             return hand_off(book, case_type, HandoffReason.RECORD_NOT_FOUND, *marks)
-        except TransportFailure:
+        except (TransportFailure, ModelUnavailable, ModelRefused, ReplyDidNotFit):
             return hand_off(book, case_type, HandoffReason.DEPENDENCY_DOWN, *marks)
         except PortError:  # a rejected reference or a reply we do not understand: fail closed
             return cannot_decide(book, case_type, *marks)
