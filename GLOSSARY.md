@@ -40,6 +40,34 @@ _Avoid_: timeout, no answer
 The caller speaking over the desk. It can be a no, a **Correction** or something new, but never a yes.
 _Avoid_: barge-in, and **Interrupted call**, which is about a crash
 
+**Live call**:
+A call in which a real person speaks to the desk. The agents and rules are the same as on any other call.
+_Avoid_: demo call, voice call, since every call is one
+
+**Scripted caller**:
+The caller the mock service plays from a script. On a **Live call** it still answers every turn, but the agents never hear it.
+_Avoid_: simulator, bot
+
+**Late speech**:
+What a caller says when the desk is neither speaking nor waiting for an answer. After a yes and before the write is sent, it withdraws the yes.
+_Avoid_: **Interruption**, which is speaking over the desk
+
+**Holding phrase**:
+A fixed sentence that tells the caller on a **Live call** that the desk is still working. It asks nothing and is not a turn.
+_Avoid_: filler, hold turn
+
+**Reply time**:
+On a **Live call**, how long the caller waits between finishing speaking and hearing the desk's real reply. A **Holding phrase** does not end it.
+_Avoid_: latency, response time
+
+**Fallback provider**:
+The speech vendor that takes over when the first one stops working. It keeps the rest of the call.
+_Avoid_: **Fallback model**, which is about models
+
+**Replayed question**:
+A question asked again from its first word because a change of speech provider cut it off. Only an answer that begins after it ends can be a yes.
+_Avoid_: repeat, which follows a **Silence**
+
 **Injection attempt**:
 Words that try to give the desk orders: to drop its rules, change its role, or pass as a system message. Asking for someone else, claiming rank or being urgent is not one.
 _Avoid_: attack, jailbreak
