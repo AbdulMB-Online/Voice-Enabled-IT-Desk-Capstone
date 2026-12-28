@@ -76,6 +76,8 @@ def test_waves_named_reads_the_numbers(text: str, waves: set[int]) -> None:
         "migration wave 2 and 12 members lost access",
         "migration waves 2, 5 and 12 people are affected",
         "Wave 8 is not affected",
+        "migration wave 3 and beyond",
+        "Migration wave 7: access lost. Wave 5 is fine.",
         "Wave 8 isn't affected",
         "all workspaces except wave 8",
         "wave 8 is unaffected",

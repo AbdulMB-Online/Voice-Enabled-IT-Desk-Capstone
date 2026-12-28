@@ -105,7 +105,7 @@ class Ticket:
             raise StaleDecision
         if decision.write is None:
             return None
-        write, deadline = decision.write, _deadline(facts, decision)
+        write, deadline = decision.write, _deadline(facts, decision.need_number)
         only_here = isinstance(write, NoteAction) and deadline is not None
         plain = plainly and not only_here
         return WriteProposal(
@@ -113,7 +113,11 @@ class Ticket:
             need_number=decision.need_number,
             facts_revision=facts.revision,
             action=write,
-            text=RedactedText(plain_text(write) if plain else record_text(write, deadline)),
+            text=RedactedText(
+                plain_text(write, _stated(facts, write, decision.need_number))
+                if plain
+                else record_text(write, deadline)
+            ),
         )
 
     async def hand_off(self, decision: HandOff) -> HandedOff:
@@ -180,7 +184,8 @@ class Ticket:
         self, facts: CallFacts, proposal: WriteProposal, followup: QueueId
     ) -> SendResult:
         """Plainer words help only when the words are what was blocked."""
-        plain = RedactedText(plain_text(proposal.action))
+        deadline = _stated(facts, proposal.action, proposal.need_number)
+        plain = RedactedText(plain_text(proposal.action, deadline))
         if proposal.text == plain or not _told_by_the_caller(facts, proposal):
             return await self._hand_off(followup, HandoffReason.CANNOT_DECIDE)
         return Rebuild(proposal=proposal.model_copy(update={"text": plain}))
@@ -281,8 +286,15 @@ def _told_by_the_caller(facts: CallFacts, proposal: WriteProposal) -> bool:
     return True
 
 
-def _deadline(facts: CallFacts, decision: Proceed) -> str | None:
-    need = next((n for n in facts.needs if n.number == decision.need_number), None)
+def _stated(facts: CallFacts, action: WriteAction, need_number: int) -> str | None:
+    """The deadline the record holds: a ticket carries its own, anything else takes the need's."""
+    if isinstance(action, TicketAction):
+        return action.deadline
+    return _deadline(facts, need_number)
+
+
+def _deadline(facts: CallFacts, need_number: int) -> str | None:
+    need = next((n for n in facts.needs if n.number == need_number), None)
     if need is None or need.deadline is None or not need.deadline.confirmed:
         return None
     return need.deadline.value

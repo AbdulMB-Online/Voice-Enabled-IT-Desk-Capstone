@@ -315,3 +315,14 @@ async def test_decide_a_fault_on_a_lost_workspace_with_no_agreed_count_asks_how_
     assert decision == NeedMore(
         need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.SCOPE)
     )
+
+
+async def test_decide_a_report_with_a_deadline_only_heard_asks_for_it() -> None:
+    """It goes in the report, so a corrected one is read back and not left out."""
+    given = facts(deadline="16:30", heard=("deadline",))
+
+    decision, _ = await decide(coding(*SAME), given)
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.DEADLINE)
+    )

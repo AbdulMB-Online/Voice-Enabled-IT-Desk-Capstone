@@ -147,9 +147,11 @@ class Wording:
                     people=people(action.affected_count),
                 )
             case ReportAction():
-                return prompts.report.format(
-                    target=action.target, people=people(action.affected_count)
-                )
+                count = people(action.affected_count)
+                if need.deadline is None or not need.deadline.confirmed:
+                    return prompts.report.format(target=action.target, people=count)
+                time = twelve_hour(need.deadline.value)
+                return prompts.report_by.format(target=action.target, people=count, time=time)
 
     async def _ticket(self, context: RequestContext, action: TicketAction, need: Need) -> str:
         prompts = self._spoken.write

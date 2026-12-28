@@ -37,9 +37,9 @@ def record_text(action: WriteAction, deadline: str | None = None) -> str:
     raise ValueError("a handoff has no record text")
 
 
-def plain_text(action: WriteAction) -> str:
-    """For when the fuller text is blocked: no number and no name."""
-    return _PLAIN[action.kind]
+def plain_text(action: WriteAction, deadline: str | None = None) -> str:
+    """For when the fuller text is blocked: no name, and no number but the caller's deadline."""
+    return _PLAIN[action.kind] + _needed_by(deadline)
 
 
 def _ticket_text(action: TicketAction) -> str:

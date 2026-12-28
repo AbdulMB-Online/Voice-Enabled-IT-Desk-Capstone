@@ -468,6 +468,10 @@ class Triage:
         match = await self._match(context, facts, service, site_id, need.symptom.value)
         if match is Verdict.CANNOT_TELL:
             return cannot_decide(book, CaseType.INCIDENT, *marks)
+        # Only a report records a deadline, and one the caller corrected is so far only heard.
+        heard = need.deadline is not None and not need.deadline.confirmed
+        if match is not Verdict.NO_MATCH and heard:
+            return _ask(*marks, Slot.DEADLINE)
         case = IncidentCase(
             need_number=need.number,
             facts_revision=facts.revision,

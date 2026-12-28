@@ -12,8 +12,8 @@ _OPEN_ENDED = re.compile(
     r"\s*(?:\+|(?:onwards?|upwards?|(?:and|or)\s+(?:later|above|after|higher|earlier|before|below))\b)",
     re.IGNORECASE,
 )
-# After a list of several, only punctuation or the end shows that its last number is a wave
-# and not a count, as in "wave 2 and 12 members".
+# Only punctuation or the end shows that the list is over: words after a number may add more
+# waves ("wave 3 and beyond"), clear one, or make it a count ("wave 2 and 12 members").
 _LIST_ENDS = re.compile(r"\s*(?:[.,:;!?()\u2013\u2014-]|$)")
 _SENTENCE_END = re.compile(r"[.!?;]+")
 # A sentence that leaves a wave out must not be read as covering it.
@@ -44,7 +44,7 @@ def waves_named(text: str) -> frozenset[int] | None:
         listed = _NUMBERS.match(text, mention.end())
         if listed is None or _OPEN_ENDED.match(text, listed.end()):
             return None
-        if not listed[1].isdigit() and not _LIST_ENDS.match(text, listed.end()):
+        if not _LIST_ENDS.match(text, listed.end()):
             return None
         if end is not None:
             outside.append(text[end : mention.start()])

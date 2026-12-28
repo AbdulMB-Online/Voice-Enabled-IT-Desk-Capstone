@@ -34,6 +34,12 @@
 - A stated deadline is written on a report too, and `access.5` cited. Section 5 says "request or note", and leaving it off would lose it.
 - Only an open incident ticket of the caller's gets a note. An open access request does not stand in for it.
 
+**Follow-ups, not yet done** (from the review of the lost access PR)
+
+- A workspace only heard is asked about for a shared fault that never uses it.
+- An access level only heard is asked about for lost access, which needs none.
+- A read that fails during lost access recorded as an access need hands off as `service_request`, not `incident`.
+
 ## Self-help (after that)
 
 - **The caller is verified first,** because the device record is private.

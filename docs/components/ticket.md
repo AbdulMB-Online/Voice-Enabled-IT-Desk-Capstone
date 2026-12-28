@@ -36,6 +36,6 @@ ticket = Ticket(TicketPorts(ports.tickets, ports.incidents, ports.writes))  # on
 ## Limits
 
 - A call that crashes mid-write is not resumed. The journal still says pending, which stops a resend, and recovery hands the call off.
-- Until VOI-24 there are two wordings. After the Critic refuses the text, `propose(..., plainly=True)` gives the plain one, except for a note with a deadline, which the plain words would lose. After any other refusal the words stay the same, so an unchanged write is recognised and handed off.
+- Until VOI-24 there are two wordings. After the Critic refuses the text, `propose(..., plainly=True)` gives the plain one, except for a note with a deadline, which keeps its fuller words. The plain words of any other write keep a confirmed deadline. After any other refusal the words stay the same, so an unchanged write is recognised and handed off.
 - Lookups are not retried here. The service adapter tries a read that got no answer again ([resilience](resilience.md)).
 - A write the breaker refused (`CircuitOpen`) is not tried again. The call is handed off with `DEPENDENCY_DOWN`. The same goes for a write whose authority could not be checked (`AuthorityNotChecked`).
