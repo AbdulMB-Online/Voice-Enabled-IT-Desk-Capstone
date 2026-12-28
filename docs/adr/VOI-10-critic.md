@@ -34,6 +34,7 @@
 - **An article's conditions are read whole or not at all.** The "Applies to" line must match a known form from end to end. Looking for known words in it let an unknown condition pass, such as "Vale 15 laptops only".
 - **A workspace that was only heard is not the same as none given.** The note is refused, even when the caller has one open ticket.
 - **The orchestrator gives the Critic only the steps tried for the need under review.** Two needs can use the same article, and a fix for one says nothing of the other. The log itself does not say which need a step was for, and no contract changed.
+- **When the caller names a workspace and a service, the workspace says which ticket is meant,** as it does for Triage. A ticket for the service is then another ticket.
 - **A note needs a ticket number when two open tickets fit.** Naming the workspace is not enough, on a status call or an access one. VOI-20 already asks for the number on a status call. On an access call Triage takes the oldest open request, so that note is refused and the need handed off.
 - **An unreadable policy section refuses the write even when Triage did not cite it.** A changed section might be the one that now decides the case.
 - **A lost access ticket is compared with open incidents at any site,** as `DESK-ACCESS-2026` section 4 names none.

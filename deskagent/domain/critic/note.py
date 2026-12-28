@@ -35,7 +35,7 @@ def _is_the_one_meant(action: NoteAction, need: Need, records: NoteRecords) -> b
     if need.principal is not None and agreed(need.principal) != records.requester_number:
         return False
     named = _named(need)
-    return not named or records.ticket.subject_id in named
+    return named is None or records.ticket.subject_id == named
 
 
 def _could_be_no_other(need: Need, records: NoteRecords, config: CriticConfig) -> bool:
@@ -49,7 +49,7 @@ def _could_be_no_other(need: Need, records: NoteRecords, config: CriticConfig) -
     return not any(
         held.ticket_ref != records.ticket.ticket_ref
         and held.state in config.open_states
-        and (not named or held.subject_id in named)
+        and (named is None or held.subject_id == named)
         for held in records.listed
     )
 
@@ -62,5 +62,9 @@ def _only_heard(need: Need) -> bool:
     return need.service is not None and agreed(need.service) is None
 
 
-def _named(need: Need) -> tuple[str, ...]:
-    return tuple(value for value in (agreed(need.resource), agreed(need.service)) if value)
+def _named(need: Need) -> str | None:
+    """The workspace says more than its service, so the service counts only when no workspace was
+    given. Triage finds the ticket the same way."""
+    if need.resource is not None:
+        return agreed(need.resource)
+    return agreed(need.service)

@@ -18,13 +18,14 @@ def codes(
     *,
     text: str = "Voice desk note on IT-1001.",
     state: str = "pending_owner",
+    subject: str = "RES-1",
     number: str = "E10001",
     others: tuple[Any, ...] = (),
 ) -> tuple[CriticCode, ...]:
     asked = review(NOTE, need, text=text)
     write = asked.proposal.action
     assert isinstance(write, NoteAction)
-    held = ticket(state=state)
+    held = ticket(state=state, subject_id=subject)
     records = NoteRecords(ticket=held, requester_number=number, listed=(held, *others))
     return check_note(write, need_in(asked), asked.proposal.text, records, CONFIG)
 
@@ -68,6 +69,24 @@ def test_note_for_the_person_the_caller_named_passes() -> None:
 )
 def test_note_is_refused_when_the_ticket_could_be_another(need: dict[str, Any]) -> None:
     assert codes(need, others=(OTHER,)) == (CriticCode.MISSING_EVIDENCE,)
+
+
+BOTH_NAMED = {**SAID, "resource": detail("RES-1"), "service": detail("SVC-1")}
+
+
+def test_note_on_a_named_workspace_does_not_mind_a_ticket_for_its_service() -> None:
+    """The workspace says which ticket is meant, as it does for Triage."""
+    about_the_service = ticket(ticket_ref="IT-1009", subject_id="SVC-1")
+
+    assert codes(BOTH_NAMED, others=(about_the_service,)) == ()
+
+
+def test_note_on_the_service_ticket_is_refused_when_a_workspace_was_named() -> None:
+    assert codes(BOTH_NAMED, subject="SVC-1") == (CriticCode.WRONG_TARGET,)
+
+
+def test_note_on_the_ticket_of_a_named_service_passes() -> None:
+    assert codes({**SAID, "service": detail("SVC-1")}, subject="SVC-1") == ()
 
 
 @pytest.mark.parametrize(
