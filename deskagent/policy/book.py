@@ -94,6 +94,13 @@ class PolicyBook:
             section_hash=found.section_hash,
         )
 
+    def text_of(self, rule_id: str) -> str | BlockedRule:
+        """The whole section the rule comes from, for a model to read."""
+        rule = self.rule(rule_id)
+        if isinstance(rule, BlockedRule):
+            return rule
+        return self.snapshot.sections[rule.policy_id][rule.section]
+
     def _family_dates(self, family: tuple[str, ...]) -> Mapping[str, date] | BlockedRule:
         """Every member must be readable and unchanged, or a newer one could be hidden."""
         dates: dict[str, date] = {}

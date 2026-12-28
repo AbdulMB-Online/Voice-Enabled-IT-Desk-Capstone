@@ -1,5 +1,5 @@
 # CI runs `make check`, so a pass here means a pass there.
-.PHONY: check docker-check install hooks format lint types imports test build-set harness-run
+.PHONY: check check-db docker-check install hooks format lint types imports test build-set harness-run
 
 check: install lint types imports test build-set
 
@@ -27,6 +27,12 @@ test:
 	uv run pytest --cov --cov-report=term-missing
 	uv run coverage report --include='deskagent/guardrails/*,deskagent/resilience/*,deskagent/policy/*' --fail-under=100
 	uv run coverage report --include='deskagent/domain/*,deskagent/agents/*' --fail-under=85
+
+# The tests that need PostgreSQL. It runs in Docker, holds nothing, and is removed afterwards.
+check-db: install
+	docker compose -f compose.test.yaml up --detach --wait
+	uv run pytest -m database; result=$$?; \
+	docker compose -f compose.test.yaml down --volumes; exit $$result
 
 build-set:
 	uv run python evals/policy_set/check_policy_set.py

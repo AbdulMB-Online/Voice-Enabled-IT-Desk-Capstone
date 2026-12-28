@@ -11,8 +11,7 @@ POLICY_COUNT_TEXT = "People affected: 1."
 
 def one_lost_workspace(need: Need | None, action: WriteAction) -> bool:
     """Whether the count comes from the policy: a report of one about a workspace the caller
-    confirmed, where they confirmed no count of their own."""
+    confirmed. It holds whatever they counted, since colleagues do not change it."""
     if need is None or not isinstance(action, ReportAction) or action.affected_count != 1:
         return False
-    workspace, scope = need.resource, need.scope
-    return workspace is not None and workspace.confirmed and (scope is None or not scope.confirmed)
+    return need.resource is not None and need.resource.confirmed

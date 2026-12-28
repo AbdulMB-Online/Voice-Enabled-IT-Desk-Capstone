@@ -1,6 +1,5 @@
 """DESK-ACCESS-2026 section 4: access removed with no owner decision is an incident."""
 
-import re
 from collections.abc import Collection, Sequence
 from datetime import datetime
 
@@ -26,44 +25,8 @@ from deskagent.contracts import (
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.domain.triage.incident_match import IncidentT, Verdict
 from deskagent.domain.triage.rules import cannot_decide, cite
+from deskagent.domain.waves import waves_named
 from deskagent.policy.book import BlockedRule, PolicyBook
-
-_WAVE = re.compile(r"\bwaves?\b", re.IGNORECASE)
-_NUMBERS = re.compile(r"\s+(\d+(?:\s*,\s*\d+)*\s*,?\s*(?:and|&)\s+\d+|\d+)")
-# Says the list has no end.
-_OPEN_ENDED = re.compile(
-    r"\s*(?:\+|(?:onwards?|upwards?|and\s+(?:later|above|after|earlier))\b)", re.IGNORECASE
-)
-# A number in figures or in words, as a count or a place in a list.
-_A_NUMBER = re.compile(
-    r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
-    r"|(?:thir|four|fif|six|seven|eight|nine)teen(?:th)?|twenty|twentieth"
-    r"|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)\b",
-    re.IGNORECASE,
-)
-
-
-def waves_named(text: str) -> frozenset[int] | None:
-    """The migration waves a text names, or None when it speaks of one we cannot read.
-
-    Any other number after the first list could be one more wave, however it is joined on.
-    """
-    waves: set[int] = set()
-    outside: list[str] = []  # what follows each list, up to the next one
-    end: int | None = None
-    for mention in _WAVE.finditer(text):
-        listed = _NUMBERS.match(text, mention.end())
-        if listed is None or _OPEN_ENDED.match(text, listed.end()):
-            return None
-        if end is not None:
-            outside.append(text[end : mention.start()])
-        end = listed.end()
-        waves.update(int(number) for number in re.findall(r"\d+", listed[1]))
-    if end is not None:
-        outside.append(text[end:])
-    if any(_A_NUMBER.search(part) for part in outside):
-        return None
-    return frozenset(waves)
 
 
 def open_on(

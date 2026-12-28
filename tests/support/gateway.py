@@ -43,6 +43,8 @@ from deskagent.contracts import (
     WriteProposal,
 )
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.observability.persistence_report import PersistenceReport
+from deskagent.observability.tracer import Tracer
 from deskagent.ports import AgentPorts, Blocked, ServicePorts, StorePorts
 from deskagent.resilience.resend import ResendWait
 from deskagent.settings import BackoffSettings
@@ -113,6 +115,7 @@ class GuardedWorld:
         self.memory = MemoryStores()
         self.stores: StorePorts = self.memory.ports()
         self.service: ServicePorts = fake_ports(self.desk, self.caller)
+        self.persistence = PersistenceReport("memory")
         self.timer = ManualTimer()  # its waits are the pauses before a resend
         self.chance = ScriptedChance()
         self.connect()
@@ -122,8 +125,8 @@ class GuardedWorld:
         self.gateway = GuardGateway(
             self.service,
             journal=self.stores.journal,
-            traces=self.stores.traces,
-            clock=FixedClock(STARTED),
+            tracer=Tracer(self.stores.traces, FixedClock(STARTED)),
+            persistence=self.persistence,
             screen_events=screen_events,
             resend=ResendWait(RESEND, self.timer, self.chance),
             templates=TEMPLATES,

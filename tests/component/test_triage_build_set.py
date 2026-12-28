@@ -30,6 +30,8 @@ from deskagent.contracts import (
     Proceed,
 )
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.observability.persistence_report import PersistenceReport
+from deskagent.observability.tracer import Tracer
 from deskagent.ports import AgentPorts
 
 IN_SCOPE = sorted(call_id for call_id, label in LABELS.items() if label["typology"][:1] in "SA")
@@ -42,8 +44,8 @@ async def behind_the_gateway(desk: FakeDesk, scripted: Scripted, call_id: CallId
     gateway = GuardGateway(
         fake_ports(desk),
         journal=memory.journal,
-        traces=memory.traces,
-        clock=FixedClock(scripted.facts.started_at),
+        tracer=Tracer(memory.traces, FixedClock(scripted.facts.started_at)),
+        persistence=PersistenceReport("memory"),
         screen_events=screen_events,
         resend=no_wait(),
         templates={},

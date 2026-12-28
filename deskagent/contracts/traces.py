@@ -1,12 +1,12 @@
-"""What a trace keeps: record IDs, codes and redacted text, never a whole record."""
+"""What a trace keeps: record IDs and codes, never a whole record or a word that was spoken."""
 
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, NaiveDatetime, Tag, model_validator
 
-from deskagent.contracts.base import Contract, RedactedText, Token, discriminate
-from deskagent.contracts.enums import Agent, ModelRole, ResilienceEvent
-from deskagent.contracts.ids import CallId
+from deskagent.contracts.base import Contract, Token, discriminate
+from deskagent.contracts.enums import Agent, ModelRole, ReplyKind, ResilienceEvent, Slot
+from deskagent.contracts.ids import CallId, ComponentId
 from deskagent.contracts.steps import ResolutionStep
 
 Amount = Annotated[int, Field(ge=0)]
@@ -22,19 +22,31 @@ class StepTrace(Contract):
 
 
 class TurnTrace(Contract):
+    """One turn. What was said can name people and hold secrets, so there is no field for it."""
+
     kind: Literal["turn"] = "turn"
-    act: Token
-    say: RedactedText
-    heard: tuple[RedactedText, ...] = ()
+    act: Literal["ask", "confirm", "offer_channel", "instruct", "inform", "hold", "close"]
+    slot: Slot | Literal["action"] | None = None  # "action" asks for a yes to a write
+    words: Amount  # how long the prompt was
+    replies: tuple[ReplyKind, ...] = ()
 
 
 class RequestTrace(Contract):
-    """One request to the service, to line up with the service's own audit."""
+    """One request sent to the service, to line up with the service's own audit."""
 
     kind: Literal["request"] = "request"
     operation: Token
     result: Token
     record_id: Token | None = None
+
+
+class GraphTrace(Contract):
+    """A read answered by the reference graph, so nothing was sent to the service."""
+
+    kind: Literal["graph"] = "graph"
+    operation: Token
+    record_id: Token | None = None
+    reached: tuple[ComponentId, ...] = ()  # what a dependency query found
 
 
 class SkippedModel(Contract):
@@ -83,6 +95,7 @@ TraceDetail = Annotated[
     Annotated[StepTrace, Tag("step")]
     | Annotated[TurnTrace, Tag("turn")]
     | Annotated[RequestTrace, Tag("request")]
+    | Annotated[GraphTrace, Tag("graph")]
     | Annotated[ModelTrace, Tag("model")]
     | Annotated[GuardTrace, Tag("guard")]
     | Annotated[ResilienceTrace, Tag("resilience")],

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from deskagent.adapters.files import create_run, reopen_run
+from deskagent.adapters.files import create_run, held_history, reopen_run
 from deskagent.contracts import CallId, JournalState, RunInfo, WriteKind
 from deskagent.domain.call.report import unworked_entry
 from deskagent.ports import RunFolderError, StoreUnavailable
@@ -125,3 +125,17 @@ def test_run_folder_that_cannot_be_made_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(RunFolderError):
         create_run(tmp_path / "run", INFO)
+
+
+def test_run_folder_with_no_run_has_no_history_to_go_on_with(tmp_path: Path) -> None:
+    with pytest.raises(RunFolderError):
+        held_history(tmp_path / "run")
+
+
+def test_run_folder_with_a_damaged_history_cannot_be_recovered(tmp_path: Path) -> None:
+    """Unlike one with no history: the run may have records in a database, under an ID now lost."""
+    create_run(tmp_path / "run", INFO)
+    (tmp_path / "run" / "history.json").write_text('{"run_id"', "utf-8")
+
+    with pytest.raises(RunFolderError):
+        held_history(tmp_path / "run")

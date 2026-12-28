@@ -293,3 +293,24 @@ async def test_decide_with_the_comparison_failing_hands_off() -> None:
     decision, _ = await decide(llm)
 
     assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
+
+
+def lost_workspace() -> dict[str, Any]:
+    """Ana's grant on RES-1 was removed, and not by the owner's decision."""
+    data = small_dataset()
+    reason = min(CONFIG.no_decision_markers)
+    data["entitlements"][0] |= {"removed": "2026-09-01", "removed_reason": reason}
+    return data
+
+
+@pytest.mark.parametrize(("scope", "heard"), [(None, ()), (1, ("scope",))])
+async def test_decide_a_fault_on_a_lost_workspace_with_no_agreed_count_asks_how_many(
+    scope: int | None, heard: tuple[str, ...]
+) -> None:
+    given = facts(resource="RES-1", scope=scope, heard=heard)
+
+    decision, _ = await decide(ScriptedLLM(), given, lost_workspace())
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.SCOPE)
+    )

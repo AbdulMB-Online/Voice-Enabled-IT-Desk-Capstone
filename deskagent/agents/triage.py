@@ -10,6 +10,7 @@ routing record before the ticket is read, and anything doubtful is a handoff.
 from dataclasses import dataclass
 
 from deskagent.contracts import (
+    BlockReason,
     CallContext,
     CallFacts,
     CaseType,
@@ -197,7 +198,9 @@ class Triage:
                 return await self._access(context, facts, need, book, caller, declined)
             if kind is NeedKind.INCIDENT:
                 return await self._incident(context, facts, need, book, caller, declined)
-        except (Blocked, NotAuthorized):
+        except (Blocked, NotAuthorized) as refused:
+            if isinstance(refused, Blocked) and refused.reason is BlockReason.CANNOT_KEEP_RECORDS:
+                return hand_off(book, case_type, HandoffReason.DEPENDENCY_DOWN, *marks)
             if kind is NeedKind.STATUS:  # a guard may stop the read before our own check does
                 return refuse_ticket(Authority.NOT_AUTHORIZED, book, case_type, *marks)
             return hand_off(book, case_type, HandoffReason.NOT_AUTHORIZED, *marks)
@@ -391,7 +394,10 @@ class Triage:
     def _may_be_lost_access(self, need: Need) -> bool:
         """A fault that others share is one of its own, unless it is about access."""
         shared = need.scope is not None and need.scope.value >= 2
-        return not shared or any(mentions(said, self._config.access_words) for said in _said(need))
+        return not shared or self._about_access(need)
+
+    def _about_access(self, need: Need) -> bool:
+        return any(mentions(said, self._config.access_words) for said in _said(need))
 
     async def _lost_fault(
         self,
@@ -431,6 +437,9 @@ class Triage:
         if need.resource is not None and self._may_be_lost_access(need):
             entitlements = await self._ports.personal.entitlements(context, caller)
             if self._lost(entitlements, need.resource.value):
+                counted = need.scope is not None and need.scope.confirmed
+                if not counted and not self._about_access(need):  # it may be a shared fault
+                    return _ask(*marks, Slot.SCOPE)
                 return await self._lost_fault(
                     context, facts, need, book, caller, need.resource.value, declined
                 )
@@ -495,20 +504,9 @@ class Triage:
     async def _dependencies(
         self, context: CallContext, service: Service
     ) -> frozenset[ComponentId] | None:
-        """Every component the service relies on, or None when one of them cannot be loaded."""
-        reached: set[ComponentId] = set()
-        waiting = list(service.depends_on)
-        while waiting:
-            component_id = waiting.pop()
-            if component_id in reached:
-                continue
-            reached.add(component_id)
-            try:
-                component = await self._ports.catalog.component(context, component_id)
-            except NotFound:
-                return None
-            waiting.extend(component.depends_on)
-        return frozenset(reached)
+        """Every component the service relies on, or None when one of them has no record."""
+        found = await self._ports.catalog.dependencies(context, service.service_id)
+        return None if found.missing else found.components
 
     async def _code(self, context: CallContext, text: RedactedText) -> str:
         codes = tuple(sorted(self._config.symptom_codes))

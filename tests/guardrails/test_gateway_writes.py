@@ -1016,12 +1016,13 @@ async def test_any_other_unstated_count_is_still_blocked(
     assert (reason, world.desk.writes) == (BlockReason.UNKNOWN_NUMBER, [])
 
 
-async def test_a_confirmed_larger_count_is_not_overridden_by_the_policy_count() -> None:
+async def test_the_policy_count_stands_when_the_caller_counted_more_people() -> None:
+    """Colleagues lost it too, and each loss is still reported as one (DESK-ACCESS-2026 4)."""
     world = await told_about(ONE_LOST, people=5, workspace="RES-1")
 
-    reason = await blocked(writes(world).write(world.proposal(ONE_LOST)))
+    await writes(world).write(world.proposal(ONE_LOST))
 
-    assert (reason, world.desk.writes) == (BlockReason.UNKNOWN_NUMBER, [])
+    assert len(world.desk.writes) == 1
 
 
 async def with_no_record_holding_one(text: str) -> tuple[GuardedWorld, WriteProposal]:

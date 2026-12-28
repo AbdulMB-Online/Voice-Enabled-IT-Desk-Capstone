@@ -26,6 +26,7 @@ from deskagent.contracts import (
     Verification,
     WriteProposal,
 )
+from deskagent.domain.critic.codes import ABOUT_THE_TEXT
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.policy.book import PolicyBook
 from deskagent.ports import AgentPorts, LLMPort
@@ -95,8 +96,10 @@ class PluggedInTicket:
     def propose(
         self, decision: Proceed, facts: CallFacts, refused_for: tuple[CriticCode, ...] = ()
     ) -> WriteProposal | None:
-        """The words are fixed until VOI-24, so a refusal cannot change them yet."""
-        return self._ticket.propose(decision, facts)
+        """Plain words after a refusal of the text. After any other, the same words, so a write
+        that has not changed is recognised and handed off."""
+        plainly = not ABOUT_THE_TEXT.isdisjoint(refused_for)
+        return self._ticket.propose(decision, facts, plainly=plainly)
 
     async def send(self, facts: CallFacts, proposal: WriteProposal) -> SendResult:
         return await self._ticket.send(self._context, facts, proposal, self._book)

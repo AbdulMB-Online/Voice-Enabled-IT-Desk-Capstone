@@ -24,13 +24,13 @@
 
 ## Lost access
 
-- **The migration wave is read from incident text** with a fixed pattern, not a model. An incident that names a migration wave the pattern cannot read hands off.
+- **The migration wave is read from incident text** with a fixed pattern, not a model. An incident that names a migration wave the pattern cannot read hands off. So does a list of waves that runs into a word ("2 and 12 members"), an open end ("2 or later") and a sentence that leaves a wave out ("wave 8 is not affected").
 - The incident must be open at the time of the call and on a component the resource's service depends on. There is no site test, because DESK-ACCESS-2026 section 4 asks for none.
 - One covering incident links, with an affected count of 1. Two hand off. None opens an incident ticket for `GRP-IAM`.
 - An unclear removal reason still hands off.
 - The history also decides for a need Conversation recorded as a fault on a workspace.
-- **The write guard takes the count of one without the caller saying it,** only for a report about a confirmed workspace with no confirmed count (Abdul to review). Rejected: asking "how many are affected?", since colleagues would raise a number the policy fixes at one. Also rejected for now: the guard reading the entitlement history itself, so a wrong report of one about a shared problem with no confirmed count would still pass it.
-- A fault shared by two or more people is taken as lost access only when the words are about access.
+- **The write guard takes the count of one without the caller saying it,** for any report about a confirmed workspace, also when the caller confirmed a larger count, since colleagues do not change a number the policy fixes at one (Abdul to review). Rejected for now: the guard reading the entitlement history itself, so a wrong report of one about a shared problem with a confirmed workspace would still pass it.
+- A fault shared by two or more people is taken as lost access only when the words are about access. When the words are not about access and no count is agreed, Triage asks how many are affected first.
 - A stated deadline is written on a report too, and `access.5` cited. Section 5 says "request or note", and leaving it off would lose it.
 - Only an open incident ticket of the caller's gets a note. An open access request does not stand in for it.
 
