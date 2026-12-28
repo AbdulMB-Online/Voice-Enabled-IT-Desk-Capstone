@@ -22,7 +22,7 @@ from deskagent.contracts import (
 from deskagent.guardrails.handoff_texts import HANDOFF_TEXTS
 from deskagent.guardrails.numbers import number_groups
 from deskagent.guardrails.writes import write_key
-from deskagent.ports import ServiceUnreachable, WriteAnswerLost
+from deskagent.ports import InvalidRequest, ServiceUnreachable, WriteAnswerLost
 
 QUEUE = QueueId("Q-APP-FOLLOWUP")
 FIXED = HANDOFF_TEXTS[HandoffReason.CANNOT_DECIDE]
@@ -224,3 +224,27 @@ def test_every_reason_has_a_fixed_text_without_numbers(reason: HandoffReason) ->
     text = HANDOFF_TEXTS[reason]
 
     assert [group for group in number_groups(text) if not group.ordinary_word] == []
+
+
+@pytest.mark.parametrize("journal_down", [False, True])
+@pytest.mark.parametrize(
+    ("error", "not_received"),
+    [(ServiceUnreachable(), True), (InvalidRequest(), True), (WriteAnswerLost(), False)],
+    ids=["never left", "refused", "answer lost"],
+)
+async def test_a_handoff_is_known_not_received_only_when_that_is_certain(
+    error: Exception, not_received: bool, journal_down: bool
+) -> None:
+    world, _ = failing(error)
+    if journal_down:
+        world.memory.go_down()
+    with pytest.raises(type(error)):
+        await hand_off(world)
+
+    assert world.ports(Agent.ORCHESTRATOR).writes.not_received(QUEUE) is not_received
+
+
+async def test_a_handoff_never_tried_is_not_said_to_be_not_received() -> None:
+    world = await GuardedWorld().started()
+
+    assert world.ports(Agent.ORCHESTRATOR).writes.not_received(QUEUE) is False

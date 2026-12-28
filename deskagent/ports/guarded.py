@@ -97,6 +97,10 @@ class GuardedWrites(Protocol):
         """Uses the fixed text for the reason if the summary cannot be sent."""
         ...
 
+    def not_received(self, queue: QueueId) -> bool:
+        """The last handoff tried on this queue never left, or the service refused it."""
+        ...
+
 
 @dataclass(frozen=True)
 class AgentPorts:

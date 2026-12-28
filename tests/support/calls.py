@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import FixedClock
 from deskagent.adapters.fake import CallerReply, FakeCaller, FakeDesk, fake_ports
-from deskagent.adapters.memory import MemoryCheckpoints
+from deskagent.adapters.memory import MemoryCheckpoints, MemoryUnconfirmed
 from deskagent.agents.plugged_in import PluggedInTicket
 from deskagent.contracts import (
     Agent,
@@ -34,9 +34,10 @@ from deskagent.contracts import (
 from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.observability.tracer import Tracer
+from deskagent.orchestration.handoff_review import HandoffReview
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.team import CallAgents, CallSetup
-from deskagent.ports import TicketAgent
+from deskagent.ports import TicketAgent, UnconfirmedHandoffs
 from deskagent.settings import CallSettings
 from support.book import real_book
 from support.call_agents import (
@@ -105,6 +106,7 @@ class CallTest:
         self.world = GuardedWorld(call)
         self.overlays = Overlays(self.world.persistence)
         self.checkpoints = MemoryCheckpoints()
+        self.unconfirmed: UnconfirmedHandoffs = MemoryUnconfirmed()
         self.settings = settings or limits()
         self.team = ScriptedTeam(self._agents)
         with_security_queue(self.world.desk)
@@ -145,6 +147,7 @@ class CallTest:
             overlays=self.overlays,
             checkpoints=self.checkpoints,
             records=self.world.stores.record_writes,
+            review=HandoffReview(self.unconfirmed),
             tracer=Tracer(self.world.stores.traces, FixedClock(STARTED)),
             book_for=real_book,
             settings=self.settings,

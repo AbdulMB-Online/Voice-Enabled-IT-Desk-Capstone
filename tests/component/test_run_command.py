@@ -4,6 +4,7 @@ import json
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -145,6 +146,52 @@ def test_run_command_with_a_call_left_open_does_not_report_success(
     monkeypatch.setattr(cli, "work_queue", one_left)
 
     assert run() == 1
+
+
+def ended_with(**changes: object) -> Callable[..., object]:
+    """A run that worked every call, and ended in the way given."""
+
+    async def ended(*_: object, **__: object) -> Worked:
+        whole = Worked(
+            RunReport(entries=(), interrupted=(), unfinished=()),
+            Path("submissions.json"),
+            ModelUse(),
+            PersistenceReport("postgres").history(finished=True),
+        )
+        return replace(whole, **changes)  # type: ignore[arg-type]
+
+    return ended
+
+
+def test_run_command_says_how_many_handoffs_a_person_must_check(
+    run: Callable[..., int], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "work_queue", ended_with(unconfirmed=2))
+
+    said = "handoffs to check: 2, listed in unconfirmed_handoffs.json\n"
+    assert (run(), said in capsys.readouterr().out) == (0, True)
+
+
+def test_run_command_with_every_handoff_confirmed_names_none_to_check(
+    run: Callable[..., int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    run()
+
+    assert "handoffs to check: none\n" in capsys.readouterr().out
+
+
+def test_run_command_says_what_a_recovery_can_still_add(
+    run: Callable[..., int], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = PersistenceReport("postgres")
+    report.left_to_finish("the traces are in the database")
+    monkeypatch.setattr(cli, "work_queue", ended_with(history=report.history(finished=True)))
+    run()
+
+    assert (
+        "history: INCOMPLETE: the traces are in the database; "
+        "to add what is missing, use --recover with the same --run-dir\n"
+    ) in capsys.readouterr().out
 
 
 def test_run_command_refused_leaves_nothing_to_recover_by_mistake(

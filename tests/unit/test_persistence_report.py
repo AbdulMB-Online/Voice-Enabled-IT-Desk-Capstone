@@ -68,6 +68,31 @@ def test_persistence_report_a_note_makes_the_history_incomplete() -> None:
     assert (history.complete, history.notes) == (False, ("the traces were not exported",))
 
 
+def test_persistence_report_what_a_recovery_can_still_add_makes_the_history_incomplete() -> None:
+    report = PersistenceReport("postgres")
+
+    report.left_to_finish("the traces are in the database")
+
+    history = report.history(finished=True)
+    assert (history.complete, history.to_finish) == (False, ("the traces are in the database",))
+
+
+def test_persistence_report_of_a_recovered_run_finds_out_again_what_is_left_to_finish() -> None:
+    first = PersistenceReport("postgres")
+    first.left_to_finish("the traces are in the database")
+
+    again = PersistenceReport("postgres", first.history(finished=True))
+
+    assert again.history(finished=True).complete is True
+
+
+def test_persistence_report_reads_a_history_from_before_there_was_anything_to_finish() -> None:
+    held = PersistenceReport("postgres").history(finished=True)
+    before = held.model_dump_json(exclude={"to_finish"})
+
+    assert RunHistory.model_validate_json(before) == held
+
+
 def test_persistence_report_each_run_has_an_id_of_its_own() -> None:
     assert PersistenceReport("memory").run_id != PersistenceReport("memory").run_id
 

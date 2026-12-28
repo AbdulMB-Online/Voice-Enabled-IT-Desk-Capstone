@@ -34,8 +34,8 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-8 | Orchestrator, running on stubs, plus the queue runner and the per-call overlay | VOI-4, VOI-5 | The 13 steps and both loops run on stubs. The checker runs from one command. The overlay is empty after hangup, and two calls running together never see each other's records | Done |
 | VOI-9 | Database: graph, call records, traces | VOI-4 | PostgreSQL passes the same contract tests as the in-memory stores | Done |
 | VOI-10 | Critic, replacing the always-yes stub | VOI-7, VOI-8 | A bad write is refused. A second no hands the call off. No model available means no write | In review. The new refusal code is in `main`. No live run yet |
-| VOI-11 | Fallback behaviour when a dependency is down. Includes writing what the database missed to a JSONL file and replaying it ([VOI-9](docs/adr/VOI-9-database.md)) | VOI-6, VOI-8 | Every row of the degradation table has a passing fault test | To do |
-| VOI-12 | Live voice | VOI-8, VOI-16 | A build-set call, read aloud by a person, changes the outcome after an interruption or correction | To do |
+| VOI-11 | Fallback behaviour when a dependency is down. Includes writing what the database missed to a JSONL file and replaying it ([VOI-9](docs/adr/VOI-9-database.md)) | VOI-6, VOI-8 | The six rows of the degradation table that are built each have a passing fault test. Speech, ClickSend and the template summary are tested in VOI-12, VOI-17 and VOI-24 ([VOI-11](docs/adr/VOI-11-degraded-paths.md)) | In progress |
+| VOI-12 | Live voice | VOI-8, VOI-16 | A build-set call, read aloud by a person, changes the outcome after an interruption or correction. A fault test shows what happens when the speech provider is down | To do |
 | VOI-28 | Live graph view, a page in the dashboard. Do this last | VOI-8, VOI-9, VOI-18, VOI-22 | During a build-set incident call, the page lights up the path from service to incident. Overlay nodes are gone after hangup, and no private field reaches the page | To do |
 
 ### Dheepthi
@@ -46,7 +46,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-14 | Read-backs, corrections and keypad entry | VOI-13 | A corrected detail replaces the old one and is confirmed | Done |
 | VOI-15 | Identity: verification and authority checks | VOI-5 | Two attempts at most. The third is never sent. A denial is final | Done |
 | VOI-16 | Silence, interruptions and injection screening | VOI-14 | The silence and interruption calls in the build set behave as the voice policy says | To do |
-| VOI-17 | Notifier | VOI-9, VOI-21 | One email per new incident, tested against a stub that fails in different ways | To do |
+| VOI-17 | Notifier | VOI-9, VOI-21 | One email per new incident, tested against a stub that fails in different ways. A fault test shows the fallback channels being used when ClickSend is down | To do |
 | VOI-18 | Dashboard | VOI-9 | Shows outcomes, handoffs, violations, latency, cost and which model answered | To do |
 | VOI-29 | Test Conversation with the real model | VOI-7 | Real model answers for the build-set openings are replayed offline, every miss is listed, and each known limit is fixed or kept with a reason | To do |
 
@@ -59,15 +59,16 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-21 | Ticket writes, with lookup before retry | VOI-5 | A lost acknowledgment never creates a second record | Done |
 | VOI-22 | Triage: incident matching | VOI-20 | All incident calls in the build set match or open the right incident | Done |
 | VOI-23 | Triage: lost access, self-help and security | VOI-19, VOI-22 | Decisions match the build-set labels for the remaining call types | In progress |
-| VOI-24 | Summaries, citations and submission file | VOI-7, VOI-19, VOI-21 | Every citation is found word for word in its source. Summaries mention only steps in the log | To do |
+| VOI-24 | Summaries, citations and submission file | VOI-7, VOI-19, VOI-21 | Every citation is found word for word in its source. Summaries mention only steps in the log. A fault test shows the template summary being used when every Summary model is down | To do |
 | VOI-25 | Reports compared across calls (advisory) | VOI-9, VOI-22 | Turning it on or off changes no build-set outcome | To do |
-| VOI-26 | Full evals: changed wording, names, faults, injection, red team | Milestone 3 | The checker's gates hold on the changed calls | To do |
+| VOI-26 | Full evals: changed wording, names, faults, injection, red team | Milestone 3 | The checker's gates hold on the changed calls. A chaos run breaks each dependency in turn over the whole build set, with no authority violation and no duplicate write | To do |
 
 ## Follow-up deliverables without a ticket yet
 
 | Deliverable | From | Done when |
 |---|---|---|
 | `history` command: past calls for a service, symptom and laptop image, with the steps tried | Build plan, "Ticket summaries"; [VOI-9](docs/adr/VOI-9-database.md) | After a build-set run, `python -m deskagent.cli history --service SVC-MEET --symptom audio_cuts_out` lists the calls whose steps failed, with their KB-MEET-C steps. Needs the orchestrator to put the service, symptom and laptop image in each call record first |
+| Published incident status for a caller nobody could verify, before the handoff | [VOI-11](docs/adr/VOI-11-degraded-paths.md), [VOI-8](docs/adr/VOI-8-orchestrator.md) | An unverified caller asking about an open incident hears its published status, and nothing private is read. `DESK-AUTH-2026` section 3 allows it and does not require it. Needs a shared-contract change, and work in Triage and Conversation |
 
 ## Milestones
 

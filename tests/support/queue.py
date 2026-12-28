@@ -14,6 +14,7 @@ from deskagent.graph.overlay import Overlays
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.observability.persistence_report import PersistenceReport
 from deskagent.observability.tracer import Tracer
+from deskagent.orchestration.handoff_review import HandoffReview
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport
 from deskagent.orchestration.recovery import InterruptedCalls
@@ -83,6 +84,7 @@ class QueueTest:
         stores = self.database or MemoryStores().ports()
         clock = FixedClock(STARTED)
         checkpoints, journal = self.run_folder.checkpoints, self.run_folder.journal
+        review = HandoffReview(self.run_folder.unconfirmed)
         gateway = GuardGateway(
             self.service,
             journal=journal,
@@ -100,6 +102,7 @@ class QueueTest:
                 overlays=self.overlays,
                 checkpoints=checkpoints,
                 records=stores.record_writes,
+                review=review,
                 tracer=Tracer(stores.traces, clock),
                 book_for=real_book,
                 settings=settings,
@@ -111,6 +114,7 @@ class QueueTest:
                 journal=journal,
                 records=stores.record_writes,
                 kept_before=stores.records,
+                review=review,
                 tracer=Tracer(stores.traces, clock),
                 follow_up=QueueId("Q-APP-FOLLOWUP"),
                 security=QueueId("Q-SECOPS"),

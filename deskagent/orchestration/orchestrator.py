@@ -39,6 +39,7 @@ from deskagent.graph.overlay import CallOverlay, Overlays
 from deskagent.guardrails.gateway import GuardedCall, GuardGateway
 from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.call_work import CallCannotGoOn, CallWork, OpenCall, reason_for
+from deskagent.orchestration.handoff_review import HandoffReview
 from deskagent.orchestration.handoffs import Handoffs
 from deskagent.orchestration.limits import CallBudget, CallLimitReached, LimitedLine
 from deskagent.orchestration.step_log import StepLog
@@ -71,6 +72,7 @@ class Orchestrator:
         overlays: Overlays,
         checkpoints: Checkpoints,
         records: RecordsWriter,
+        review: HandoffReview,
         tracer: Tracer,
         book_for: Callable[[datetime], PolicyBook],
         settings: CallSettings,
@@ -82,6 +84,7 @@ class Orchestrator:
         self._overlays = overlays
         self._checkpoints = checkpoints
         self._records = records
+        self._review = review
         self._tracer = tracer
         self._book_for = book_for
         self._settings = settings
@@ -113,7 +116,7 @@ class Orchestrator:
             budget=budget,
             overlay=overlay,
             log=log,
-            handoffs=Handoffs(ports.writes, log),
+            handoffs=Handoffs(info.call_id, ports.writes, log, self._review),
             follow_up=QueueId(book.handoff_queue),
             security=QueueId(book.security_queue),
             tries_per_detail=self._settings.tries_per_detail,

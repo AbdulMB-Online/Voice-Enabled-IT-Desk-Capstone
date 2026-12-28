@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from contextlib import AbstractAsyncContextManager, contextmanager
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 
 from deskagent.adapters.clock import SystemClock
 from deskagent.adapters.memory import MemoryStores
@@ -97,9 +98,25 @@ def running(server: ThreadingHTTPServer) -> Iterator[str]:
         thread.join()
 
 
+def _hanging_up(handler: Any, dead_paths: tuple[str, ...]) -> Any:
+    class HangsUp(handler):
+        def do_GET(self) -> None:
+            if not self.path.startswith(dead_paths):
+                super().do_GET()
+
+        def do_POST(self) -> None:
+            if not self.path.startswith(dead_paths):
+                super().do_POST()
+
+    return HangsUp
+
+
 @contextmanager
-def mock_service(data_dir: Path, state: Path) -> Iterator[str]:
+def mock_service(data_dir: Path, state: Path, *, dead_paths: tuple[str, ...] = ()) -> Iterator[str]:
+    """Any request to a dead path loses its connection, and never reaches the service."""
     server = create_server(data_dir, state, port=0)
+    if dead_paths:
+        server.RequestHandlerClass = _hanging_up(server.RequestHandlerClass, dead_paths)
     # It queues 5 connections by default and refuses the rest. Tests run many calls together.
     server.socket.listen(WAITING_CONNECTIONS)
     with running(server) as url:

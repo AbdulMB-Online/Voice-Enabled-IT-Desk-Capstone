@@ -32,7 +32,7 @@ class TraceFile:
     def start(self, path: Path) -> None:
         """Goes on after the last whole line of a run that was cut short."""
         try:
-            _drop_half_a_line(path)
+            drop_half_a_line(path)
             self._file = path.open("a", encoding="utf-8")
         except OSError:
             raise StoreUnavailable from None
@@ -71,7 +71,7 @@ def write_traces(path: Path, events: Iterable[TraceEvent]) -> None:
         raise StoreUnavailable from None
 
 
-def _drop_half_a_line(path: Path) -> None:
+def drop_half_a_line(path: Path) -> None:
     if not path.exists():
         return
     with path.open("rb+") as file:
