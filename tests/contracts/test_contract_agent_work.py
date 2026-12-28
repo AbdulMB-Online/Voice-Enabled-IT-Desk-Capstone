@@ -9,11 +9,15 @@ from deskagent.contracts import (
     HandedOff,
     IdentityResult,
     NoteAction,
+    Proceed,
     Receipt,
+    ReviewRequest,
     TicketRef,
     TriageRequest,
+    Unresolved,
     Verification,
     WriteKind,
+    WriteProposal,
     Written,
 )
 
@@ -61,6 +65,39 @@ def test_triage_request_differs_once_the_critic_has_refused() -> None:
     first = TriageRequest(facts=FACTS, need_number=1)
 
     assert first != first.model_copy(update={"refused_for": (CriticCode.WRONG_TARGET,)})
+
+
+def review_request(**more: object) -> ReviewRequest:
+    note = NoteAction(ticket_ref=TicketRef("IT-1"))
+    decision = Proceed.model_validate(
+        {
+            "need_number": 1,
+            "facts_revision": 1,
+            "outcome": "update_existing",
+            "case_type": "status_followup",
+            "write": note,
+            "next_owner": "GRP-ACCESS",
+            "reference": "IT-1",
+            "service_id": "RES-1",
+            "rules": [{"rule_id": "R-1", "policy_id": "P", "section": "1", "section_hash": "a"}],
+        }
+    )
+    proposal = WriteProposal(
+        call_id="CALL-1", need_number=1, facts_revision=1, action=note, text="A note."
+    )
+    return ReviewRequest.model_validate(
+        {"proposal": proposal, "decision": decision, "facts": FACTS, **more}
+    )
+
+
+def test_review_request_carries_no_caller_words_unless_given() -> None:
+    assert review_request().unresolved is None
+
+
+def test_review_request_carries_the_callers_own_words_for_a_laptop() -> None:
+    words = Unresolved(slot="device", said="the vale 14")
+
+    assert review_request(unresolved=words).unresolved == words
 
 
 def test_written_carries_the_reference_the_call_reports() -> None:
