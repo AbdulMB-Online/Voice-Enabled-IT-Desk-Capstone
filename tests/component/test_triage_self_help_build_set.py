@@ -36,6 +36,9 @@ from deskagent.contracts import (
     Unresolved,
 )
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
+from deskagent.observability.persistence_report import PersistenceReport
+from deskagent.observability.tracer import Tracer
 
 IN_SCOPE = sorted(
     call_id
@@ -56,10 +59,11 @@ async def decide(call_id: str) -> tuple[Decision, FakeDesk]:
     gateway = GuardGateway(
         fake_ports(desk),
         journal=memory.journal,
-        traces=memory.traces,
-        clock=FixedClock(given.started_at),
+        tracer=Tracer(memory.traces, FixedClock(given.started_at)),
+        persistence=PersistenceReport("memory"),
         screen_events=screen_events,
         resend=no_wait(),
+        injection=load_injection_signs(),
         templates={},
     )
     call = gateway.open(CallId(call_id))

@@ -7,6 +7,7 @@ from deskagent.adapters.no_model import NoModel
 from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.spoken_config import load_spoken
 from deskagent.agents.talking import TalkingConversation
+from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
     Agent,
     AgentTurn,
@@ -60,7 +61,11 @@ class Talk:
             event = speech(reply) if isinstance(reply, str) else reply
             self.world.caller.answers(self.world.call_id, CallerReply(events=(event,)))
         self.agent = TalkingConversation(
-            self.world.ports(Agent.CONVERSATION), llm or NoModel(), load_settings(), load_spoken()
+            self.world.ports(Agent.CONVERSATION),
+            llm or NoModel(),
+            load_settings(),
+            load_spoken(),
+            load_triage_config().security,
         )
 
     async def get(self, slot: Slot, facts: CallFacts = FACTS, tries: int = 3) -> GoalResult:

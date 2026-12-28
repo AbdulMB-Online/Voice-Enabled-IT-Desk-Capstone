@@ -14,6 +14,7 @@ from deskagent.contracts.base import Contract
 _NEGATION_REACH = 2  # "have not ever given"
 _WITHHELD = "withheld"
 _OBJECT_REACH = 6  # "gave someone on the phone my password"
+_THE_DESK = "you"
 _SPEAKER = frozenset({"i", "we"})  # "oh no, I gave": the "no" is not about the giving
 
 
@@ -39,6 +40,10 @@ class SecuritySigns:
     holders: frozenset[str]  # "they have": before "my" and a secret
     passives: frozenset[str]  # "was told": done to the caller
     referring: frozenset[str]  # "read it to them"
+    offer_openings: frozenset[str]  # all that may stand before an offer: "sorry"
+    offers: frozenset[str]  # "should i": before a verb, so it has not happened
+    offer_fillers: frozenset[str]  # all that may stand before the secret: "you my"
+    offer_endings: frozenset[str]  # with the fillers, all that may follow it: "for now"
     clause_ends: frozenset[str]
     prompts: frozenset[str]  # a sign-in prompt only next to a sign-in word
     sign_in_words: frozenset[str]
@@ -183,6 +188,8 @@ def _handed_over(sentence: Words, verb: int, secrets: frozenset[int], signs: Sec
     words = sentence.words
     if _denied(words, verb, signs):
         return False
+    if _only_offered(sentence, verb, secrets, signs):
+        return False
     if signs.not_a_verb_after.intersection(words[max(0, verb - 1) : verb]):
         return False
     if signs.not_handed_over_before.intersection(words[verb + 1 : verb + 2]):
@@ -196,6 +203,32 @@ def _handed_over(sentence: Words, verb: int, secrets: frozenset[int], signs: Sec
         if place in secrets or (secret_first and words[place] in signs.referring):
             return True
     return False
+
+
+def _only_offered(
+    sentence: Words, verb: int, secrets: frozenset[int], signs: SecuritySigns
+) -> bool:
+    """ "Should I give you my pin?" and nothing more.
+
+    It has to say that it is for us. Any other word may mean that it is for someone else, so
+    then it stays a compromise.
+    """
+    words = sentence.words
+    if _THE_DESK not in words:
+        return False
+    before = words[:verb]
+    while before and before[0] in signs.offer_openings:
+        before = before[1:]
+    if " ".join(before) not in signs.offers:
+        return False
+    place = verb + 1
+    while place < len(words) and words[place] in signs.offer_fillers and place not in secrets:
+        place += 1
+    while place in secrets:
+        place += 1
+    rest = Words(words=words[place:])
+    harmless = rest.starts(signs.offer_endings | signs.offer_fillers)
+    return len(harmless) == len(rest.words)
 
 
 def _unstarted_prompt(sentence: Words, signs: SecuritySigns) -> bool:

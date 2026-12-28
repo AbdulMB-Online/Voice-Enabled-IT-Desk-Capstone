@@ -50,7 +50,7 @@ contacted details disclosed emailed exit factor fake fault form guy hadnt hasnt 
 shouldn't shouldnt ins logging man messaged mfa mine news notification notifications odd otp
 passcodes phishing phoned phones pop popup pretending progress requested requests scam showed
 signing status stole stolen stranger support suspicious taken tech texted unexpected
-unknown woman forwarded theyre they're hes he's shes she's
+unknown woman forwarded shall must theyre they're hes he's shes she's
 """
 # Recognizers often leave the apostrophe out.
 ORDINARY_WORDS = frozenset(_WORDS.split()) | frozenset(_WORDS.replace("'", "").split())

@@ -219,7 +219,7 @@ async def test_self_help_article_that_cannot_be_picked_hands_off(
 async def test_self_help_with_no_model_hands_off() -> None:
     decision = await decide(world(), llm=Down())
 
-    assert reason(decision) is HandoffReason.CANNOT_DECIDE
+    assert reason(decision) is HandoffReason.DEPENDENCY_DOWN
 
 
 async def test_self_help_two_laptops_asks_which_one() -> None:

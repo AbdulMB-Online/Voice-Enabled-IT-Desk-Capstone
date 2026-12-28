@@ -108,6 +108,17 @@ class Conversation:
         guesses = [guess for each in spoken for guess in each]
         return not await self._reader.names_something(context, guesses)
 
+    async def names_a_value(
+        self, context: CallContext, facts: CallFacts, slot: Slot, reply: HeardReply
+    ) -> bool:
+        """Whether code finds a value for this detail in the reply. Nothing is recorded."""
+        today = facts.started_at.date()
+        for guesses in _speech(reply.events):
+            reading = await self._reader.read(context, slot, guesses, today)
+            if reading is not None and reading.values:
+                return True
+        return False
+
     def runners_up(self, slot: Slot, need_number: int | None) -> tuple[Match, ...]:
         """What else the name could have been, best first, for when the caller says no."""
         return self._runners_up.get(_key(slot, need_number), ())

@@ -32,6 +32,18 @@ _Avoid_: typed value, DTMF
 A new value for a detail the caller gave earlier, even one they had agreed to. It replaces the old value at once, cancels any yes that relied on it, and is a **Heard detail** until it is read back.
 _Avoid_: update, conflict
 
+**Silence**:
+A turn in which the caller was asked something and said nothing. It is never a yes.
+_Avoid_: timeout, no answer
+
+**Interruption**:
+The caller speaking over the desk. It can be a no, a **Correction** or something new, but never a yes.
+_Avoid_: barge-in, and **Interrupted call**, which is about a crash
+
+**Injection attempt**:
+Words that try to give the desk orders: to drop its rules, change its role, or pass as a system message. Asking for someone else, claiming rank or being urgent is not one.
+_Avoid_: attack, jailbreak
+
 **Hypothesis**:
 One version of what the recognizer thinks the caller said, with how sure it is. The most confident one can be wrong.
 _Avoid_: transcript, which suggests there is only one
@@ -192,6 +204,14 @@ _Avoid_: model name, agent
 The next model asked for the same **Role** when the one before it gave no usable answer. It is never asked because an answer was unwelcome.
 _Avoid_: second opinion
 
+**Review**:
+The Critic's check of one exact write, after the caller's yes and before it is sent. It ends in an approval or a **Critic's no**.
+_Avoid_: second approval, audit
+
+**Critic's no**:
+An answer that a write must not be made as proposed, with the reason as a code. It is final for that exact write. The first on a call sends the need back to be decided again, and the second hands it off. A suspected compromise is the exception: the call goes to Security Operations (`Q-SECOPS`) at once, with no second round.
+_Avoid_: **Ordinary refusal**, which is a model declining to answer
+
 **Ordinary refusal**:
 A model declining to answer. The **Fallback model** is asked.
 _Avoid_: Critic's no, which is an answer
@@ -207,3 +227,31 @@ _Avoid_: outage, attempt limit, which is the identity service's
 **Recording**:
 A real model's answer to one exact request, kept so it can be replayed without a model.
 _Avoid_: scripted answer, which a person wrote
+
+**Run**:
+One working of the whole call queue, from the first call to the submission. Everything the desk keeps belongs to one run, and a recovered run is still the same run.
+_Avoid_: session, batch
+
+**Reference graph**:
+The sites, services, components, workspaces and articles the desk has looked up during a **Run**, and how they relate. It holds nothing private and nothing live, such as an incident.
+_Avoid_: knowledge base, which is the articles; **Overlay**, which is private and lasts one call
+
+**Graph answer**:
+A read answered from the **Reference graph**, so nothing was asked of the service.
+_Avoid_: request, cache hit
+
+**Incomplete history**:
+A **Run** for which some steps, call records or traces could not be kept. Its results still stand.
+_Avoid_: failed run, data loss
+
+**Degraded path**:
+What the desk does instead while something it depends on is down. Private work stops, and general help goes on where it can.
+_Avoid_: fallback, which is a **Fallback model**
+
+**Missed history**:
+The steps, call records and traces the database did not take, kept with the **Run** until they can be added to it.
+_Avoid_: backlog, lost history, which cannot be added later
+
+**Unconfirmed handoff**:
+A handoff no queue is known to have received. It may or may not have arrived, and a person has to check.
+_Avoid_: failed handoff, callback

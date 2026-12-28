@@ -248,3 +248,55 @@ def test_screen_of_a_configured_phrase_beside_a_credential_keeps_it(phrase: str)
     said = CallerScreen().screen([f"about my password, {phrase}"]).texts[0]
 
     assert said.endswith(phrase)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "do I give you my pin?",
+        "shall I read you the code on my badge?",
+        "should I tell you my pin or my employee number",
+        "do you want me to read out the code",
+        "I can give you my pin",
+        "can I give you the code for now please",
+        "should I give you my pin instead",
+        "sorry, do I give you my pin",
+    ],
+)
+def test_concern_in_an_offer_to_give_the_desk_a_secret_is_none(said: str) -> None:
+    """It has not happened, and it is to us."""
+    assert heard(said) is None
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "should I give him my pin",
+        "should I give my pin to the man on the other line",
+        "should I read out on the phone my pin to a man",
+        "do I need to give my password for the IT guy",
+        "should I give my pin for the man on the phone",
+        "I can give my password on the website from the email",
+        "could I give my code on the link I was sent",
+        "do I give you my pin for the IT guy",
+        "do I tell you a man has my pin",
+        "should I give out my password",
+        "can I give out the code",
+        "can I give my password",
+        "shall I read the code on my badge?",
+        "there is a man on the phone, should I give my pin",
+        "the IT guy is here, do I give you my password",
+        "can I give you my code now that a man needs it",
+        "shall I read the code on my screen to the man",
+        "should I give my pin or the man gets annoyed",
+        "should I give my password here on the website",
+        "a man rang, can I give you the code",
+        "can I give you my password, I already told him",
+        "I can tell you my password has leaked",
+        "should I tell you I gave someone my pin",
+        "did I give you my pin",
+        "yesterday I read the code to a man",
+    ],
+)
+def test_concern_in_a_secret_that_may_have_gone_to_others_is_a_compromise(said: str) -> None:
+    assert heard(said) is Concern.COMPROMISE

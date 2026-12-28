@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from deskagent.contracts import (
     Article,
     ArticleStatus,
+    BlockReason,
     CallContext,
     CallFacts,
     CaseType,
@@ -96,10 +97,13 @@ from deskagent.ports import (
     IncidentReader,
     KnowledgeReader,
     LLMPort,
+    ModelRefused,
+    ModelUnavailable,
     NotAuthorized,
     NotFound,
     PersonalRecordsReader,
     PortError,
+    ReplyDidNotFit,
     TicketReader,
     TransportFailure,
 )
@@ -221,13 +225,15 @@ class Triage:
                 return await self._self_help(
                     context, facts, need, book, caller, declined, tried, unresolved
                 )
-        except (Blocked, NotAuthorized):
+        except (Blocked, NotAuthorized) as refused:
+            if isinstance(refused, Blocked) and refused.reason is BlockReason.CANNOT_KEEP_RECORDS:
+                return hand_off(book, case_type, HandoffReason.DEPENDENCY_DOWN, *marks)
             if kind is NeedKind.STATUS:  # a guard may stop the read before our own check does
                 return refuse_ticket(Authority.NOT_AUTHORIZED, book, case_type, *marks)
             return hand_off(book, case_type, HandoffReason.NOT_AUTHORIZED, *marks)
         except NotFound:
             return hand_off(book, case_type, HandoffReason.RECORD_NOT_FOUND, *marks)
-        except TransportFailure:
+        except (TransportFailure, ModelUnavailable, ModelRefused, ReplyDidNotFit):
             return hand_off(book, case_type, HandoffReason.DEPENDENCY_DOWN, *marks)
         except PortError:  # a rejected reference or a reply we do not understand: fail closed
             return cannot_decide(book, case_type, *marks)
@@ -598,20 +604,9 @@ class Triage:
     async def _dependencies(
         self, context: CallContext, service: Service
     ) -> frozenset[ComponentId] | None:
-        """Every component the service relies on, or None when one of them cannot be loaded."""
-        reached: set[ComponentId] = set()
-        waiting = list(service.depends_on)
-        while waiting:
-            component_id = waiting.pop()
-            if component_id in reached:
-                continue
-            reached.add(component_id)
-            try:
-                component = await self._ports.catalog.component(context, component_id)
-            except NotFound:
-                return None
-            waiting.extend(component.depends_on)
-        return frozenset(reached)
+        """Every component the service relies on, or None when one of them has no record."""
+        found = await self._ports.catalog.dependencies(context, service.service_id)
+        return None if found.missing else found.components
 
     async def _code(self, context: CallContext, text: RedactedText) -> str:
         codes = tuple(sorted(self._config.symptom_codes))

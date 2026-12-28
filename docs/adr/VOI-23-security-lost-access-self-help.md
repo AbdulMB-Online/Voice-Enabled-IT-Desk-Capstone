@@ -34,6 +34,8 @@
 - A stated deadline is written on a report too, and `access.5` cited. Section 5 says "request or note", and leaving it off would lose it.
 - Only an open incident ticket of the caller's gets a note. An open access request does not stand in for it.
 
+- **The Critic checks a report of one itself** (Review by Abdul): the workspace is agreed, the report is for the caller, their history shows the loss, it names no site, and exactly one open incident covers the wave. Its wave pattern is separate from Triage's, as [VOI-10](VOI-10-critic.md) asks, and stricter: anything but a plain list of numbers is unreadable. The model is shown it as a report, with the access sections and the wave, so the prompt is unchanged. Colleagues the caller mentions do not change the count.
+
 ## Self-help
 
 - **The caller is verified first,** because the device record is private.

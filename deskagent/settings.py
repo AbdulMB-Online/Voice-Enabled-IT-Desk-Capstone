@@ -108,6 +108,28 @@ class ServiceSettings(Section):
         return url
 
 
+class DatabaseSettings(Section):
+    """Where the desk keeps its own records. Without the logins they stay in memory."""
+
+    url: SecretStr | None = None  # the app's login, which cannot read traces
+    trace_reader_url: SecretStr | None = None  # for the export and the dashboard
+    admin_url: SecretStr | None = None  # only for init-db, never used by a run
+    connect_timeout_seconds: PositiveFloat
+    connections: PositiveInt
+    operations: ReadSettings  # each is safe to repeat, reads and saves alike
+    breaker: BreakerRules
+
+    @model_validator(mode="after")
+    def _both_logins_or_none(self) -> Self:
+        if (self.url is None) != (self.trace_reader_url is None):
+            raise ValueError("a database needs both url and trace_reader_url")
+        return self
+
+    @property
+    def in_use(self) -> bool:
+        return self.url is not None
+
+
 class LoggingSettings(Section):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
@@ -269,6 +291,7 @@ class Settings(BaseSettings):
     service: ServiceSettings
     logging: LoggingSettings
     calls: CallSettings
+    database: DatabaseSettings
     models: ModelsSettings
     azure: AzureSettings
     bedrock: BedrockSettings

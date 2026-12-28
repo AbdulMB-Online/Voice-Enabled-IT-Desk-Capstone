@@ -19,7 +19,8 @@ from support.resilience import OPEN_SECONDS, Heard
 from support.service import resilience_for, service_settings
 from support.timing import ManualTimer
 
-from deskagent.adapters.clock import SystemTimer
+from deskagent.adapters.clock import SystemClock, SystemTimer
+from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
 from deskagent.bootstrap import open_backing
 from deskagent.contracts import (
@@ -38,6 +39,7 @@ from deskagent.contracts import (
     ResourceId,
     TicketRef,
 )
+from deskagent.observability.tracer import Tracer
 from deskagent.ports import (
     ActionNotPermitted,
     AttemptLimitReached,
@@ -128,7 +130,8 @@ async def desk(
     with broken_service(behaviour) as service:
         settings = service_settings(service.url, READ_TIMEOUT, **changes)
         resilience = resilience_for(settings, timer=timer or manual, listener=heard)
-        async with service_ports(settings, resilience) as ports:
+        tracer = Tracer(MemoryStores().ports().traces, SystemClock())
+        async with service_ports(settings, resilience, tracer) as ports:
             yield Desk(ports, resilience, service, manual, heard)
 
 
@@ -356,7 +359,8 @@ async def test_app_as_wired_traces_each_retry_of_a_read() -> None:
                 await read(backing.service)
             events = await backing.stores.trace_reads.all_events()
 
-    assert [(event.call_id, event.client, event.detail) for event in events] == [
+    retries = [event for event in events if isinstance(event.detail, ResilienceTrace)]
+    assert [(event.call_id, event.client, event.detail) for event in retries] == [
         (
             CTX.call_id,
             Agent.TICKET,

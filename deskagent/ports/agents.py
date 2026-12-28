@@ -75,5 +75,6 @@ class TicketAgent(Protocol):
 
 class CriticAgent(Protocol):
     async def review(self, request: ReviewRequest) -> CriticVerdict:
-        """Records its own verdict with the gateway, which takes one from nobody else."""
+        """Records its own verdict with the gateway, which takes one from nobody else. The steps
+        given hold only the instructions tried for the need under review."""
         ...

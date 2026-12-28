@@ -39,7 +39,7 @@ from deskagent.domain.triage.symptom import (
     SymptomQuestion,
     SymptomReply,
 )
-from deskagent.ports import LLMPort, ModelUnavailable
+from deskagent.ports import LLMPort, ModelRefused, ModelUnavailable, PortError, ReplyDidNotFit
 
 PROMPT = "symptom"
 CALLER_SAID = "it will not save"
@@ -221,13 +221,14 @@ async def test_decide_an_unloadable_component_never_links_the_one_visible_match(
     assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
 
 
-async def test_decide_with_every_model_down_hands_off() -> None:
+@pytest.mark.parametrize("failure", [ModelUnavailable, ModelRefused, ReplyDidNotFit])
+async def test_decide_with_every_model_down_hands_off(failure: type[PortError]) -> None:
     llm = ScriptedLLM()
-    llm.expect_failure(ModelRole.TRIAGE, PROMPT, SymptomReply, ModelUnavailable())
+    llm.expect_failure(ModelRole.TRIAGE, PROMPT, SymptomReply, failure())
 
     decision, _ = await decide(llm)
 
-    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.DEPENDENCY_DOWN
 
 
 async def test_decide_a_shared_problem_reads_nothing_it_may_not() -> None:
@@ -293,7 +294,7 @@ async def test_decide_with_the_comparison_failing_hands_off() -> None:
 
     decision, _ = await decide(llm)
 
-    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.DEPENDENCY_DOWN
 
 
 async def test_decide_a_shared_problem_reported_for_a_colleague_is_refused() -> None:

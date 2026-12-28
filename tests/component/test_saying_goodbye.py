@@ -29,7 +29,12 @@ async def test_call_is_closed_with_a_goodbye() -> None:
 
 
 INC, TICKET = {"reference": "INC-100"}, {"reference": "IT-1001"}
-PASSED_ON = "I have passed this to a person, who will follow up with you."
+# DESK-AUTH-2026 section 3: say how to reach the queue. DESK-SECURITY-2026 section 2: recovery is
+# finished through the app too.
+PASSED_ON = (
+    "I have passed this to a person, who will follow up with you. "
+    "You can also carry on in the employee support app."
+)
 
 
 @pytest.mark.parametrize(
@@ -116,8 +121,8 @@ async def test_several_needs_are_told_in_as_few_turns_as_fit() -> None:
 
     assert talk.said == [
         "Your request is ticket IT-1001. The next step is with Project Workspace Access. "
-        f"Your report is on incident INC-100. The next step is with Storage Platform. {PASSED_ON}",
-        GOODBYE,
+        "Your report is on incident INC-100. The next step is with Storage Platform.",
+        f"{PASSED_ON} {GOODBYE}",
     ]
 
 

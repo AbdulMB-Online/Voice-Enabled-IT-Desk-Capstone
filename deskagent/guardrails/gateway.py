@@ -5,6 +5,7 @@ from types import MappingProxyType
 
 from deskagent.contracts import Agent, CallId
 from deskagent.guardrails.call_guard import CallGuard, EventScreener
+from deskagent.guardrails.injection import InjectionSigns
 from deskagent.guardrails.line import AgentLine, CallLine
 from deskagent.guardrails.reads import (
     GuardedIncidents,
@@ -13,7 +14,8 @@ from deskagent.guardrails.reads import (
     GuardedTickets,
 )
 from deskagent.guardrails.writes import AgentWrites, CallWrites
-from deskagent.ports import AgentPorts, Clock, ServicePorts, TraceSink, WriteJournal
+from deskagent.observability.tracer import Tracer
+from deskagent.ports import AgentPorts, Persistence, ServicePorts, WriteJournal
 from deskagent.resilience.resend import ResendWait
 
 
@@ -51,19 +53,21 @@ class GuardGateway:
         service: ServicePorts,
         *,
         journal: WriteJournal,
-        traces: TraceSink,
-        clock: Clock,
+        tracer: Tracer,
+        persistence: Persistence,
         screen_events: EventScreener,
         resend: ResendWait,
+        injection: InjectionSigns,
         templates: Mapping[str, str] = MappingProxyType({}),
     ) -> None:
         self._service = service
         self._journal = journal
-        self._traces = traces
-        self._clock = clock
+        self._tracer = tracer
+        self._persistence = persistence
         self._screen_events = screen_events
         self._templates = templates
         self._resend = resend
+        self._injection = injection
         self._opened: set[CallId] = set()
 
     def open(self, call_id: CallId) -> GuardedCall:
@@ -74,10 +78,11 @@ class GuardGateway:
         guard = CallGuard(
             call_id,
             self._service,
-            self._traces,
-            self._clock,
+            self._tracer,
+            self._persistence,
             self._screen_events,
             self._templates,
             self._resend,
+            self._injection,
         )
         return GuardedCall(guard, self._journal)

@@ -2,7 +2,7 @@
 
 import pytest
 from support.book import real_book
-from support.call_agents import detail, the_facts
+from support.call_agents import NOTE, detail, proceed, the_facts
 from support.gateway import GuardedWorld
 from support.world import ANA
 
@@ -11,6 +11,7 @@ from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
     Agent,
+    CallFacts,
     CaseType,
     CriticCode,
     DetailWanted,
@@ -25,6 +26,7 @@ from deskagent.contracts import (
     TriageRequest,
     Verification,
 )
+from deskagent.domain.ticket.text import plain_text
 
 FACTS = the_facts({"statement": "check my ticket", "ticket_ref": detail("IT-1001")})
 VERIFIED = IdentityResult(
@@ -104,18 +106,36 @@ async def test_triage_passes_a_decline_on() -> None:
     assert isinstance(decision, Proceed) and decision.write is None
 
 
-async def test_ticket_proposes_the_same_words_after_a_refusal_until_it_can_reword() -> None:
-    """VOI-24 rewords. Until then the orchestrator sees the same proposal and hands off."""
+async def proposed(facts: CallFacts, *refused_for: CriticCode) -> tuple[str, str]:
+    """The words of the first proposal, and of the one made after a refusal."""
     world = await GuardedWorld().started()
     ticket = PluggedInTicket(world.ports(Agent.TICKET), world.call_id, real_book())
-    decision = await (await triage()).decide(
-        TriageRequest(facts=FACTS, need_number=1, identity=VERIFIED)
-    )
-    assert isinstance(decision, Proceed)
+    first = ticket.propose(proceed(), facts)
+    second = ticket.propose(proceed(), facts, refused_for)
+    assert first is not None and second is not None
+    return first.text, second.text
 
-    first = ticket.propose(decision, FACTS)
 
-    assert ticket.propose(decision, FACTS, (CriticCode.SUMMARY_OVERCLAIMS,)) == first
+@pytest.mark.parametrize("code", [CriticCode.SUMMARY_OVERCLAIMS, CriticCode.SECRET_IN_SUMMARY])
+async def test_ticket_uses_plain_words_after_a_refusal_of_the_text(code: CriticCode) -> None:
+    _, second = await proposed(FACTS, code)
+
+    assert second == plain_text(NOTE)
+
+
+async def test_ticket_keeps_its_words_when_the_refusal_was_not_about_them() -> None:
+    first, second = await proposed(FACTS, CriticCode.WRONG_TARGET)
+
+    assert second == first
+
+
+async def test_ticket_keeps_its_words_when_plain_ones_would_lose_the_deadline() -> None:
+    """The proposal has then been refused before, so the need is handed off."""
+    with_deadline = the_facts({"ticket_ref": detail("IT-1001"), "deadline": detail("16:30")})
+
+    first, second = await proposed(with_deadline, CriticCode.SUMMARY_OVERCLAIMS)
+
+    assert second == first
 
 
 async def test_triage_sends_a_shared_password_to_security_before_identity() -> None:

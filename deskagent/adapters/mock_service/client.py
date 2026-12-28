@@ -7,18 +7,23 @@ Decisions: docs/adr/VOI-6-resilience.md.
 
 An answer it does not understand is never a success. Errors are raised "from None" because the
 originals hold addresses and replies.
+
+Each request that left has one trace, so the traces line up with the service's own audit.
 """
 
 import logging
+import re
 from collections.abc import Mapping
+from datetime import datetime
 from typing import TypeVar
 from urllib.parse import quote
 
 import httpx
 from pydantic import ValidationError
 
-from deskagent.contracts import CallContext, Contract, RequestContext
+from deskagent.contracts import CallContext, Contract, RequestContext, RequestTrace
 from deskagent.contracts.service_records import Record
+from deskagent.observability.tracer import Tracer
 from deskagent.ports import (
     ActionNotPermitted,
     AttemptLimitReached,
@@ -55,16 +60,28 @@ REFUSALS: Refusals = {
 # Raised before anything is sent.
 NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
+# The fixed words of an address. Anything else in one is an ID, which a trace keeps only when
+# it looks like an ID: it can come from what the caller said.
+_ROUTE = frozenset(
+    {"buildings", "calls", "components", "devices", "directory", "employees", "entitlements"}
+    | {"groups", "handoffs", "identity", "incidents", "kb", "notes", "policies", "reports"}
+    | {"resources", "routing", "services", "sites", "start", "tickets", "turns", "verify"}
+)
+_RECORD_ID = re.compile(r"[A-Z]+(-[A-Z0-9]+)+", re.ASCII)
+
 
 class _Refusal(Record):
     error: str
 
 
 class ServiceClient:
-    def __init__(self, http: httpx.AsyncClient, resilience: ServiceResilience) -> None:
+    def __init__(
+        self, http: httpx.AsyncClient, resilience: ServiceResilience, tracer: Tracer
+    ) -> None:
         self._http = http  # its own retries are off, so ours are the only ones
         self._breaker = resilience.breaker
         self._reads = resilience.reads
+        self._tracer = tracer
         # At INFO these print each address, and an address can hold an employee number.
         for name in ("httpx", "httpcore"):
             logging.getLogger(name).setLevel(logging.WARNING)
@@ -82,10 +99,15 @@ class ServiceClient:
             return await self._http.get(address, params=query, headers=_headers(context))
 
         async def once(time_left: float) -> ReplyT:
+            began = self._tracer.now()
             try:
                 response = await within(time_left, send)
-            except (httpx.RequestError, DeadlinePassed):
+            except NOT_SENT:
                 raise ServiceUnreachable from None
+            except (httpx.RequestError, DeadlinePassed):
+                await self._trace(context, "get", path, None, began)
+                raise ServiceUnreachable from None
+            await self._trace(context, "get", path, response, began)
             if response.is_server_error:
                 raise ServiceUnreachable
             return _read(response, shape, unusable=UnexpectedReply)
@@ -113,16 +135,36 @@ class ServiceClient:
         address = _address(path)
 
         async def once() -> ReplyT:
+            began = self._tracer.now()
             try:
                 response = await self._http.post(address, json=body, headers=_headers(context))
             except NOT_SENT:
                 raise ServiceUnreachable from None
             except httpx.RequestError:
+                await self._trace(context, "post", path, None, began)
                 raise lost from None
+            await self._trace(context, "post", path, response, began)
             return _read(response, shape, unusable=lost, refusals=refusals)
 
         request = Request.FALLBACK if fallback else Request.ORDINARY
         return await self._breaker.send(context, request, once)
+
+    async def _trace(
+        self,
+        context: RequestContext,
+        method: str,
+        path: tuple[str, ...],
+        response: httpx.Response | None,
+        began: datetime,
+    ) -> None:
+        route = "/".join(part if part in _ROUTE else "{id}" for part in path)
+        ids = [part for part in path if _RECORD_ID.fullmatch(part)]
+        trace = RequestTrace(
+            operation=f"{method}:{route}",
+            result="no_answer" if response is None else str(response.status_code),
+            record_id=ids[-1] if ids else None,
+        )
+        await self._tracer.record(context, trace, began=began)
 
 
 def _address(path: tuple[str, ...]) -> str:

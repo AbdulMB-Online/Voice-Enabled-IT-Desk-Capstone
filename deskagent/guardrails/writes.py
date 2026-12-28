@@ -152,6 +152,10 @@ class CallWrites:
             service = guard.service.handoffs
             return await self._send(key, action, lambda: service.hand_off(context, action, text))
 
+    def not_received(self, queue: QueueId) -> bool:
+        """Not asked of the journal: if it failed, it still tells of the try before."""
+        return self._states.get(write_key(HandoffAction(queue=queue))) is JournalState.NOT_RECORDED
+
     # Before sending
 
     async def _wait_before_a_resend(self, key: str) -> None:
@@ -231,6 +235,7 @@ class CallWrites:
         try:
             # The facts, or what we suspect, may have changed while the journal was written.
             self._guard.approvals.still_reserved(proposal)
+            self._guard.require_history()
             self._check_text(key, proposal, action, template)
         except Blocked:
             self._states[key] = JournalState.NOT_RECORDED
@@ -346,6 +351,9 @@ class AgentWrites:
         template: str | None = None,
     ) -> Receipt:
         return await self._writes.hand_off(self._agent, queue, reason, summary, template)
+
+    def not_received(self, queue: QueueId) -> bool:
+        return self._writes.not_received(queue)
 
 
 def _confirmable(proposal: WriteProposal) -> ConfirmableWrite:

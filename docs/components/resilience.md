@@ -47,7 +47,23 @@ Before a call starts, the queue runner asks `OutageWait.over`. With the breaker 
 
 A call can also run into the outage with its start. The orchestrator starts it through `OutageWait.until_sent`, which waits the same way and tries again. It does so only after `ServiceUnreachable`, which proves the start never left.
 
-## For your adapter (VOI-9, VOI-12, VOI-17)
+## When a dependency is down
+
+Each path is in the code that uses the dependency. Each has a test that works whole calls with only that dependency broken, and checks the outcome, the service's own audit and the writes. Why: [VOI-11](../adr/VOI-11-degraded-paths.md).
+
+| Down | What happens | Code | Whole-call test |
+|---|---|---|---|
+| Identity service | Two pushes at most, then a handoff to `Q-APP-FOLLOWUP`. The caller can carry on in the app | `agents/identity.py` | `test_dependency_down.py` |
+| Conversation models | Code reads the replies. What it cannot read is handed off | `agents/talking.py` | `test_dependency_down.py` |
+| Triage models | A need that takes a model is handed off with `dependency_down`. Word lists still look for a compromise | `agents/triage.py` | `test_dependency_down.py` |
+| Critic models | Nothing is written, and the need is handed off | `agents/critic.py` | `test_dependency_down.py` |
+| Ticketing service | The breaker opens and each handoff is still tried. One that is not confirmed is listed | `breaker.py`, `orchestration/handoff_review.py` | `test_dependency_down.py` |
+| PostgreSQL | No private read or write. What was missed is [saved and added later](database.md#when-the-database-stops-answering) | `guardrails/gateway.py`, `adapters/postgres/` | `tests/database/test_database_down.py`, `test_database_run.py` |
+| Speech, ClickSend, Summary models | Not built yet: VOI-12, VOI-17, VOI-24 | | On the ticket that builds it |
+
+`test_dependency_down.py` is in `tests/component/`. To add a dependency to it, add a `Row`.
+
+## For your adapter (VOI-12, VOI-17)
 
 - Turn the library's own retries off, and build a `Breaker` with your dependency's name. The name goes into traces, so it must be a short lowercase name and never an address.
 - Wrap each request in `breaker.send(context, kind, work)`, with any retries inside `work`, so that it counts once. Raise a `TransportFailure` for "no usable answer" and nothing else, or the breaker will count refusals.

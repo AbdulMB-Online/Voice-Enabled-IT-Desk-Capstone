@@ -37,7 +37,9 @@ from deskagent.domain.call.report import (
 )
 from deskagent.graph.overlay import CallOverlay, Overlays
 from deskagent.guardrails.gateway import GuardedCall, GuardGateway
+from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.call_work import CallCannotGoOn, CallWork, OpenCall, reason_for
+from deskagent.orchestration.handoff_review import HandoffReview
 from deskagent.orchestration.handoffs import Handoffs
 from deskagent.orchestration.limits import CallBudget, CallLimitReached, LimitedLine
 from deskagent.orchestration.step_log import StepLog
@@ -46,13 +48,15 @@ from deskagent.policy.book import PolicyBook
 from deskagent.ports import (
     AgentPorts,
     Checkpoints,
-    Clock,
     PortError,
     RecordsWriter,
     TurnOutcomeUnknown,
 )
 from deskagent.resilience.outage import OutageWait
 from deskagent.settings import CallSettings
+
+# Ticket compares records before and after a write, so it always reads afresh.
+_SHARES_WHAT_IT_READS = frozenset({Agent.TRIAGE, Agent.CRITIC})
 
 GOODBYE = "Thank you for calling the service desk. Goodbye."
 
@@ -68,7 +72,8 @@ class Orchestrator:
         overlays: Overlays,
         checkpoints: Checkpoints,
         records: RecordsWriter,
-        clock: Clock,
+        review: HandoffReview,
+        tracer: Tracer,
         book_for: Callable[[datetime], PolicyBook],
         settings: CallSettings,
         outage: OutageWait,
@@ -79,18 +84,19 @@ class Orchestrator:
         self._overlays = overlays
         self._checkpoints = checkpoints
         self._records = records
-        self._clock = clock
+        self._review = review
+        self._tracer = tracer
         self._book_for = book_for
         self._settings = settings
 
     async def work(self, info: CallInfo) -> SubmissionEntry:
         """Raises a PortError only when the call was never started, or its result was not kept."""
         await self._checkpoints.begin(info.call_id)
-        log = StepLog(info.call_id, self._records, self._clock)
+        log = StepLog(info.call_id, self._records, self._tracer)
 
-        async def looked_up(record: RecordKind, record_id: str | None) -> None:
+        async def looked_up(reader: Agent, record: RecordKind, record_id: str | None) -> None:
             step = LookupStep(kind=StepKind.LOOKUP, record=record, record_id=record_id)
-            await log.add(Agent.TRIAGE, step)
+            await log.add(reader, step)
 
         overlay = self._overlays.open(info.call_id, looked_up)
         try:
@@ -110,7 +116,7 @@ class Orchestrator:
             budget=budget,
             overlay=overlay,
             log=log,
-            handoffs=Handoffs(ports.writes, log),
+            handoffs=Handoffs(info.call_id, ports.writes, log, self._review),
             follow_up=QueueId(book.handoff_queue),
             security=QueueId(book.security_queue),
             tries_per_detail=self._settings.tries_per_detail,
@@ -185,7 +191,7 @@ class Orchestrator:
             ports = guarded.ports_for(agent)
             if agent is Agent.CONVERSATION:
                 return replace(ports, line=LimitedLine(ports.line, call.budget))
-            return call.overlay.over(ports) if agent is Agent.TRIAGE else ports
+            return call.overlay.over(ports) if agent in _SHARES_WHAT_IT_READS else ports
 
         return CallSetup(
             call_id=call.call_id,

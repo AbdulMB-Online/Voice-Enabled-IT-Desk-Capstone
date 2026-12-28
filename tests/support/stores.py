@@ -1,4 +1,4 @@
-"""What a contract test needs from the stores. VOI-9 adds a harness for PostgreSQL."""
+"""What a contract test needs from the stores. The one for PostgreSQL is in support/postgres.py."""
 
 import shutil
 from dataclasses import replace

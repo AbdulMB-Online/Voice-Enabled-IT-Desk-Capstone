@@ -5,6 +5,8 @@ from dataclasses import replace
 import pytest
 from support.call_agents import (
     NOTE,
+    ScriptedCritic,
+    ScriptedTriage,
     compromise,
     detail,
     handed_off,
@@ -24,6 +26,7 @@ from deskagent.contracts import (
     Agent,
     AgreeToWrite,
     AttemptResult,
+    CallContext,
     CallId,
     CaseType,
     Confirmation,
@@ -48,14 +51,17 @@ from deskagent.contracts import (
     TicketAction,
     TicketStatus,
     TicketType,
+    TriageRequest,
     TryStep,
     Unresolved,
     Verification,
     WriteProposal,
 )
 from deskagent.contracts.facts import CallFacts
+from deskagent.domain.ticket.text import plain_text
 from deskagent.orchestration.limits import CallLimitReached
 from deskagent.ports import (
+    AgentPorts,
     CallNotActive,
     ModelUnavailable,
     ReplyDidNotFit,
@@ -79,6 +85,7 @@ DENIED = IdentityResult(verification=Verification.DENIED, attempts=1)
 STATUS = TicketStatus(ticket_ref="IT-1001", state="pending_owner", owner="GRP-ACCESS")
 STEP = NeedMore(need_number=1, facts_revision=1, wanted=StepWanted(article_id="KB-1", step=1))
 WRONG = (CriticCode.WRONG_FIELDS,)
+OVERCLAIMS = (CriticCode.SUMMARY_OVERCLAIMS,)
 
 
 def reached(facts: CallFacts) -> GoalResult:
@@ -562,6 +569,105 @@ async def test_call_a_verdict_on_another_proposal_writes_nothing() -> None:
     assert test.writes == [FOLLOW_UP]
 
 
+async def test_call_a_text_refusal_is_reviewed_again_in_plain_words() -> None:
+    test = CallTest(refusals=[OVERCLAIMS])
+
+    await test.work()
+
+    assert ([r.proposal.text for r in test.critic.reviewed][1:], test.writes) == (
+        [plain_text(NOTE)],
+        [("note", "IT-1001")],
+    )
+
+
+async def test_call_a_text_refused_twice_is_handed_off() -> None:
+    test = CallTest(refusals=[OVERCLAIMS, OVERCLAIMS])
+
+    await test.work()
+
+    assert (len(test.critic.reviewed), test.writes) == (2, [FOLLOW_UP])
+
+
+async def test_call_a_text_refusal_does_not_ask_the_caller_again() -> None:
+    test = CallTest(refusals=[OVERCLAIMS])
+
+    await test.work()
+
+    assert [goal.action for goal in test.conversation.goals] == [NOTE]
+
+
+@pytest.mark.parametrize("before", [(), (WRONG,)])
+async def test_call_a_compromise_the_critic_sees_goes_straight_to_security(
+    before: tuple[tuple[CriticCode, ...], ...],
+) -> None:
+    test = CallTest(
+        facts=the_facts({"resource": detail("RES-1")}, {}),
+        decisions=[proceed(), proceed(REQUEST)],
+        refusals=[*before, (CriticCode.SUSPECTED_COMPROMISE,)],
+    )
+
+    entry = await test.work()
+
+    assert (len(test.critic.reviewed), test.writes, entry.outcome) == (
+        len(before) + 1,
+        [SECURITY],
+        Outcome.SECURITY_ESCALATION,
+    )
+
+
+class ReadingTriage(ScriptedTriage):
+    """Reads the ticket before each decision, as the real one does."""
+
+    def __init__(self, ports: AgentPorts, *decisions: Decision) -> None:
+        super().__init__(*decisions)
+        self._ports = ports
+
+    async def decide(self, request: TriageRequest) -> Decision:
+        context = CallContext(call_id=request.facts.call_id, client=Agent.TRIAGE)
+        await self._ports.tickets.ticket(context, NOTE.ticket_ref)
+        return await super().decide(request)
+
+
+@pytest.mark.parametrize(("codes", "reads"), [(WRONG, 2), (OVERCLAIMS, 1)])
+async def test_call_a_refusal_about_the_records_makes_triage_read_them_again(
+    codes: tuple[CriticCode, ...], reads: int
+) -> None:
+    test = CallTest(refusals=[codes])
+    scripted = test.team._make
+    test.team._make = lambda setup: replace(
+        scripted(setup), triage=ReadingTriage(setup.ports_for(Agent.TRIAGE), proceed())
+    )
+
+    await test.work()
+
+    assert (await test.kinds()).count(StepKind.LOOKUP) == reads
+
+
+class ReadingCritic(ScriptedCritic):
+    def __init__(self, ports: AgentPorts) -> None:
+        super().__init__(ports)
+        self._tickets = ports.tickets
+
+    async def review(self, request: ReviewRequest) -> CriticVerdict:
+        context = CallContext(call_id=request.proposal.call_id, client=Agent.CRITIC)
+        await self._tickets.ticket(context, NOTE.ticket_ref)
+        return await super().review(request)
+
+
+async def test_call_logs_a_record_the_critic_read_as_its_own() -> None:
+    test = CallTest()
+    scripted = test.team._make
+    test.team._make = lambda setup: replace(
+        scripted(setup), critic=ReadingCritic(setup.ports_for(Agent.CRITIC))
+    )
+
+    await test.work()
+
+    assert [s.actor for s in await test.steps() if s.detail.kind is StepKind.LOOKUP] == [
+        Agent.CRITIC
+    ]
+
+
 # What Ticket answers
 
 
@@ -900,6 +1006,26 @@ async def test_call_the_critic_sees_the_steps_so_far() -> None:
         StepKind.VERIFY,
         StepKind.DECISION,
     ]
+
+
+async def test_call_the_critic_sees_only_the_steps_tried_for_the_need_under_review() -> None:
+    """Both needs use the same article. The first was fixed, which says nothing of the second."""
+    test = CallTest(
+        facts=the_facts({}, {"resource": detail("RES-1")}),
+        decisions=[STEP, proceed(), STEP, proceed(REQUEST)],
+        steps=[
+            ends(GoalEnd.REACHED, attempt=AttemptResult.FIXED),
+            None,
+            ends(GoalEnd.REACHED, attempt=AttemptResult.STILL_FAILING),
+        ],
+    )
+
+    await test.work()
+
+    assert [
+        [step.detail.test for step in asked.steps if step.detail.kind is StepKind.INSTRUCT]
+        for asked in test.critic.reviewed
+    ] == [[AttemptResult.FIXED], [AttemptResult.STILL_FAILING]]
 
 
 async def test_call_the_handoff_step_names_its_actor() -> None:

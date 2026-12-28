@@ -5,24 +5,58 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from pydantic import ValidationError
 
 from deskagent.adapters.files.atomic import CallFiles, replace_text
 from deskagent.adapters.files.checkpoints import FileCheckpoints
 from deskagent.adapters.files.journal import FileJournal
+from deskagent.adapters.files.unconfirmed import FileUnconfirmed
 from deskagent.contracts import RunInfo, SubmissionEntry
-from deskagent.ports import Checkpoints, RunFolderError, StoreUnavailable, WriteJournal
+from deskagent.observability.persistence_report import RunHistory
+from deskagent.ports import (
+    Checkpoints,
+    RunFolderError,
+    StoreUnavailable,
+    UnconfirmedHandoffs,
+    WriteJournal,
+)
 
 _INFO, _CALLS, _JOURNAL, _SUBMISSION = "run.json", "calls", "journal", "submissions.json"
-_MODELS = "models.json"
+_MODELS, _HISTORY, _TRACES = "models.json", "history.json", "traces.jsonl"
+_MISSED = "missed_history.jsonl"  # there while the database misses something
+_UNCONFIRMED = "unconfirmed_handoffs.json"  # there once a handoff was not confirmed
+
+# A run from before VOI-9. Its results and its journal are whole, so it can still be recovered.
+_BEFORE_HISTORIES = RunHistory(
+    run_id="",
+    storage="memory",
+    finished=True,  # not known, and the note covers either case
+    complete=False,
+    lost={},
+    notes=("the run began before the desk kept a history, so its earlier part is missing",),
+)
 
 
 @dataclass(frozen=True)
 class RunFolder:
     checkpoints: Checkpoints
     journal: WriteJournal
+    unconfirmed: UnconfirmedHandoffs
     submission: Path
+
+    @property
+    def traces(self) -> Path:
+        return self.submission.with_name(_TRACES)
+
+    @property
+    def missed_history(self) -> Path:
+        return self.submission.with_name(_MISSED)
+
+    def write_history(self, history: RunHistory) -> None:
+        """Written at the start too, so a run that was cut short is known to be one."""
+        self._write(self.submission.with_name(_HISTORY), history.model_dump(mode="json"))
 
     def write_submission(self, entries: Sequence[SubmissionEntry]) -> Path:
         self._write(self.submission, [entry.model_dump(mode="json") for entry in entries])
@@ -67,9 +101,20 @@ def reopen_run(folder: Path, info: RunInfo) -> RunFolder:
     return _open(folder)
 
 
+def held_history(folder: Path) -> RunHistory:
+    """What a run to recover had kept of its history, and the ID its records belong to."""
+    if (folder / _INFO).exists() and not (folder / _HISTORY).exists():
+        return _BEFORE_HISTORIES.model_copy(update={"run_id": uuid4().hex})
+    try:
+        return RunHistory.model_validate_json((folder / _HISTORY).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValidationError):
+        raise RunFolderError("the run folder holds no run to recover") from None
+
+
 def _open(folder: Path) -> RunFolder:
     return RunFolder(
         checkpoints=FileCheckpoints(CallFiles(folder / _CALLS)),
         journal=FileJournal(CallFiles(folder / _JOURNAL)),
+        unconfirmed=FileUnconfirmed(folder / _UNCONFIRMED),
         submission=folder / _SUBMISSION,
     )

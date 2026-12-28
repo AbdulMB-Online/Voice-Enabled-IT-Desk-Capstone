@@ -1,7 +1,6 @@
 """What every agent must do for the orchestrator, whoever builds it.
 
-Add a new implementation to the lists here. Conversation, Identity, Triage and Ticket are listed.
-Abdul: the Critic (VOI-10).
+Add a new implementation to the lists here.
 """
 
 from collections.abc import Callable
@@ -21,10 +20,11 @@ from support.gateway import NOTE, GuardedWorld, speech
 
 from deskagent.adapters.no_model import NoModel
 from deskagent.agents.conversation_config import load_settings
+from deskagent.agents.critic import Critic
+from deskagent.agents.critic_config import load_critic_config
 from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.spoken_config import load_spoken
-from deskagent.agents.stand_ins import StandInCritic
 from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
@@ -80,7 +80,11 @@ ADD_NOTE = Proceed(
 
 CONVERSATIONS: dict[str, Callable[[GuardedWorld], ConversationAgent]] = {
     "real": lambda world: TalkingConversation(
-        world.ports(Agent.CONVERSATION), NoModel(), load_settings(), load_spoken()
+        world.ports(Agent.CONVERSATION),
+        NoModel(),
+        load_settings(),
+        load_spoken(),
+        load_triage_config().security,
     ),
     "scripted": lambda world: ScriptedConversation(world.ports(Agent.CONVERSATION), FACTS),
 }
@@ -100,7 +104,9 @@ TICKETS: dict[str, Callable[[GuardedWorld], TicketAgent]] = {
     ),
 }
 CRITICS: dict[str, Callable[[GuardedWorld], CriticAgent]] = {
-    "stand-in": lambda world: StandInCritic(world.ports(Agent.CRITIC)),
+    "real": lambda world: Critic(
+        world.ports(Agent.CRITIC), NoModel(), load_critic_config(), real_book()
+    ),
     "scripted": lambda world: ScriptedCritic(world.ports(Agent.CRITIC)),
 }
 

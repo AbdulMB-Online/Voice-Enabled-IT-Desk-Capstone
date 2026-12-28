@@ -56,6 +56,9 @@ class Wording:
     def keypad(self, slot: Slot) -> OfferChannelTurn:
         return OfferChannelTurn(channel="keypad", slot=slot, say=self._spoken.keypad[slot])
 
+    def app(self) -> OfferChannelTurn:
+        return OfferChannelTurn(channel="app", say=self._spoken.app_offer)
+
     def read_back(
         self, slot: Slot, said: SaidValue, *, again: bool = False, push: bool = False
     ) -> ConfirmDetailTurn:

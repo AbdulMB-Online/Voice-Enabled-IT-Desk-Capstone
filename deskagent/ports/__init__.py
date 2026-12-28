@@ -62,6 +62,14 @@ from deskagent.ports.incidents import (
 from deskagent.ports.journal import WriteJournal
 from deskagent.ports.knowledge import KnowledgeReader
 from deskagent.ports.llm import LLMPort
+from deskagent.ports.missed_history import (
+    MissedCall,
+    MissedEntry,
+    MissedHistory,
+    MissedStep,
+    MissedTrace,
+)
+from deskagent.ports.persistence import Persistence, PersistenceListener
 from deskagent.ports.personal import PersonalRecordsReader
 from deskagent.ports.policy import PolicyReader
 from deskagent.ports.records import RecordsReader, RecordsWriter
@@ -72,6 +80,7 @@ from deskagent.ports.tickets import (
     TicketWriter,
 )
 from deskagent.ports.traces import TraceReader, TraceSink
+from deskagent.ports.unconfirmed import Delivery, UnconfirmedHandoff, UnconfirmedHandoffs
 
 __all__ = [
     "ActionNotPermitted",
@@ -90,6 +99,7 @@ __all__ = [
     "Clock",
     "ConversationAgent",
     "CriticAgent",
+    "Delivery",
     "DirectoryReader",
     "GraphReader",
     "GraphRecord",
@@ -108,12 +118,19 @@ __all__ = [
     "InvalidRequest",
     "KnowledgeReader",
     "LLMPort",
+    "MissedCall",
+    "MissedEntry",
+    "MissedHistory",
+    "MissedStep",
+    "MissedTrace",
     "ModelBlocked",
     "ModelInputBlocked",
     "ModelRefused",
     "ModelUnavailable",
     "NotAuthorized",
     "NotFound",
+    "Persistence",
+    "PersistenceListener",
     "PersonalRecordsReader",
     "PolicyReader",
     "PortError",
@@ -135,6 +152,8 @@ __all__ = [
     "TransportFailure",
     "TriageAgent",
     "TurnOutcomeUnknown",
+    "UnconfirmedHandoff",
+    "UnconfirmedHandoffs",
     "UnexpectedReply",
     "VerificationOutcomeUnknown",
     "WriteAnswerLost",

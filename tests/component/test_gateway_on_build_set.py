@@ -45,7 +45,10 @@ from deskagent.contracts import (
 )
 from deskagent.guardrails.caller_screen import CallerScreen
 from deskagent.guardrails.gateway import GuardedCall, GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.guardrails.outgoing import OutgoingText
+from deskagent.observability.persistence_report import PersistenceReport
+from deskagent.observability.tracer import Tracer
 from deskagent.ports import Blocked, IdentityUnavailable, PortError, WriteOutcomeUnknown
 
 DATA = json.loads(BUILD_SET.read_text(encoding="utf-8"))
@@ -87,10 +90,11 @@ async def desk(tmp_path: Path) -> AsyncIterator[Desk]:
             gateway = GuardGateway(
                 service,
                 journal=stores.journal,
-                traces=stores.traces,
-                clock=SystemClock(),
+                tracer=Tracer(stores.traces, SystemClock()),
+                persistence=PersistenceReport("memory"),
                 screen_events=screen_events,
                 resend=no_wait(),
+                injection=load_injection_signs(),
             )
             yield Desk(gateway, state)
 
