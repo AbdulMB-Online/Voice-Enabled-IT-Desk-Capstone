@@ -48,6 +48,8 @@ make harness-run   # starts the service, works every build-set call and runs the
 
 The results go to a new folder under `.state/harness/`. Agents that are not built yet hand calls off, so gates fail for now. Details: [docs/components/orchestrator.md](docs/components/orchestrator.md).
 
+Records stay in memory unless you set up the optional database: [docs/components/database.md](docs/components/database.md).
+
 This asks no model and needs no keys. To use real models, see [docs/components/llm.md](docs/components/llm.md).
 
 ## Run the service

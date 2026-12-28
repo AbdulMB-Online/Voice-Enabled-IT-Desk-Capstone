@@ -21,7 +21,7 @@ uv run python -m deskagent.cli run ... --run-dir SAME_DIR --recover     # after 
 
 If the service stops answering, calls not yet started wait for it, for up to 5 minutes in all ([resilience](resilience.md)). After that they are left unfinished and the run exits 1: run again with `--recover` once the service is back.
 
-The harness writes to `.state/harness/<time>/`. Read `summary.json` first: it keeps `run_completed` apart from `gates_passed` and names the stand-ins. Recovery needs the run folder and the service state of the run it finishes, and refuses a folder that knows nothing of the calls already started. A run folder that another run is using is refused too.
+The harness writes to `.state/harness/<time>/`. Read `summary.json` first: it keeps `run_completed` apart from `gates_passed`, names the stand-ins, and says whether the history is complete. Recovery needs the run folder and the service state of the run it finishes, and refuses a folder that knows nothing of the calls already started. A run folder that another run is using is refused too.
 
 ## Plugging in your agent
 
@@ -87,10 +87,10 @@ assert test.writes == [("handoff", "Q-APP-FOLLOWUP")]
 | The queue, and crash recovery | `orchestration/queue_runner.py`, `recovery.py` |
 | What a call reports | `domain/call/report.py` |
 | Which needs a correction reopens | `domain/call/changes.py` |
-| The run folder | `adapters/files/` |
+| The run folder | `adapters/files/`. What is in it: [database](database.md#the-run-folder) |
 
 ## Limits
 
 - The harness has no `deployed` mode yet. Offline, a request with no [recorded answer](llm.md) goes on as if no model answered.
 - Citations are empty until VOI-24, so both citation gates fail.
-- Steps and traces are in memory until VOI-9.
+- Without a database, steps and call records are in memory. Traces are in the run folder either way.

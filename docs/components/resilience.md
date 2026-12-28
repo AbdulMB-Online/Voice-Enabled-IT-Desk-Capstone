@@ -47,7 +47,7 @@ Before a call starts, the queue runner asks `OutageWait.over`. With the breaker 
 
 A call can also run into the outage with its start. The orchestrator starts it through `OutageWait.until_sent`, which waits the same way and tries again. It does so only after `ServiceUnreachable`, which proves the start never left.
 
-## For your adapter (VOI-9, VOI-12, VOI-17)
+## For your adapter (VOI-12, VOI-17)
 
 - Turn the library's own retries off, and build a `Breaker` with your dependency's name. The name goes into traces, so it must be a short lowercase name and never an address.
 - Wrap each request in `breaker.send(context, kind, work)`, with any retries inside `work`, so that it counts once. Raise a `TransportFailure` for "no usable answer" and nothing else, or the breaker will count refusals.

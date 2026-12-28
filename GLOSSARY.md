@@ -207,3 +207,19 @@ _Avoid_: outage, attempt limit, which is the identity service's
 **Recording**:
 A real model's answer to one exact request, kept so it can be replayed without a model.
 _Avoid_: scripted answer, which a person wrote
+
+**Run**:
+One working of the whole call queue, from the first call to the submission. Everything the desk keeps belongs to one run, and a recovered run is still the same run.
+_Avoid_: session, batch
+
+**Reference graph**:
+The sites, services, components, workspaces and articles the desk has looked up during a **Run**, and how they relate. It holds nothing private and nothing live, such as an incident.
+_Avoid_: knowledge base, which is the articles; **Overlay**, which is private and lasts one call
+
+**Graph answer**:
+A read answered from the **Reference graph**, so nothing was asked of the service.
+_Avoid_: request, cache hit
+
+**Incomplete history**:
+A **Run** for which some steps, call records or traces could not be kept. Its results still stand.
+_Avoid_: failed run, data loss

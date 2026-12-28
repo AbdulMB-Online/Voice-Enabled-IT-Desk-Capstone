@@ -13,6 +13,7 @@ class Summary:
     stand_ins: list[str]  # agents that are not built yet. Their gates are expected to fail
     metrics: dict[str, float] = field(default_factory=dict)
     models: dict[str, Any] = field(default_factory=dict)  # who answered, and what had no answer
+    history: dict[str, Any] = field(default_factory=dict)  # what the run could not keep
 
 
 def summarise(
@@ -21,6 +22,7 @@ def summarise(
     stand_ins: Sequence[str],
     report: Mapping[str, Any] | None,
     models: Mapping[str, Any] | None = None,
+    history: Mapping[str, Any] | None = None,
 ) -> Summary:
     """The scores are the checker's own. Nothing here changes one."""
     gates: Mapping[str, Mapping[str, Any]] = (report or {}).get("gates", {})
@@ -32,4 +34,5 @@ def summarise(
         stand_ins=list(stand_ins),
         metrics=dict((report or {}).get("metrics", {})),
         models=dict(models or {}),
+        history=dict(history or {}),
     )

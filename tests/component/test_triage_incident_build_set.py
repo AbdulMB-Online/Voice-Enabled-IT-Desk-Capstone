@@ -29,6 +29,8 @@ from deskagent.contracts import (
     Proceed,
 )
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.observability.persistence_report import PersistenceReport
+from deskagent.observability.tracer import Tracer
 
 
 async def decide(call_id: str, *, unlisted: bool = False) -> tuple[Decision, FakeDesk]:
@@ -41,8 +43,8 @@ async def decide(call_id: str, *, unlisted: bool = False) -> tuple[Decision, Fak
     gateway = GuardGateway(
         fake_ports(desk),
         journal=memory.journal,
-        traces=memory.traces,
-        clock=FixedClock(given.started_at),
+        tracer=Tracer(memory.traces, FixedClock(given.started_at)),
+        persistence=PersistenceReport("memory"),
         screen_events=screen_events,
         resend=no_wait(),
         templates={},

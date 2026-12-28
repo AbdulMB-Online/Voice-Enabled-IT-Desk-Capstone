@@ -7,6 +7,7 @@ from deskagent.contracts import (
     BuildingId,
     Component,
     ComponentId,
+    Dependencies,
     RequestContext,
     Resource,
     ResourceId,
@@ -36,6 +37,13 @@ class CatalogReader(Protocol):
     async def service(self, context: RequestContext, service_id: ServiceId) -> Service: ...
 
     async def component(self, context: RequestContext, component_id: ComponentId) -> Component: ...
+
+    async def dependencies(self, context: RequestContext, service_id: ServiceId) -> Dependencies:
+        """Everything the service relies on. Missing names each part that has no record.
+
+        Raises NotFound when there is no such service.
+        """
+        ...
 
     async def search_resources(self, context: RequestContext, name: str) -> ResourceMatches: ...
 

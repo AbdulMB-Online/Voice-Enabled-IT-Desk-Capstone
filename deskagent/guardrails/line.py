@@ -8,6 +8,7 @@ from deskagent.contracts import (
     AgentTurn,
     BlockReason,
     CallContext,
+    CallerEvent,
     CallFacts,
     CallOpening,
     CallStatus,
@@ -19,10 +20,15 @@ from deskagent.contracts import (
     Detail,
     EmployeeId,
     EmployeeNumber,
+    HangupEvent,
     HeardReply,
+    KeypadEvent,
     PushResult,
+    ReplyKind,
     Slot,
+    SpeechEvent,
     TicketRef,
+    TurnTrace,
     VerificationReply,
     WriteProposal,
 )
@@ -108,9 +114,12 @@ class CallLine:
             number = self._turns
             if isinstance(turn, ConfirmActionTurn) and about is not None:
                 guard.approvals.question_asked(number, about, turn)
+            began = guard.tracer.now()
             events = await guard.service.caller.turn(context, turn)
             guard.approvals.question_answered(number, events)
-            return HeardReply(turn=number, events=guard.hear(events))
+            reply = HeardReply(turn=number, events=guard.hear(events))
+            await guard.tracer.record(context, _trace_of(turn, events), began=began)
+            return reply
 
     def _check(self, turn: AgentTurn, template: str | None) -> None:
         said = turn.model_dump(mode="json", exclude={"act", "slot", "channel"})
@@ -205,7 +214,10 @@ class AgentLine:
             if slot is Slot.TICKET_REF:
                 await guard.require_ticket(context, TicketRef(value))
                 return True
-        except (NotFound, InvalidRequest, Blocked):
+        except Blocked as blocked:
+            if blocked.reason is BlockReason.CANNOT_KEEP_RECORDS:
+                raise  # it says nothing about the ticket
+        except (NotFound, InvalidRequest):
             pass  # the same answer for a ticket that is missing and one that is private
         return False
 
@@ -230,6 +242,24 @@ class AgentLine:
     async def critic_answered(self, proposal: WriteProposal, verdict: CriticVerdict) -> None:
         async with self._guard.allow(self._agent, Operation.RECORD_VERDICT):
             self._guard.approvals.record_verdict(proposal, verdict)
+
+
+def _trace_of(turn: AgentTurn, events: tuple[CallerEvent, ...]) -> TurnTrace:
+    """How long it was and what kind of answer came, never a word of either."""
+    return TurnTrace(
+        act=turn.act,
+        slot=getattr(turn, "slot", None),
+        words=len(turn.say.split()),
+        replies=tuple(_kind_of(event) for event in events),
+    )
+
+
+def _kind_of(event: CallerEvent) -> ReplyKind:
+    if isinstance(event, SpeechEvent):
+        return ReplyKind.INTERRUPTION if event.barge_in else ReplyKind.SPEECH
+    if isinstance(event, KeypadEvent):
+        return ReplyKind.KEYPAD
+    return ReplyKind.HANGUP if isinstance(event, HangupEvent) else ReplyKind.SILENCE
 
 
 def _confirmed_in(facts: CallFacts) -> list[str]:
