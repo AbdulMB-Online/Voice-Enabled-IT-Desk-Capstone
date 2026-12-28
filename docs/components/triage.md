@@ -28,7 +28,7 @@ Both are answered before identity, and neither reads a record.
 
 | What the caller said | Answer |
 |---|---|
-| A shared password or code, a sign-in prompt they did not start, or a contact claiming to be IT | `security_escalation` to `Q-SECOPS`, rule `security.1`. The call ends |
+| A shared password or code (not an offer to give us one), a sign-in prompt they did not start, or a contact claiming to be IT | `security_escalation` to `Q-SECOPS`, rule `security.1`. The call ends |
 | A forgotten, expired or broken password or second factor, with no ticket, workspace, service or other people named, and not a follow-up, an unwanted reset or one already done | `secure_handoff` to `Q-IDENTITY-RECOVERY`, rule `security.2` |
 
 `urgent` checks the words in `security` in `triage.json` (`domain/triage/security.py`), then asks the `triage` model role about what they passed (prompt `compromise`). The model can raise a concern, never clear one, and `unsure` counts as yes. A rule that is blocked drops the citation and keeps the handoff. When you change the words, add the sentence to `tests/domain/triage/test_security_signs.py` first.
@@ -49,7 +49,7 @@ Both are answered before identity, and neither reads a record.
 | Exactly one with the same symptom | `link_incident`, owned by the incident's group. Rules `triage.2`, `triage.3` |
 | None, or only different symptoms | `open_incident`, owned by the service's group. Rules `triage.2`, `triage.4` |
 | Two with the same symptom, `unsure` with no match, or a component that did not load | A handoff with `CANNOT_DECIDE` |
-| The model failed | A handoff with `CANNOT_DECIDE` |
+| The model failed | A handoff with `DEPENDENCY_DOWN` |
 
 ## Lost access
 
@@ -73,7 +73,7 @@ A range, "and later", a wave written in words, or any other number or number wor
 |---|---|---|
 | Caller not verified, not the requester or a registered delegate, an unknown requester or a delegate's unknown employee number, a ticket reference that does not exist, or a guard blocked the read | `NOT_AUTHORIZED` | `Q-APP-FOLLOWUP` |
 | The caller's own tickets or the workspace not found | `RECORD_NOT_FOUND` | `Q-APP-FOLLOWUP` |
-| The service could not be reached | `DEPENDENCY_DOWN` | `Q-APP-FOLLOWUP` |
+| The service or the Triage models could not be reached | `DEPENDENCY_DOWN` | `Q-APP-FOLLOWUP` |
 | A rule is blocked (policy not in force, or a section reworded) | `CANNOT_DECIDE` | `Q-APP-FOLLOWUP` |
 | Access already held, or a removal with an unclear reason | `CANNOT_DECIDE` | `Q-APP-FOLLOWUP` |
 

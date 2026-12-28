@@ -13,6 +13,19 @@
     "want", "need", "please", "you", "can", "have", "yes", "not", "from", "are", "was",
     "workspace", "workspaces", "building", "service", "access", "withheld"
   ],
+  "app_reply_words": [
+    "yes", "no", "nope", "nah", "not", "dont", "do", "did", "didnt", "i", "im", "ive", "id", "ill",
+    "me", "my", "we", "you", "a", "the", "it", "its", "is", "that", "thats", "this", "to", "of",
+    "in", "on", "at", "for", "with", "and", "but", "so", "am", "was", "wasnt", "be", "just",
+    "only", "still", "here", "there", "back", "again", "now", "sorry", "hello", "hi", "hey",
+    "thanks", "thank", "ok", "okay", "well", "um", "uh", "er", "oh", "please", "can", "cant",
+    "cannot", "could", "couldnt", "hear", "heard", "listening", "speak", "speaking", "talk",
+    "talking", "say", "said", "what", "whats", "question", "repeat", "pardon", "carry", "stay",
+    "keep", "go", "going", "continue", "call", "line", "phone", "app", "employee", "support",
+    "use", "want", "need", "would", "wouldnt", "like", "rather", "prefer", "really", "wait",
+    "hang", "hold", "moment", "minute", "second", "one", "mute", "muted", "signal", "lost",
+    "dropped", "person", "someone", "actually", "instead", "have", "had", "got"
+  ],
   "reply_words": [
     "a", "an", "is", "it", "im", "i", "am", "me", "my", "we", "us", "of", "in", "at", "on", "to",
     "by", "be", "would", "thats", "there", "theres", "here", "so", "far", "now", "just", "only",

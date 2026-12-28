@@ -29,6 +29,7 @@ from deskagent.contracts import (
 from deskagent.domain.critic.case import WriteCase, case_of
 from deskagent.domain.ticket.text import record_text
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.persistence_report import PersistenceReport
 from deskagent.observability.tracer import Tracer
 from deskagent.ports import LLMPort
@@ -135,6 +136,7 @@ async def review(held: LabelWrite, llm: LLMPort) -> CriticVerdict:
         persistence=PersistenceReport("memory"),
         screen_events=screen_events,
         resend=no_wait(),
+        injection=load_injection_signs(),
     ).open(call_id)
     orchestrator = call.ports_for(Agent.ORCHESTRATOR)
     await orchestrator.line.start()

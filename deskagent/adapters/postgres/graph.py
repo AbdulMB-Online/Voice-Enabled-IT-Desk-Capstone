@@ -110,7 +110,8 @@ class PostgresGraph:
             for node, record in nodes:
                 await self._save(connection, node, record)
 
-        await self._database.run("graph_record", work)
+        # None, because a copy that was not kept is no gap in the history: the service has it.
+        await self._database.run(None, work)
 
     async def _save(self, connection: Connection, node: Node, record: GraphRecord) -> None:
         source = (self._run_id, *node)

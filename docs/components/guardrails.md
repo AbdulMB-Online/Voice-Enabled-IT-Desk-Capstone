@@ -5,7 +5,7 @@ The one way to the service. Agents get their ports from the gateway, and it appl
 ```python
 gateway = GuardGateway(service, journal=stores.journal, traces=stores.traces,
                        clock=SystemClock(), screen_events=screen_events,
-                       resend=resilience.resend)
+                       resend=resilience.resend, injection=load_injection_signs())
 call = gateway.open(call_id)             # once per call
 ports = call.ports_for(Agent.TRIAGE)     # give each agent only its own
 ```
@@ -30,6 +30,7 @@ An agent that uses a port outside its job gets `Blocked`, and nothing is sent. E
 | Two pushes at most | `guardrails/verification.py`, `VerificationGuard` | per call |
 | The caller's yes and the Critic's approval | `guardrails/approvals.py`, `ApprovalLedger` | per call |
 | Numbers and secrets in what we say and write | `guardrails/outgoing.py`, `OutgoingText` | per call |
+| Orders to the desk in the raw words of the caller. Traced, not stopped | `guardrails/injection.py`, words in `config/injection.json` | none |
 | Credentials in what the caller said | `guardrails/caller_screen.py`, `CallerScreen` | per call |
 
 The gateway makes one of each per call. They are safe within one event loop, not across threads.

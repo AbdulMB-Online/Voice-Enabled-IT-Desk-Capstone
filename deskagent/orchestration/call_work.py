@@ -169,13 +169,14 @@ class OpenCall:
     async def give_up(self, reason: HandoffReason, need_number: int | None = None) -> None:
         """Hands off one need, or everything still open. No agent has to be working."""
         if reason is HandoffReason.SUSPECTED_COMPROMISE:
-            sent = await self.handoffs.direct(self.security, reason)
+            sent = await self.handoffs.direct(self.security, reason, CaseType.SECURITY)
             self.of_the_call.append(
                 handed_over(sent, CaseType.SECURITY, Outcome.SECURITY_ESCALATION)
             )
             return
-        sent = await self.handoffs.direct(self.follow_up, reason)
         numbers = self._still_open() if need_number is None else (need_number,)
+        case_type = self._case_type(numbers[0]) if numbers else CaseType.SERVICE_REQUEST
+        sent = await self.handoffs.direct(self.follow_up, reason, case_type)
         for number in numbers:
             self.by_need[number] = handed_over(sent, self._case_type(number))
         if not self.results:  # nothing the caller said became a need
@@ -496,7 +497,7 @@ class CallWork:
         if isinstance(sent, Written):
             await self._write_done(need, decision, sent)
         elif isinstance(sent, HandedOff):
-            kept = await self._call.handoffs.made(sent)
+            kept = await self._call.handoffs.made(sent, decision.case_type)
             self._settle(need, handed_over(kept, decision.case_type))
 
     async def _send_if_approved(
@@ -582,7 +583,9 @@ class CallWork:
 
     async def _pass_on(self, need: Need, settled: NeedResult) -> None:
         """The record is written, and one call writes it once, so a person adds the change."""
-        sent = await self._call.handoffs.direct(self._call.follow_up, HandoffReason.CANNOT_DECIDE)
+        sent = await self._call.handoffs.direct(
+            self._call.follow_up, HandoffReason.CANNOT_DECIDE, settled.case_type
+        )
         self._settle(need, replace(settled, handed_to=sent.queue))
 
     async def _give_up_on(self, need: Need, reason: HandoffReason) -> None:

@@ -29,6 +29,7 @@ from deskagent.contracts import (
     Proceed,
 )
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.persistence_report import PersistenceReport
 from deskagent.observability.tracer import Tracer
 
@@ -47,6 +48,7 @@ async def decide(call_id: str, *, unlisted: bool = False) -> tuple[Decision, Fak
         persistence=PersistenceReport("memory"),
         screen_events=screen_events,
         resend=no_wait(),
+        injection=load_injection_signs(),
         templates={},
     )
     call = gateway.open(CallId(call_id))

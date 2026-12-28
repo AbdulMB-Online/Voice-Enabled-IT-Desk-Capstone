@@ -16,6 +16,8 @@ import psycopg
 from deskagent.contracts import Agent, RequestContext, ResilienceEvent
 from deskagent.ports import (
     Chance,
+    MissedEntry,
+    MissedHistory,
     PersistenceListener,
     PortError,
     ServiceUnreachable,
@@ -36,6 +38,10 @@ Connect = Callable[[], AbstractAsyncContextManager[Connection]]
 
 _CONTEXT = RequestContext(client=Agent.ORCHESTRATOR)
 _logger = logging.getLogger(__name__)
+
+
+class StatementRefused(StoreUnavailable):
+    """The database answered, and would refuse the same statement again."""
 
 
 class _LogOnly:
@@ -66,17 +72,26 @@ class Database:
         timer: Timer,
         chance: Chance,
         persistence: PersistenceListener,
+        missed: MissedHistory | None = None,
     ) -> None:
         self._connect = connect  # each use is one transaction, undone when the work fails
         self._persistence = persistence
+        self._missed = missed
         self._under_way: set[asyncio.Task[Any]] = set()  # or a task nobody holds could vanish
         self._breaker = Breaker(NAME, breaker, timer, _LogOnly())
         self._retry = ReadRetry(NAME, operations, timer, chance, _LogOnly())
 
     async def run(
-        self, keeps: str | None, work: Callable[[Connection], Awaitable[ResultT]]
+        self,
+        keeps: str | None,
+        work: Callable[[Connection], Awaitable[ResultT]],
+        missed: MissedEntry | None = None,
     ) -> ResultT:
-        """Raises StoreUnavailable. `keeps` names what is lost then, or is None for a read."""
+        """Raises StoreUnavailable. `keeps` names what is lost then, or is None for a read.
+
+        It is not lost when `missed`, the same thing as an entry, could be saved for later. It is
+        not kept either, so work that needs a record still stops.
+        """
 
         async def once(time_left: float) -> ResultT:
             try:
@@ -92,14 +107,18 @@ class Database:
             result = await self._breaker.send(
                 _CONTEXT, Request.READ, lambda: self._retry.run(_CONTEXT, once)
             )
-        except (TransportFailure, UnexpectedReply):
-            self._persistence.failed(keeps)
-            raise StoreUnavailable from None
+        except (TransportFailure, UnexpectedReply) as error:
+            self._persistence.failed(None if self._saved_for_later(missed) else keeps)
+            refused = isinstance(error, UnexpectedReply)
+            raise (StatementRefused if refused else StoreUnavailable) from None
         except PortError:
             self._persistence.answered()
             raise
         self._persistence.answered()
         return result
+
+    def _saved_for_later(self, missed: MissedEntry | None) -> bool:
+        return missed is not None and self._missed is not None and self._missed.save(missed)
 
     async def _within(
         self, seconds: float, work: Callable[[Connection], Awaitable[ResultT]]

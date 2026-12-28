@@ -36,6 +36,7 @@ from deskagent.domain.authority import (
 from deskagent.domain.permissions import Operation, may
 from deskagent.guardrails.approvals import ApprovalLedger
 from deskagent.guardrails.caller_screen import WITHHELD, CallerScreen, ScreenedEvents
+from deskagent.guardrails.injection import InjectionSigns
 from deskagent.guardrails.outgoing import OutgoingText
 from deskagent.guardrails.verification import VerificationGuard
 from deskagent.observability.tracer import Tracer
@@ -84,6 +85,7 @@ class CallGuard:
         screen_events: EventScreener,
         templates: Mapping[str, str],
         resend: ResendWait,
+        injection: InjectionSigns,
     ) -> None:
         self.call_id = call_id
         self.service = service
@@ -95,7 +97,7 @@ class CallGuard:
         self.tracer = tracer
         self._persistence = persistence
         self._screen_events = screen_events
-        self._screen = CallerScreen()
+        self._screen = CallerScreen(injection)
         self._templates = templates
 
     @asynccontextmanager
@@ -133,10 +135,17 @@ class CallGuard:
             raise ValueError("no approved template has that name")
         return self._templates[name]
 
-    def hear(self, events: tuple[CallerEvent, ...]) -> tuple[HeardEvent, ...]:
-        """Remembers every credential, and withholds one that is said again on its own."""
+    async def hear(self, agent: Agent, events: tuple[CallerEvent, ...]) -> tuple[HeardEvent, ...]:
+        """Remembers every credential, and withholds one that is said again on its own.
+
+        Traces a caller who tries to give the desk orders: the kind of attempt, never the
+        words. That changes nothing in what is passed on.
+        """
         screened = self._screen_events(events, self._screen)
         self.outgoing.suspect(numbers=screened.numbers, words=screened.words)
+        for attempt in sorted(screened.attempts):
+            trace = GuardTrace(guard="injection", reason=attempt.value)
+            await self.tracer.record(self.context(agent), trace)
         return tuple(self._without_suspects(event) for event in screened.events)
 
     def _without_suspects(self, event: HeardEvent) -> HeardEvent:

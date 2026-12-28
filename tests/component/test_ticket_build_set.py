@@ -42,6 +42,7 @@ from deskagent.contracts import (
     TicketRef,
 )
 from deskagent.guardrails.gateway import GuardedCall, GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.persistence_report import PersistenceReport
 from deskagent.observability.tracer import Tracer
 from deskagent.ports import IdentityUnavailable
@@ -155,6 +156,7 @@ async def test_ticket_writes_exactly_what_the_label_expects(call_id: str, tmp_pa
                 persistence=PersistenceReport("memory"),
                 screen_events=screen_events,
                 resend=no_wait(),
+                injection=load_injection_signs(),
             ).open(cid)
             orchestrator = call.ports_for(Agent.ORCHESTRATOR)
             await orchestrator.line.start()

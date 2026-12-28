@@ -1,17 +1,22 @@
 """`deskagent run` with a database, from an empty one to the exported traces."""
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
+from functools import partial
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from support.postgres import as_admin, login
+from support.postgres import Outages, as_admin, login
 from support.service import mock_service
 from support.small_queue import write_small_queue
 
+from deskagent import bootstrap
+from deskagent.adapters.files import RunFolder
+from deskagent.adapters.postgres import OpenStores
 from deskagent.cli import main
-from deskagent.contracts import RequestTrace, TraceEvent
+from deskagent.contracts import RequestTrace, SubmissionEntry, TraceEvent
+from deskagent.ports import StoreUnavailable
 
 pytestmark = pytest.mark.database
 
@@ -180,3 +185,126 @@ def private_values(tmp_path: Path) -> list[str]:
     tickets = [ticket["summary"] for ticket in world["tickets"].values()]
     spoken = [line["text"] for s in world["scripts"].values() for line in s["opening"]]
     return people + tickets + spoken
+
+
+# An outage during the run (VOI-11)
+
+
+@pytest.fixture
+def outages(monkeypatch: pytest.MonkeyPatch) -> Outages:
+    between = Outages()
+    monkeypatch.setattr(
+        bootstrap, "open_stores", partial(bootstrap.open_stores, between=between.between)
+    )
+    return between
+
+
+def go_down_with_the_first_call(outages: Outages, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_runner = bootstrap.make_runner
+
+    async def then_down(*of_the_run: object) -> object:
+        runner = await make_runner(*of_the_run)  # type: ignore[arg-type]
+        outages.down = True
+        return runner
+
+    monkeypatch.setattr(bootstrap, "make_runner", then_down)
+
+
+def come_back_after_the_last_call(outages: Outages, monkeypatch: pytest.MonkeyPatch) -> None:
+    write_submission = RunFolder.write_submission
+
+    def then_up(kept: RunFolder, entries: Sequence[SubmissionEntry]) -> Path:
+        outages.down = False
+        return write_submission(kept, entries)
+
+    monkeypatch.setattr(RunFolder, "write_submission", then_up)
+
+
+def history(tmp_path: Path) -> dict[str, object]:
+    return json.loads((tmp_path / "run" / "history.json").read_text("utf-8"))
+
+
+def missed(tmp_path: Path) -> Path:
+    return tmp_path / "run" / "missed_history.jsonl"
+
+
+def test_run_through_an_outage_that_ends_adds_what_was_missed(
+    command: Callable[..., int],
+    tmp_path: Path,
+    outages: Outages,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    command("init-db")
+    go_down_with_the_first_call(outages, monkeypatch)
+    come_back_after_the_last_call(outages, monkeypatch)
+    run(command, tmp_path)
+
+    assert (history(tmp_path)["complete"], missed(tmp_path).exists()) == (True, False)
+
+
+def test_run_exports_what_was_missed_in_the_order_it_happened(
+    command: Callable[..., int],
+    tmp_path: Path,
+    outages: Outages,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    command("init-db")
+    go_down_with_the_first_call(outages, monkeypatch)
+    come_back_after_the_last_call(outages, monkeypatch)
+    run(command, tmp_path)
+
+    times = [event.at for event in exported(tmp_path)]
+    assert times == sorted(times)
+
+
+def test_run_that_ends_during_an_outage_keeps_what_was_missed(
+    command: Callable[..., int],
+    tmp_path: Path,
+    outages: Outages,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    command("init-db")
+    go_down_with_the_first_call(outages, monkeypatch)
+    run(command, tmp_path)
+
+    held = history(tmp_path)
+    assert (held["complete"], held["lost"], missed(tmp_path).exists()) == (False, {}, True)
+
+
+def test_run_recovered_after_the_outage_has_a_complete_history(
+    command: Callable[..., int],
+    tmp_path: Path,
+    outages: Outages,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    command("init-db")
+    with monkeypatch.context() as during:
+        go_down_with_the_first_call(outages, during)
+        run(command, tmp_path)
+    outages.down = False
+
+    run(command, tmp_path, "--recover")
+
+    assert (history(tmp_path)["complete"], missed(tmp_path).exists()) == (True, False)
+
+
+def test_run_recovered_while_its_missed_history_cannot_be_added_is_left_as_it_was(
+    command: Callable[..., int],
+    tmp_path: Path,
+    outages: Outages,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    command("init-db")
+    with monkeypatch.context() as during:
+        go_down_with_the_first_call(outages, during)
+        run(command, tmp_path)
+    outages.down = False
+    before = files_in(tmp_path / "run")
+
+    async def down_again(_: OpenStores) -> int:
+        raise StoreUnavailable
+
+    monkeypatch.setattr(OpenStores, "add_missed", down_again)
+    code = run(command, tmp_path, "--recover")
+
+    assert (code, files_in(tmp_path / "run")) == (2, before)

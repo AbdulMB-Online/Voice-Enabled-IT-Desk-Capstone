@@ -16,12 +16,14 @@ from deskagent.contracts import (
     SpeechEvent,
 )
 from deskagent.guardrails.caller_screen import CallerScreen, ScreenedEvents
+from deskagent.guardrails.injection import Attempt
 
 
 def screen_events(events: Iterable[CallerEvent], screen: CallerScreen) -> ScreenedEvents:
     heard: list[HeardEvent] = []
     numbers: list[str] = []
     words: list[str] = []
+    attempts: set[Attempt] = set()
     for event in events:
         if isinstance(event, SpeechEvent):
             screened = screen.screen([said.text.get_secret_value() for said in event.nbest])
@@ -39,4 +41,5 @@ def screen_events(events: Iterable[CallerEvent], screen: CallerScreen) -> Screen
             continue
         numbers += screened.numbers
         words += screened.words
-    return ScreenedEvents(tuple(heard), tuple(numbers), tuple(words))
+        attempts |= screened.attempts
+    return ScreenedEvents(tuple(heard), tuple(numbers), tuple(words), frozenset(attempts))

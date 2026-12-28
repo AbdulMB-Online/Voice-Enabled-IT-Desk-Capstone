@@ -11,7 +11,6 @@ from deskagent.agents.caller_reading import PROMPT, CallerWords, NeedWords
 from deskagent.contracts import (
     AccessLevel,
     BlockReason,
-    CallerEvent,
     CallFacts,
     Detail,
     DetailStatus,
@@ -20,7 +19,6 @@ from deskagent.contracts import (
     KeypadEvent,
     Location,
     ModelRole,
-    NoInputEvent,
     OfferChannelTurn,
     RedactedText,
     Slot,
@@ -305,23 +303,13 @@ async def test_keyed_ticket_goes_to_triage_whoever_it_belongs_to() -> None:
     assert (result.end, result.facts.needs[0].ticket_ref.value) == (GoalEnd.REACHED, "IT-1002")
 
 
-@pytest.mark.parametrize(
-    ("event", "end"),
-    [
-        (NoInputEvent(), GoalEnd.SILENT),
-        (speech(""), GoalEnd.SILENT),
-        (HangupEvent(), GoalEnd.HUNG_UP),
-    ],
-)
 @pytest.mark.parametrize("facts", [FACTS, HEARD_LARCH], ids=["asked", "read back"])
-async def test_caller_who_is_gone_ends_the_goal(
-    event: CallerEvent, end: GoalEnd, facts: CallFacts
-) -> None:
-    talk = Talk(event)
+async def test_caller_who_hangs_up_ends_the_goal(facts: CallFacts) -> None:
+    talk = Talk(HangupEvent())
 
     result = await talk.get(Slot.RESOURCE, facts)
 
-    assert (result.end, len(talk.turns)) == (end, 1)
+    assert (result.end, len(talk.turns)) == (GoalEnd.HUNG_UP, 1)
 
 
 async def test_caller_who_says_there_is_none_is_not_asked_again() -> None:

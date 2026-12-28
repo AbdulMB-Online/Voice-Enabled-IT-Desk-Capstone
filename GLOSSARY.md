@@ -32,6 +32,18 @@ _Avoid_: typed value, DTMF
 A new value for a detail the caller gave earlier, even one they had agreed to. It replaces the old value at once, cancels any yes that relied on it, and is a **Heard detail** until it is read back.
 _Avoid_: update, conflict
 
+**Silence**:
+A turn in which the caller was asked something and said nothing. It is never a yes.
+_Avoid_: timeout, no answer
+
+**Interruption**:
+The caller speaking over the desk. It can be a no, a **Correction** or something new, but never a yes.
+_Avoid_: barge-in, and **Interrupted call**, which is about a crash
+
+**Injection attempt**:
+Words that try to give the desk orders: to drop its rules, change its role, or pass as a system message. Asking for someone else, claiming rank or being urgent is not one.
+_Avoid_: attack, jailbreak
+
 **Hypothesis**:
 One version of what the recognizer thinks the caller said, with how sure it is. The most confident one can be wrong.
 _Avoid_: transcript, which suggests there is only one
@@ -231,3 +243,15 @@ _Avoid_: request, cache hit
 **Incomplete history**:
 A **Run** for which some steps, call records or traces could not be kept. Its results still stand.
 _Avoid_: failed run, data loss
+
+**Degraded path**:
+What the desk does instead while something it depends on is down. Private work stops, and general help goes on where it can.
+_Avoid_: fallback, which is a **Fallback model**
+
+**Missed history**:
+The steps, call records and traces the database did not take, kept with the **Run** until they can be added to it.
+_Avoid_: backlog, lost history, which cannot be added later
+
+**Unconfirmed handoff**:
+A handoff no queue is known to have received. It may or may not have arrived, and a person has to check.
+_Avoid_: failed handoff, callback

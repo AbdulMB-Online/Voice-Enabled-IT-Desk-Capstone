@@ -30,6 +30,7 @@ from deskagent.contracts import (
     Slot,
 )
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.persistence_report import PersistenceReport
 from deskagent.observability.tracer import Tracer
 from deskagent.ports import AgentPorts, ModelUnavailable
@@ -106,6 +107,7 @@ async def behind_the_gateway(world: FakeWorld, call_id: CallId) -> AgentPorts:
         screen_events=screen_events,
         templates={},
         resend=no_wait(),
+        injection=load_injection_signs(),
     )
     call = gateway.open(call_id)
     await call.ports_for(Agent.ORCHESTRATOR).line.start()
