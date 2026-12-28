@@ -239,20 +239,37 @@ async def test_conversation_opening_silence_gives_no_need(said: tuple[str, ...])
     assert facts.needs == ()
 
 
+async def test_conversation_opening_request_split_by_a_pause_is_one_need() -> None:
+    llm = model_says(need(ACCESS, resource="larkspur glen", access_level="read only"))
+    pieces = ("i need read only access to", "larkspur glen by three pm")
+
+    facts = (await conversation(llm).open(CONTEXT, opening_of(*pieces))).facts
+
+    assert [(each.statement, values(facts)) for each in facts.needs] == [
+        (ACCESS, {"resource": "RES-1", "access_level": "read-only"})
+    ]
+
+
+async def test_conversation_opening_in_pieces_is_one_question() -> None:
+    llm = model_says(need("mail is down"))
+
+    await conversation(llm).open(CONTEXT, opening_of("hello", "mail is down"))
+
+    assert [call.data for call in llm.calls] == [
+        ReadCaller(asked=None, guesses=(heard("hello mail is down"),))
+    ]
+
+
 async def test_conversation_opening_greeting_is_not_a_need() -> None:
-    llm = ScriptedLLM()
-    llm.expect(ModelRole.CONVERSATION, PROMPT, CallerWords())
-    llm.expect(ModelRole.CONVERSATION, PROMPT, CallerWords(needs=(need(ACCESS),)))
+    llm = model_says(need(ACCESS))
 
     facts = (await conversation(llm).open(CONTEXT, opening_of("hello", ACCESS))).facts
 
     assert [each.statement for each in facts.needs] == [ACCESS]
 
 
-async def test_conversation_opening_part_no_model_read_is_still_kept() -> None:
-    llm = ScriptedLLM()
-    llm.expect(ModelRole.CONVERSATION, PROMPT, CallerWords(needs=(need(ACCESS),)))
-    llm.expect_failure(ModelRole.CONVERSATION, PROMPT, CallerWords, ModelUnavailable())
+async def test_conversation_opening_two_needs_in_two_pieces_stay_apart() -> None:
+    llm = model_says(need(ACCESS), need("mail is down"))
 
     facts = (await conversation(llm).open(CONTEXT, opening_of(ACCESS, "mail is down"))).facts
 
@@ -260,9 +277,7 @@ async def test_conversation_opening_part_no_model_read_is_still_kept() -> None:
 
 
 async def test_conversation_opening_without_a_model_is_one_need() -> None:
-    llm = ScriptedLLM()
-    for _ in range(2):
-        llm.expect_failure(ModelRole.CONVERSATION, PROMPT, CallerWords, ModelUnavailable())
+    llm = model_fails(ModelUnavailable())
 
     facts = (await conversation(llm).open(CONTEXT, opening_of("hello", ACCESS))).facts
 
@@ -870,3 +885,48 @@ async def test_conversation_reply_without_speech_is_left_to_others(events: objec
     )
 
     assert understood.answer is Answer.NOT_SPOKEN
+
+
+@pytest.mark.parametrize(
+    ("text", "said", "after"),
+    [
+        (
+            "its staff mail not juniper lane",
+            {"service": "staff mail", "resource": "juniper lane"},
+            {"service": "SVC-2"},
+        ),
+        (
+            "its juniper lane not staff mail",
+            {"service": "staff mail", "resource": "juniper lane"},
+            {"resource": "RES-2", "service": "SVC-1"},
+        ),
+    ],
+)
+async def test_conversation_name_ruled_out_does_not_leave_a_mismatch(
+    text: str, said: dict[str, str], after: dict[str, object]
+) -> None:
+    before = with_details(resource="RES-1", service="SVC-1")
+    if "resource" in after:
+        before = with_details(service="SVC-2")
+
+    understood = await conversation(model_says(need(text, **said))).hear(
+        CONTEXT, before, Slot.SCOPE, 1, reply(text)
+    )
+
+    assert values(understood.facts) == after
+
+
+@pytest.mark.parametrize(
+    "problem", ["my screen keeps going blank", "the printer stopped working", "it crashes a lot"]
+)
+async def test_conversation_problem_without_details_beside_a_location_is_kept(
+    problem: str,
+) -> None:
+    text = f"potter house and {problem}"
+    llm = model_says(need(text), location="potter house")
+
+    understood = await conversation(llm).hear(
+        CONTEXT, facts_with_one_need(), Slot.LOCATION, None, reply(text)
+    )
+
+    assert [each.statement for each in understood.facts.needs][1:] == [text]

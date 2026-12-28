@@ -20,6 +20,7 @@ GOOD = {
     "longest_unlisted_yes": 4,
     "filler_words": ["The"],
     "app_reply_words": ["Mute"],
+    "trouble_signs": ["Keeps"],
     "reply_words": ["Sat"],
 }
 
@@ -41,6 +42,7 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         maximum_detail_words=90,
         longest_unlisted_yes=4,
         app_reply_words=frozenset({"mute"}),
+        trouble_signs=frozenset({"keeps"}),
         reply_words=frozenset({"the", "sat"}),
     )
 
@@ -52,6 +54,8 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         {"minimum_similarity": 1.1},
         {"filler_words": [" "]},
         {"reply_words": [""]},
+        {"trouble_signs": [""]},
+        {"trouble_signs": []},
         {"app_reply_words": [""]},
         {"app_reply_words": []},
         {"minimum_level_similarity": 0},

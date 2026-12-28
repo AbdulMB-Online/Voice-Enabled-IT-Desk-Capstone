@@ -11,7 +11,7 @@ from pydantic import SecretStr
 from support.models_config import KEYS, MODELS, URL
 
 from deskagent.contracts import ModelRole
-from deskagent.settings import ConfigError, Mode, Settings, load_settings
+from deskagent.settings import ConfigError, Mode, RoleSettings, Settings, load_settings
 
 PLANTED = "planted-secret-8c1f"
 Load = Callable[..., Settings]
@@ -174,3 +174,10 @@ def test_model_settings_models_of_a_role_can_come_from_the_environment(load: Loa
         "anthropic.a",
         "large",
     ]
+
+
+@pytest.mark.parametrize(("place", "seconds"), [(0, 3.5), (1, 2.5)])
+def test_role_settings_say_how_long_each_model_has(place: int, seconds: float) -> None:
+    role = RoleSettings.model_validate(MODELS["models"]["roles"]["conversation"])
+
+    assert role.seconds_for(place) == seconds

@@ -14,12 +14,17 @@ from support.models_config import URL
 from support.resilience import Heard
 
 from deskagent.adapters.clock import FixedClock
-from deskagent.adapters.llm.opening import ModelsNotReady, check_models, open_models
+from deskagent.adapters.llm.opening import (
+    ModelsNotReady,
+    check_models,
+    open_models,
+    open_one_model,
+)
 from deskagent.adapters.memory import MemoryStores
 from deskagent.contracts import ModelRole, RedactedText
 from deskagent.domain.triage.symptom import SymptomQuestion, SymptomReply
 from deskagent.observability.model_report import ModelReport
-from deskagent.ports import LLMPort, ModelUnavailable
+from deskagent.ports import LLMPort, ModelInputBlocked, ModelUnavailable
 from deskagent.settings import ConfigError, Settings, load_settings
 
 READY = '{"ready": true}'
@@ -216,3 +221,112 @@ async def test_opening_models_critics_first_model_stops_in_time_for_its_backup(
     await with_clouds(load, azure, in_turn(*[BEDROCK_UP] * 3, slow_backup), work)
 
     assert dict(report.use.answered) == {OPUS: 1}
+
+
+BACKUP = 1  # its place in the role's list
+
+
+def backup_answers() -> Behaviour:
+    """The check first, and then every question."""
+    return in_turn(BEDROCK_UP, as_json(200, bedrock_says(json.dumps(ANSWER))))
+
+
+async def ask_one(
+    settings: Settings, report: ModelReport, folder: Path, times: int = 1
+) -> SymptomReply:
+    """Asks the backup of the conversation role on its own."""
+    async with open_one_model(
+        settings, ModelRole.CONVERSATION, BACKUP, report, Heard(), folder
+    ) as llm:
+        for _ in range(times):
+            said = await llm.complete(
+                CTX, ModelRole.CONVERSATION, "symptom", QUESTION, SymptomReply
+            )
+    return said
+
+
+async def test_opening_one_model_asks_only_that_one(load: Load, tmp_path: Path) -> None:
+    report = new_report()
+    _, azure, _ = await with_clouds(
+        load,
+        AZURE_UP,
+        backup_answers(),
+        lambda settings: ask_one(settings, report, tmp_path),
+    )
+
+    assert (dict(report.use.answered), azure.paths) == ({HAIKU: 1}, [])
+
+
+async def test_opening_one_model_does_not_ask_for_what_is_recorded(
+    load: Load, tmp_path: Path
+) -> None:
+    _, _, bedrock = await with_clouds(
+        load,
+        AZURE_UP,
+        backup_answers(),
+        lambda settings: ask_one(settings, new_report(), tmp_path, times=2),
+    )
+
+    assert len(bedrock.paths) == 2  # the check, and one question
+
+
+async def test_opening_one_model_offline_replays_its_folder(load: Load, tmp_path: Path) -> None:
+    await with_clouds(
+        load,
+        AZURE_UP,
+        backup_answers(),
+        lambda settings: ask_one(settings, new_report(), tmp_path),
+    )
+
+    said = await ask_one(load(URL, URL, mode="offline"), new_report(), tmp_path)
+
+    assert said.model_dump(mode="json") == ANSWER
+
+
+async def test_opening_one_model_keeps_an_answer_too_slow_for_a_call(
+    load: Load, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DESK_MODELS__ROLES__CONVERSATION__DEADLINE_SECONDS", "1.2")
+    monkeypatch.setenv("DESK_MODELS__ROLES__CONVERSATION__FALLBACK_RESERVE_SECONDS", "0.6")
+    answer = as_json(200, bedrock_says(json.dumps(ANSWER)))
+
+    def slow(request: BaseHTTPRequestHandler) -> None:
+        time.sleep(1.3)
+        answer(request)
+
+    said, _, _ = await with_clouds(
+        load,
+        AZURE_UP,
+        in_turn(BEDROCK_UP, slow),
+        lambda settings: ask_one(settings, new_report(), tmp_path),
+    )
+
+    assert said == SymptomReply.model_validate(ANSWER)
+
+
+async def test_opening_one_model_that_does_not_answer_stops_before_the_first_question(
+    load: Load, tmp_path: Path
+) -> None:
+    with pytest.raises(ModelsNotReady, match=HAIKU):
+        await with_clouds(
+            load,
+            AZURE_UP,
+            BAD_KEY,
+            lambda settings: ask_one(settings, new_report(), tmp_path),
+        )
+
+
+async def test_opening_one_model_is_not_sent_a_suspected_secret(load: Load, tmp_path: Path) -> None:
+    report = new_report()
+    secret = QUESTION.model_copy(update={"text": RedactedText("the password is falcon")})
+
+    async def work(settings: Settings) -> None:
+        async with open_one_model(
+            settings, ModelRole.CONVERSATION, BACKUP, report, Heard(), tmp_path
+        ) as llm:
+            with pytest.raises(ModelInputBlocked):
+                await llm.complete(CTX, ModelRole.CONVERSATION, "symptom", secret, SymptomReply)
+
+    _, _, bedrock = await with_clouds(load, AZURE_UP, BEDROCK_UP, work)
+
+    assert (len(bedrock.paths), report.use.unanswered) == (1, 1)  # only the check was sent

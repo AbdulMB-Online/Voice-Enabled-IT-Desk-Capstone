@@ -31,6 +31,7 @@ MODELS: dict[str, Any] = {
         "shortest_try_seconds": 0.5,
         "probe_seconds": 20,
         "recordings_folder": "no-recordings",
+        "recording": {"deadline_seconds": 30, "attempts": 3},
         "backoff": {"base_seconds": 0.25, "cap_seconds": 2},
         "cooldown": {"limits_in_a_row": 3, "rest_seconds": 30},
         "breaker": {

@@ -410,3 +410,59 @@ def test_clock_time_late_date_of_the_call_is_today(said: str) -> None:
 
 def test_clock_time_thirtieth_on_the_thirtieth_is_today() -> None:
     assert clock_time("by three pm on the thirtieth", date(2026, 11, 30)) == "15:00"
+
+
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        ("the two of us and three others", 5),
+        ("three others and the two of us", 5),
+        ("two of us plus four colleagues", 6),
+        ("there are two of us and three more people", 5),
+        ("two of us on floor three", 2),
+    ],
+)
+def test_affected_count_people_beside_a_group_are_added(text: str, count: int) -> None:
+    assert affected_count(text) == count
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "two of us and ten people upstairs",
+        "two of us and maybe three others",
+        "two of us and two or three others",
+        "two of us and three others who are fine",
+        "two of us and three others so five in total",
+    ],
+)
+def test_affected_count_people_who_may_not_belong_to_a_group_is_unclear(text: str) -> None:
+    assert affected_count(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "no this has never happened before",
+        "no it hasnt happened before",
+        "no ive never had this problem before",
+        "no first time this has happened",
+        "yes this has happened before",
+    ],
+)
+def test_worked_before_answer_about_the_fault_is_unclear(text: str) -> None:
+    assert worked_before(text) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "worked"),
+    [
+        ("yes it worked yesterday this has never happened before", True),
+        ("yes this has never happened before", True),
+        ("no never had access before", False),
+        ("no i never used it before and this never happened", False),
+        ("no i have never used it before", False),
+    ],
+)
+def test_worked_before_answer_about_the_service_is_kept(text: str, worked: bool) -> None:
+    assert worked_before(text) is worked
