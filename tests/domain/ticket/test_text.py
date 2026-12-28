@@ -65,6 +65,12 @@ def test_plain_text_holds_no_number(write: WriteAction) -> None:
     assert not any(character.isdigit() for character in plain_text(write))
 
 
+def test_plain_text_keeps_the_deadline() -> None:
+    expected = "Further report of this problem from the voice desk. Needed by 16:30."
+
+    assert plain_text(REPORT, "16:30") == expected
+
+
 @pytest.mark.parametrize("write", [NOTE, REQUEST, INCIDENT, REPORT], ids=lambda w: w.kind)
 def test_plain_text_is_long_enough_for_the_service(write: WriteAction) -> None:
     assert len(plain_text(write)) >= 10

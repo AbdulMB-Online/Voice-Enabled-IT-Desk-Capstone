@@ -119,7 +119,7 @@ def _the_write(case: WriteCase, request: ReviewRequest, evidence: Evidence) -> P
     action = request.proposal.action
     ticket = action if isinstance(action, TicketAction) else None
     return ProposedWrite(
-        # To the model a loss in a migration is a report like any other.
+        # To the model a loss is one more report, told apart by the wave.
         kind=WriteCase.REPORT if case is WriteCase.LOST_REPORT else case,
         target=action.target,
         target_name=evidence.target_name,

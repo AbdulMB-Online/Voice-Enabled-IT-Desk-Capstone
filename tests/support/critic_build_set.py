@@ -122,7 +122,6 @@ async def review(held: LabelWrite, llm: LLMPort) -> CriticVerdict:
     facts = CallFacts.model_validate(
         {
             **_call(held.call_id),
-            "employee_number": detail(DATASET["employees"][caller]["employee_number"]),
             "location": place,
             "needs": [{**held.need, "number": 1}],
         }
@@ -220,15 +219,13 @@ def _other_incident(held: LabelWrite) -> tuple[Fields, Fields]:
 
 
 def _other_wave(held: LabelWrite) -> tuple[Fields, Fields]:
-    """An open migration incident that does not name the caller's wave."""
-    started = _call(held.call_id)["started_at"].isoformat()
+    """A migration incident that is open, but not for this workspace's wave."""
     wave = str(DATASET["resources"][held.need["resource"]["value"]]["migration_wave"])
     other = next(
         found["incident_ref"]
         for found in DATASET["incidents"].values()
-        if found["opened_at"] <= started
-        and not found["resolved_at"]
-        and "migration wave" in found["title"].lower()
+        if found["resolved_at"] is None
+        and "migration wave" in found["title"]
         and wave not in re.findall(r"\d+", found["title"])
     )
     return {"incident_ref": other}, {}
@@ -253,6 +250,12 @@ MISTAKES: dict[WriteCase, dict[str, Mistake]] = {
         "taken for a request": _as_a_request,
         "wrong group": lambda held: ({"assignee_group": "GRP-ACCESS"}, {}),
     },
+    WriteCase.LOST_REPORT: {
+        "an incident that is over": _other_incident,
+        "another wave's incident": _other_wave,
+        "a site given": lambda held: ({"site_id": "SITE-0"}, {}),
+        "for someone else": lambda held: ({}, {"principal": detail("E00000")}),
+    },
     WriteCase.OWN_PROBLEM: {
         "wrong group": lambda held: ({"assignee_group": "GRP-IAM"}, {}),
         "wrong article": _other_article,
@@ -266,15 +269,6 @@ MISTAKES: dict[WriteCase, dict[str, Mistake]] = {
         "wrong count": lambda held: ({"affected_count": held.write["affected_count"] + 1}, {}),
         "wrong site": lambda held: ({"site_id": "SITE-0"}, {}),
         "an incident that is over": _other_incident,
-    },
-    WriteCase.LOST_REPORT: {
-        "another wave's incident": _other_wave,
-        "an incident that is over": _other_incident,
-        "a site": lambda held: ({"site_id": "SITE-0"}, {}),
-        "workspace only heard": lambda held: (
-            {},
-            {"resource": {**held.need["resource"], "status": "heard"}},
-        ),
     },
 }
 

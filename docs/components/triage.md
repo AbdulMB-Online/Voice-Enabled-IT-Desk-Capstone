@@ -53,7 +53,7 @@ Both are answered before identity, and neither reads a record.
 
 ## Lost access
 
-A workspace whose latest grant was removed with no owner decision (DESK-ACCESS-2026 section 4). The entitlement history decides, never the caller's memory. It applies to a need Conversation recorded as access and to one recorded as a fault ("it says I have no access"), and no access level is needed. A fault that two or more people share stays a shared problem unless the words are about access (`access_words`). This path asks the caller to confirm only the workspace, a principal and a deadline.
+A workspace whose latest grant was removed with no owner decision (DESK-ACCESS-2026 section 4). The entitlement history decides, never the caller's memory. It applies to a need Conversation recorded as access and to one recorded as a fault ("it says I have no access"), and no access level is needed. A fault that two or more people share stays a shared problem unless the words are about access (`access_words`). When the words are not about access and no count is confirmed, Triage asks how many are affected first. This path asks the caller to confirm only the workspace, a principal and a deadline.
 
 1. Triage walks the components of the workspace's service and reads the incidents on them that were open when the call started. There is no site test.
 2. `waves_named` reads the wave numbers in each one's title and summary.
@@ -65,7 +65,7 @@ A workspace whose latest grant was removed with no owner decision (DESK-ACCESS-2
 | None, and one such ticket | `update_existing` with a note, or `status_only` once declined |
 | Two incidents or two tickets, a wave that cannot be read, or a component that did not load | A handoff with `CANNOT_DECIDE` |
 
-A range, "and later", a wave written in words, or any other number or number word after the first list, even in a later sentence, counts as unreadable. The policy fixes the count at one, so the [guard](guardrails.md) accepts it on a report with no site about a workspace the caller confirmed, whatever count they gave. A removal with an unclear reason hands off, told as a fault too. `domain/lost_report.py` says when, for the guard and the ticket agent alike. A stated deadline goes on the report as well as on a ticket (section 5).
+A range, "and later", words after a number where punctuation or the end is expected, a sentence that leaves a wave out, a wave written in words, or any other number or number word after the first list, even in a later sentence, counts as unreadable. The policy fixes the count at one, so the [guard](guardrails.md) accepts it on a report with no site about a workspace the caller confirmed, whatever count they confirmed. `domain/lost_report.py` says when, for the guard and the ticket agent alike. A stated deadline goes on the report as well as on a ticket (section 5). A removal with an unclear reason hands off, told as a fault too. A fault with no agreed count and no access words is asked how many are affected first, because it may be shared.
 
 ## A problem only the caller has
 

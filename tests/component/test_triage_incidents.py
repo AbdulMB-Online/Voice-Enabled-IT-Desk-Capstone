@@ -301,3 +301,53 @@ async def test_decide_a_shared_problem_reported_for_a_colleague_is_refused() -> 
     decision, _ = await decide(ScriptedLLM(), facts(principal="E10003"))
 
     assert isinstance(decision, HandOff) and decision.reason is HandoffReason.NOT_AUTHORIZED
+
+
+def lost_workspace() -> dict[str, Any]:
+    """Ana's grant on RES-1 was removed, and not by the owner's decision."""
+    data = small_dataset()
+    reason = min(CONFIG.no_decision_markers)
+    data["entitlements"][0] |= {"removed": "2026-09-01", "removed_reason": reason}
+    return data
+
+
+@pytest.mark.parametrize(("scope", "heard"), [(None, ()), (1, ("scope",))])
+async def test_decide_a_fault_on_a_lost_workspace_with_no_agreed_count_asks_how_many(
+    scope: int | None, heard: tuple[str, ...]
+) -> None:
+    given = facts(resource="RES-1", scope=scope, heard=heard)
+
+    decision, _ = await decide(ScriptedLLM(), given, lost_workspace())
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.SCOPE)
+    )
+
+
+def unclear_workspace() -> dict[str, Any]:
+    """Ana's grant on RES-1 was removed, for a reason that does not say who decided."""
+    data = small_dataset()
+    data["entitlements"][0] |= {"removed": "2026-09-01", "removed_reason": "Cleanup."}
+    return data
+
+
+async def test_decide_a_fault_with_an_unclear_removal_and_no_count_asks_how_many() -> None:
+    """A count of two or more would make it a shared fault, so it is too early to hand off."""
+    given = facts(resource="RES-1", scope=None)
+
+    decision, _ = await decide(ScriptedLLM(), given, unclear_workspace())
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.SCOPE)
+    )
+
+
+async def test_decide_a_report_with_a_deadline_only_heard_asks_for_it() -> None:
+    """It goes in the report, so a corrected one is read back and not left out."""
+    given = facts(deadline="16:30", heard=("deadline",))
+
+    decision, _ = await decide(coding(*SAME), given)
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.DEADLINE)
+    )

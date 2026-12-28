@@ -76,6 +76,7 @@ class Writes(Contract):
     solved: Annotated[Text, _with_blanks("target")]
     incident: Annotated[Text, _with_blanks("target", "site", "people")]
     report: Annotated[Text, _with_blanks("target", "people")]
+    report_by: Annotated[Text, _with_blanks("target", "people", "time")]
 
 
 class Endings(Contract):

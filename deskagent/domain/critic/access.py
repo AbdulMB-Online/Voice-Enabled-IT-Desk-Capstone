@@ -10,7 +10,9 @@ from deskagent.contracts import (
     Employee,
     EmployeeId,
     Entitlement,
+    Incident,
     Need,
+    ReportAction,
     Resource,
     Ticket,
     TicketAction,
@@ -19,6 +21,7 @@ from deskagent.contracts import (
 )
 from deskagent.domain.critic.case import agreed, failed, once, read_back
 from deskagent.domain.critic.config import CriticConfig
+from deskagent.domain.waves import waves_named
 
 
 @dataclass(frozen=True)
@@ -114,6 +117,33 @@ def check_lost_access(
     unclear = past is PastAccess.CANNOT_SAY
     code = CriticCode.MISSING_EVIDENCE if unclear else CriticCode.POLICY_MISMATCH
     return once((*codes, code))
+
+
+@dataclass(frozen=True)
+class LossRecords:
+    resource: Resource
+    requester: Employee  # the verified caller
+    entitlements: tuple[Entitlement, ...]  # the requester's own
+    incidents: tuple[Incident, ...]  # open on a part the workspace's service depends on
+
+
+def check_lost_report(
+    action: ReportAction, need: Need, records: LossRecords, config: CriticConfig
+) -> tuple[CriticCode, ...]:
+    """The loss goes to the one open incident that names the workspace's migration wave. One
+    whose waves cannot be read could be a second, so then none is accepted."""
+    past = past_access(records.entitlements, records.resource.resource_id, config)
+    read = [(i.incident_ref, waves_named(f"{i.title}. {i.summary}")) for i in records.incidents]
+    readable = all(waves is not None for _, waves in read)
+    wave = records.resource.migration_wave
+    covering = [ref for ref, waves in read if waves is not None and wave in waves]
+    return failed(
+        (action.affected_count == 1 and action.site_id is None, CriticCode.WRONG_FIELDS),
+        (_for_the_requester(need, records.requester), CriticCode.POLICY_MISMATCH),
+        (past is not PastAccess.CANNOT_SAY and readable, CriticCode.MISSING_EVIDENCE),
+        (past in (PastAccess.LOST, PastAccess.CANNOT_SAY), CriticCode.POLICY_MISMATCH),
+        (not readable or covering == [action.incident_ref], CriticCode.WRONG_TARGET),
+    )
 
 
 def _plain_ticket(action: TicketAction, group: str) -> bool:

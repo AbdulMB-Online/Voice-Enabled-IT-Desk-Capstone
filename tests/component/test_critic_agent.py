@@ -16,6 +16,7 @@ from support.critic import (
     CONFIG,
     FIXED,
     LOST,
+    LOST_REPORT,
     NEW_INCIDENT,
     NOTE,
     REPORT,
@@ -31,6 +32,7 @@ from deskagent.adapters.fake import ScriptedLLM
 from deskagent.agents.critic import REVIEW_PROMPT, Critic
 from deskagent.contracts import (
     Agent,
+    CallStatus,
     CriticCode,
     CriticVerdict,
     ModelRole,
@@ -106,7 +108,7 @@ class Case:
     rules: tuple[str, ...]
     world: dict[str, Any]
     results: tuple[str, ...] = ()
-    facts: dict[str, Any] = field(default_factory=dict)
+    facts: dict[str, Any] = field(default_factory=dict)  # beyond the need
 
     def request(
         self,
@@ -117,8 +119,12 @@ class Case:
         **changes: Any,
     ) -> ReviewRequest:
         """`revision` is that of the facts now. The write was decided from the first."""
-        given = {"rules": cited(*self.rules), "steps": tried(*self.results), **self.facts}
-        given.update(changes)
+        given = {
+            "rules": cited(*self.rules),
+            "steps": tried(*self.results),
+            **self.facts,
+            **changes,
+        }
         asked = review({**self.action, **(action or {})}, need or self.need, **given)
         facts = asked.facts.model_copy(update={"revision": revision})
         return asked.model_copy(update={"facts": facts})
@@ -126,6 +132,12 @@ class Case:
 
 def world_with(**changes: Any) -> dict[str, Any]:
     return {**small_dataset(), **changes}
+
+
+def migration(waves: str = "1", **changes: Any) -> dict[str, Any]:
+    """INC-100 as the incident for a migration wave. RES-1 moves in wave 1."""
+    told = {"title": f"Workspace migration wave {waves}", "summary": "Some members lost access."}
+    return {"INC-100": {**small_dataset()["incidents"]["INC-100"], **told, **changes}}
 
 
 def more_incidents(**changes: Any) -> dict[str, Any]:
@@ -146,22 +158,16 @@ CASES = {
     "lost_access": Case(
         LOST, LOST_IT, ("access.4",), world_with(tickets={}, entitlements=[REMOVED], incidents={})
     ),
+    "lost_report": Case(
+        LOST_REPORT,
+        LOST_IT,
+        ("access.4",),
+        world_with(tickets={}, entitlements=[REMOVED], incidents=migration()),
+    ),
     "own_problem": Case(FIXED, ALONE, ("triage.5",), world_with(tickets={}), ("fixed",)),
     "new_incident": Case(NEW_INCIDENT, PROBLEM, ("triage.4",), world_with(incidents={})),
     "report": Case(REPORT, PROBLEM, ("triage.3",), world_with()),
 }
-WAVE = {"title": "Workspace migration wave 1", "summary": "Lost access.", "sites": ["SITE-2"]}
-CASES["lost_report"] = Case(
-    {"kind": "report", "incident_ref": "INC-100", "affected_count": 1},
-    LOST_IT,
-    ("access.4",),
-    world_with(
-        tickets={},
-        entitlements=[REMOVED],
-        incidents={"INC-100": {**small_dataset()["incidents"]["INC-100"], **WAVE}},
-    ),
-    facts={"employee_number": detail("E10001"), "location": None},
-)
 
 
 def answers(reply: ReviewReply = YES, question: ReviewQuestion | None = None) -> ScriptedLLM:
@@ -263,9 +269,6 @@ async def test_critic_tells_the_gateway_its_verdict(reply: ReviewReply) -> None:
         ("new_incident", {"action": {"affected_count": 4}}, {}, CriticCode.WRONG_FIELDS),
         ("report", {}, {"incidents": {}}, CriticCode.WRONG_TARGET),
         ("report", {"action": {"affected_count": 1}}, {}, CriticCode.MISSING_EVIDENCE),
-        ("lost_report", {}, {"entitlements": []}, CriticCode.POLICY_MISMATCH),
-        ("lost_report", {"employee_number": None}, {}, CriticCode.MISSING_EVIDENCE),
-        ("lost_report", {"employee_number": detail("E99999")}, {}, CriticCode.MISSING_EVIDENCE),
     ],
 )
 async def test_critic_refuses_what_code_can_see_and_asks_no_model(
@@ -353,10 +356,12 @@ async def test_critic_with_no_model_gives_no_verdict() -> None:
         ("note", "tickets", "ticket"),
         ("request", "personal", "entitlements"),
         ("lost_access", "incidents", "incidents"),
+        ("lost_report", "personal", "entitlements"),
+        ("lost_report", "status", "status"),
+        ("lost_report", "incidents", "incident"),
         ("own_problem", "personal", "devices"),
         ("new_incident", "incidents", "incidents"),
         ("report", "catalog", "component"),
-        ("lost_report", "personal", "entitlements"),
     ],
 )
 async def test_critic_gives_no_verdict_on_records_it_cannot_read(
@@ -385,6 +390,107 @@ async def test_critic_cannot_read_another_persons_ticket() -> None:
 
     with pytest.raises(PortError):
         await reviewed(request, ScriptedLLM(), small_dataset())
+
+
+# A loss reported to a migration incident (DESK-ACCESS-2026 section 4)
+
+
+def two_incidents(second_wave: str) -> dict[str, Any]:
+    another = {**migration(second_wave)["INC-100"], "incident_ref": "INC-200"}
+    return {**migration(), "INC-200": another}
+
+
+ENDED = {**REMOVED, "removed_reason": "Ended by the workspace owner at project close"}
+UNCLEAR = {**REMOVED, "removed_reason": "Removed"}
+
+
+@pytest.mark.parametrize(
+    ("changes", "world", "code"),
+    [
+        ({}, {"entitlements": []}, CriticCode.POLICY_MISMATCH),
+        ({}, {"entitlements": [HOLDS]}, CriticCode.POLICY_MISMATCH),
+        ({}, {"entitlements": [ENDED]}, CriticCode.POLICY_MISMATCH),
+        ({}, {"entitlements": [UNCLEAR]}, CriticCode.MISSING_EVIDENCE),
+        ({}, {"incidents": migration("2")}, CriticCode.WRONG_TARGET),
+        ({}, {"incidents": migration(component_id="CMP-9")}, CriticCode.WRONG_TARGET),
+        ({}, {"incidents": migration(resolved_at="2026-09-03T12:00")}, CriticCode.WRONG_TARGET),
+        ({}, {"incidents": migration("1 or later")}, CriticCode.MISSING_EVIDENCE),
+        ({}, {"incidents": two_incidents("1")}, CriticCode.WRONG_TARGET),
+        ({"action": {"site_id": "SITE-1"}}, {}, CriticCode.WRONG_FIELDS),
+        (
+            {"need": {**LOST_IT, "resource": detail("RES-1", "heard")}},
+            {},
+            CriticCode.MISSING_EVIDENCE,
+        ),
+        (
+            {"need": {**LOST_IT, "principal": detail("E10002")}},
+            {},
+            CriticCode.POLICY_MISMATCH,
+        ),
+    ],
+)
+async def test_critic_refuses_a_lost_report_the_records_do_not_bear_out(
+    changes: dict[str, Any], world: dict[str, Any], code: CriticCode
+) -> None:
+    case = CASES["lost_report"]
+
+    verdict = await reviewed(case.request(**changes), ScriptedLLM(), {**case.world, **world})
+
+    assert verdict.codes == (code,)
+
+
+async def test_critic_approves_a_lost_report_from_an_app_caller_who_gave_no_number() -> None:
+    """The session verified them, so they are never asked for one."""
+    case = CASES["lost_report"]
+    request = case.request()
+
+    verdict = await reviewed(request, answers(), case.world)
+
+    assert (request.facts.employee_number, verdict.approved) == (None, True)
+
+
+class NobodyVerified:
+    """The service's status of a call on which no caller has been verified."""
+
+    async def status(self) -> CallStatus:
+        return CallStatus(
+            call_id="CALL-APP", started_at=STARTED, channel="phone", started=True, ended=False
+        )
+
+
+async def test_critic_refuses_a_lost_report_when_nobody_is_verified() -> None:
+    case = CASES["lost_report"]
+
+    verdict = await reviewed(case.request(), ScriptedLLM(), case.world, status=NobodyVerified())
+
+    assert verdict.codes == (CriticCode.MISSING_EVIDENCE,)
+
+
+async def test_critic_approves_a_lost_report_when_the_caller_counted_colleagues() -> None:
+    case = CASES["lost_report"]
+    need = {**LOST_IT, "scope": detail(3)}
+
+    verdict = await reviewed(case.request(need=need), answers(), case.world)
+
+    assert verdict.approved
+
+
+async def test_critic_shows_the_model_the_incident_and_the_wave_of_a_lost_report() -> None:
+    assert await asked("lost_report") == ReviewQuestion(
+        write=ProposedWrite(
+            kind=WriteCase.REPORT,
+            target="INC-100",
+            target_name="Larch Field",
+            affected_count=1,
+            text=TEXT,
+        ),
+        need=CallerNeed(statement="my workspace is gone"),
+        incident=IncidentText(
+            title="Workspace migration wave 1", summary="Some members lost access."
+        ),
+        migration_wave=1,
+        policy=policy("lost_report"),
+    )
 
 
 # What the model is shown
@@ -450,16 +556,6 @@ async def test_critic_shows_the_model_the_incident_a_report_goes_to() -> None:
         need=CallerNeed(statement=SAID, symptom=SAID, affected_count=3),
         incident=SAVE_ERRORS,
         policy=policy("report"),
-    )
-
-
-async def test_critic_shows_the_model_a_loss_as_a_report_with_its_wave() -> None:
-    assert await asked("lost_report") == ReviewQuestion(
-        write=ProposedWrite(kind=WriteCase.REPORT, target="INC-100", affected_count=1, text=TEXT),
-        need=CallerNeed(statement="my workspace is gone"),
-        incident=IncidentText(title="Workspace migration wave 1", summary="Lost access."),
-        migration_wave=1,
-        policy=policy("lost_report"),
     )
 
 

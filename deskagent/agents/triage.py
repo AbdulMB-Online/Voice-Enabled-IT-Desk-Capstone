@@ -421,7 +421,10 @@ class Triage:
     def _may_be_lost_access(self, need: Need) -> bool:
         """A fault that others share is one of its own, unless it is about access."""
         shared = need.scope is not None and need.scope.value >= 2
-        return not shared or any(mentions(said, self._config.access_words) for said in _said(need))
+        return not shared or self._about_access(need)
+
+    def _about_access(self, need: Need) -> bool:
+        return any(mentions(said, self._config.access_words) for said in _said(need))
 
     async def _lost_fault(
         self,
@@ -462,9 +465,12 @@ class Triage:
         if need.resource is not None and self._may_be_lost_access(need):
             entitlements = await self._ports.personal.entitlements(context, caller)
             history = self._history(entitlements, need.resource.value)
-            if history is History.UNCLEAR:
-                return cannot_decide(book, CaseType.INCIDENT, *marks)
-            if history is History.LOST:
+            if history in (History.LOST, History.UNCLEAR):
+                counted = need.scope is not None and need.scope.confirmed
+                if not counted and not self._about_access(need):  # it may be a shared fault
+                    return _ask(*marks, Slot.SCOPE)
+                if history is History.UNCLEAR:
+                    return cannot_decide(book, CaseType.INCIDENT, *marks)
                 return await self._lost_fault(
                     context, facts, need, book, caller, need.resource.value, declined
                 )
@@ -490,6 +496,10 @@ class Triage:
         match = await self._match(context, facts, service, site_id, need.symptom.value)
         if match is Verdict.CANNOT_TELL:
             return cannot_decide(book, CaseType.INCIDENT, *marks)
+        # Only a report records a deadline, and one the caller corrected is so far only heard.
+        heard = need.deadline is not None and not need.deadline.confirmed
+        if match is not Verdict.NO_MATCH and heard:
+            return _ask(*marks, Slot.DEADLINE)
         case = IncidentCase(
             need_number=need.number,
             facts_revision=facts.revision,

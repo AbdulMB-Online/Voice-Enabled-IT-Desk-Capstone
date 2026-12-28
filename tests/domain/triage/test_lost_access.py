@@ -25,8 +25,8 @@ from deskagent.domain.triage.lost_access import (
     covering,
     decide_lost_access,
     open_on,
-    waves_named,
 )
+from deskagent.domain.waves import waves_named
 
 AT = datetime(2026, 8, 3, 9, 0)
 PLATFORM = ComponentId("CMP-1")
@@ -39,6 +39,8 @@ PLATFORM = ComponentId("CMP-1")
         ("Workspace migration wave 2 and 12: members missing access", {2, 12}),
         ("After migration waves 2, 5 and 12, some members lost access", {2, 5, 12}),
         ("Migration wave 3 - members missing access", {3}),
+        ("After wave 5, some members lost access they held before the move.", {5}),
+        ("After migration wave 7, some members lost access. No owner asked for it.", {7}),
         ("Some members lost access during the migration", set()),
         ("Migration wave 2 and 12: access lost. After migration wave 2 and 12, some did.", {2, 12}),
     ],
@@ -68,6 +70,26 @@ def test_waves_named_reads_the_numbers(text: str, waves: set[int]) -> None:
         "migration waves 2. Also 5.",
         "migration wave 7. Affects 6 sites.",
         "migration waves 2 or 3",
+        "migration wave 2 or later",
+        "migration wave 2 or above",
+        "migration wave 2 and before",
+        "migration wave 2+",
+        "migration wave 2 and 12 members lost access",
+        "migration waves 2, 5 and 12 people are affected",
+        "Wave 8 is not affected",
+        "migration wave 3 and beyond",
+        "up to wave 5",
+        "up to and including wave 5",
+        "through wave 5",
+        "before wave 5",
+        "until workspace migration wave 5",
+        "all workspaces below wave 5",
+        "every workspace from wave 5",
+        "Migration wave 7: access lost. Wave 5 is fine.",
+        "Wave 8 isn't affected",
+        "all workspaces except wave 8",
+        "wave 8 is unaffected",
+        "Migration wave 2: access lost. Wave 8 was excluded.",
     ],
 )
 def test_waves_named_cannot_read(text: str) -> None:

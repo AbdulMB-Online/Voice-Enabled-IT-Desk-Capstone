@@ -274,6 +274,18 @@ async def test_send_offers_plain_text_when_the_text_is_blocked() -> None:
     )
 
 
+async def test_send_keeps_the_deadline_in_the_plain_text() -> None:
+    world, _ = await signed_in()
+    facts = await world.facts(deadline="16:30")
+    proposal = world.proposal(NOTE, "Note about 99887 things.")
+    await world.agree(NOTE)
+    await world.review(proposal)
+
+    result = await send(world, facts, proposal)
+
+    assert isinstance(result, Rebuild) and result.proposal.text.endswith("Needed by 16:30.")
+
+
 async def test_send_hands_off_when_the_plain_text_is_blocked_too() -> None:
     world, _ = await signed_in()
     facts, proposal = await ready(world, text="Added by the voice desk at the caller's request.")

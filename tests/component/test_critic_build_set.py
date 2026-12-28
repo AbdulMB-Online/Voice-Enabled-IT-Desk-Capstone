@@ -57,4 +57,4 @@ def test_every_article_reaches_a_model_whole(article_id: str) -> None:
 
 
 def test_every_kind_of_write_is_in_the_build_set() -> None:
-    assert {case(held) for held in WRITES} == {*WriteCase}
+    assert {case(held) for held in WRITES} == set(WriteCase)

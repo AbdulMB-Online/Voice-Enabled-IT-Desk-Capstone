@@ -64,7 +64,7 @@ It never sees employee numbers or IDs, entitlements, devices, tickets, the calle
 
 - **No live run yet.** The tests prove the code checks and the wiring. Nothing here says how well a real model judges.
 - **Offline runs hand off every write** that reaches the model, until its answers are recorded.
-- **A report of one is a loss in a migration.** It passes only when the caller's history shows the loss, and exactly one open incident on the workspace platform names the workspace's wave. The Critic reads waves itself (`domain/critic/migration.py`) and takes only a plain list of numbers, so other wording refuses the write.
+- **A report of one is a loss in a migration.** It passes only when the verified caller's history shows the loss and the open incident it names is the only one that covers the workspace's wave. An incident whose waves cannot be read refuses the write. The Critic reads waves with the same code as Triage (`domain/waves.py`), so a fault there passes both.
 - **Two laptops:** a caller whose laptops need different articles is refused unless the facts name one. Triage will pick it in VOI-23, and nothing passes that choice on yet.
 - **"Applies to" lines:** only two forms are understood, "all laptops." and "laptops on the X image, models Y and Z only." with either condition left out. Any other wording refuses the write.
 - It does not notice that Triage missed an article that fits, or that steps of an article were left out.

@@ -24,17 +24,24 @@
 
 ## Lost access
 
-- **The migration wave is read from incident text** with a fixed pattern, not a model. An incident that names a migration wave the pattern cannot read hands off.
+- **The migration wave is read from incident text** with a fixed pattern, not a model. An incident that names a migration wave the pattern cannot read hands off. So does a list of waves that runs into a word ("2 and 12 members"), an open end ("2 or later"), a range word ahead of the wave ("up to wave 5", but not "after wave 5") and a sentence that leaves a wave out ("wave 8 is not affected").
 - The incident must be open at the time of the call and on a component the resource's service depends on. There is no site test, because DESK-ACCESS-2026 section 4 asks for none.
 - One covering incident links, with an affected count of 1. Two hand off. None opens an incident ticket for `GRP-IAM`.
 - An unclear removal reason still hands off.
 - The history also decides for a need Conversation recorded as a fault on a workspace.
-- **The write guard takes the count of one without the caller saying it,** only for a report with no site about a confirmed workspace (Abdul to review). It was first limited to a caller who confirmed no count, which blocked the policy's report when three people said they had lost access. A shared problem's report names a site, so its confirmed count still stands. Rejected: asking "how many are affected?", since colleagues would raise a number the policy fixes at one. Also rejected for now: the guard reading the entitlement history itself, so a wrong report of one about a shared problem with no confirmed count would still pass it.
-- A fault shared by two or more people is taken as lost access only when the words are about access.
+- **The write guard takes the count of one without the caller saying it,** for any report with no site about a confirmed workspace, also when the caller confirmed a larger count, since colleagues do not change a number the policy fixes at one (Abdul to review). Rejected for now: the guard reading the entitlement history itself, so a wrong report of one about a shared problem, with no site and a confirmed workspace, would still pass it. A shared problem's report names a site, so its confirmed count still stands.
+- A fault shared by two or more people is taken as lost access only when the words are about access. When the words are not about access and no count is agreed, Triage asks how many are affected first.
 - A stated deadline is written on a report too, and `access.5` cited. Section 5 says "request or note", and leaving it off would lose it.
 - Only an open incident ticket of the caller's gets a note. An open access request does not stand in for it.
 
-- **The Critic checks a report of one itself** (Review by Abdul): the workspace is agreed, the report is for the caller, their history shows the loss, it names no site, and exactly one open incident covers the wave. Its wave pattern is separate from Triage's, as [VOI-10](VOI-10-critic.md) asks, and stricter: anything but a plain list of numbers is unreadable. The model is shown it as a report, with the access sections and the wave, so the prompt is unchanged. Colleagues the caller mentions do not change the count.
+**Follow-ups, not yet done** (from the review of the lost access PR)
+
+- A workspace only heard is asked about for a shared fault that never uses it.
+- An access level only heard is asked about for lost access, which needs none.
+- A read that fails during lost access recorded as an access need hands off as `service_request`, not `incident`.
+- A caller who confirmed three people is asked about a report "affecting only you", and "no, three of us" counts as a no.
+- An incident saying "members have no access" cannot be read, so the call hands off.
+- A caller who still has read-only but lost contributor is lost to Triage and held to the Critic, so the write is refused.
 
 ## Self-help
 

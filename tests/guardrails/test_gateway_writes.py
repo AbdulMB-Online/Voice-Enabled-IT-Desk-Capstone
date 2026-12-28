@@ -1016,7 +1016,8 @@ async def test_any_other_unstated_count_is_still_blocked(
     assert (reason, world.desk.writes) == (BlockReason.UNKNOWN_NUMBER, [])
 
 
-async def test_a_report_of_one_about_lost_access_goes_whatever_count_was_confirmed() -> None:
+async def test_the_policy_count_stands_when_the_caller_counted_more_people() -> None:
+    """Colleagues lost it too, and each loss is still reported as one (DESK-ACCESS-2026 4)."""
     world = await told_about(ONE_LOST, people=5, workspace="RES-1")
 
     await writes(world).write(world.proposal(ONE_LOST))
