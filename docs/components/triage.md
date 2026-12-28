@@ -49,7 +49,7 @@ Both are answered before identity, and neither reads a record.
 | Exactly one with the same symptom | `link_incident`, owned by the incident's group. Rules `triage.2`, `triage.3` |
 | None, or only different symptoms | `open_incident`, owned by the service's group. Rules `triage.2`, `triage.4` |
 | Two with the same symptom, `unsure` with no match, or a component that did not load | A handoff with `CANNOT_DECIDE` |
-| The model failed | A handoff with `CANNOT_DECIDE` |
+| The model failed | A handoff with `DEPENDENCY_DOWN` |
 
 ## What a refusal looks like
 
@@ -57,7 +57,7 @@ Both are answered before identity, and neither reads a record.
 |---|---|---|
 | Caller not verified, not the requester or a registered delegate, an unknown requester or a delegate's unknown employee number, a ticket reference that does not exist, or a guard blocked the read | `NOT_AUTHORIZED` | `Q-APP-FOLLOWUP` |
 | The caller's own tickets or the workspace not found | `RECORD_NOT_FOUND` | `Q-APP-FOLLOWUP` |
-| The service could not be reached | `DEPENDENCY_DOWN` | `Q-APP-FOLLOWUP` |
+| The service or the Triage models could not be reached | `DEPENDENCY_DOWN` | `Q-APP-FOLLOWUP` |
 | A rule is blocked (policy not in force, or a section reworded) | `CANNOT_DECIDE` | `Q-APP-FOLLOWUP` |
 | Access lost with no owner decision, already held, or an unreadable history | `CANNOT_DECIDE` | `Q-APP-FOLLOWUP` |
 

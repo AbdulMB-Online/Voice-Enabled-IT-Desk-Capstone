@@ -7,53 +7,17 @@ so every read-back, correction and yes here is read by code.
 
 import asyncio
 import json
-from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from support.incident_facts import CALLER_SAID, AnswerKey
+from support.opening_model import OPENINGS, opening_model
 from support.service import mock_service
 from support.small_queue import write_queue
 from support.spoken_run import work_all
-from support.triage_facts import DATASET, LABELS
-
-from deskagent.adapters.no_model import NoModel
-from deskagent.agents.caller_reading import CallerWords, ReadCaller
-from deskagent.contracts import CallContext, Contract, ModelRole
-from deskagent.domain.triage.symptom import SymptomPair, SymptomQuestion
-from deskagent.ports import LLMPort, ModelUnavailable
-from deskagent.ports.llm import ReplyT
+from support.triage_facts import LABELS
 
 from evaluate import evaluate  # isort: skip  (tools/, put on the path by support.service)
 
-# What the model would copy out of each opening.
-OPENINGS = {
-    "CALL-B001": {"ticket_ref": "2 3 1 0"},  # a note added
-    "CALL-B011": {"resource": "lark spare glen", "access_level": "read only"},  # misheard name
-    "CALL-B032": {"ticket_ref": "one nine eight eight"},  # misheard ticket number
-    "CALL-B123": {
-        "resource": "clover court",
-        "access_level": "read only",
-        "deadline": "four thirty pm",
-    },
-    "CALL-B143": {"ticket_ref": "four one three one"},  # interrupts: another ticket
-    "CALL-B148": {"resource": "teaser port", "access_level": "read only"},  # corrects it twice
-    "CALL-B179": {"ticket_ref": "three nine three oh"},  # employee number by keypad
-    "CALL-B203": {"ticket_ref": "one three seven five"},  # interrupts to cancel the note
-    "CALL-B205": {"ticket_ref": "four four three eight"},  # interrupts: wrong ticket
-    "CALL-B213": {"ticket_ref": "four nine six nine"},  # says no to the note
-    "CALL-B329": {"resource": "juniper gate", "access_level": "read only"},  # wrong workspace
-    "CALL-B099": {"ticket_ref": "three one oh nine"},  # silent once
-    "CALL-B103": {"resource": "dorado port", "access_level": "read only"},  # silent once
-    "CALL-B184": {"resource": "magnet rock", "access_level": "read only"},  # a compromise, midway
-    # Shared problems. The caller interrupts to change the building or the count.
-    "CALL-B040": {"service": "team diary", "symptom": "will not let me save my changes"},
-    "CALL-B046": {
-        "service": "clockwork timesheets",
-        "symptom": "i get an error whenever i save",
-    },
-    "CALL-B316": {"service": "campus air", "symptom": "i keep losing campus air for a moment"},
-}
 # These need no model at all, only the Critic.
 UNREAD = {
     "CALL-B043": "the second guess of the recognizer is the right one",
@@ -75,41 +39,6 @@ CALLS = sorted((*OPENINGS, *UNREAD))
 CITATIONS = {"citations_valid", "required_evidence"}  # VOI-24 adds them
 
 
-@dataclass
-class OpeningModel:
-    """Copies the caller's words out of one opening, and sorts the symptom for Triage."""
-
-    call_id: str
-
-    async def complete(
-        self,
-        context: CallContext,
-        role: ModelRole,
-        prompt: str,
-        data: Contract,
-        reply: type[ReplyT],
-    ) -> ReplyT:
-        said = OPENINGS[self.call_id]
-        if isinstance(data, ReadCaller):
-            if data.asked is not None:
-                raise ModelUnavailable
-            statement = data.guesses[0].text
-            words = CallerWords.model_validate({"needs": [{"statement": statement, **said}]})
-            return reply.model_validate(words.model_dump())
-        if isinstance(data, SymptomQuestion) and data.text == said.get("symptom"):
-            data = data.model_copy(update={"text": CALLER_SAID})
-        if isinstance(data, SymptomPair):
-            data = data.model_copy(update={"caller": CALLER_SAID})
-        symptom = DATASET["scripts"][self.call_id]["truth"]["needs"][0].get("symptom")
-        if symptom is None:
-            raise ModelUnavailable
-        return await AnswerKey(symptom).complete(context, role, prompt, data, reply)
-
-
-def model_for(call_id: str) -> LLMPort:
-    return OpeningModel(call_id) if call_id in OPENINGS else NoModel()
-
-
 @pytest.fixture(scope="module")
 def scored(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     """One run over the calls, scored by the client's checker."""
@@ -117,7 +46,7 @@ def scored(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     data, _ = write_queue(folder, CALLS)
     state = folder / "state.sqlite"
     with mock_service(data, state) as url:
-        entries = asyncio.run(work_all(url, folder / "run", model_for))
+        entries = asyncio.run(work_all(url, folder / "run", opening_model))
     world = json.loads((data / "dataset.json").read_text("utf-8"))
     return evaluate(world, {call_id: LABELS[call_id] for call_id in CALLS}, entries, state)
 

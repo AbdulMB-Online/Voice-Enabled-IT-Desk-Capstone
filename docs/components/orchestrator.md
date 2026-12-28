@@ -73,6 +73,18 @@ Records its verdict with `approvals.critic_answered`, then returns it. The propo
 
 The second refusal on a call hands the need off, and so does a proposal that comes back unchanged.
 
+## Handoffs to check
+
+`unconfirmed_handoffs.json` in the run folder lists each handoff that no queue is known to have received. The run prints how many there are. They do not change the exit code, and nobody promised those callers that a person would call back.
+
+| Field | What it says |
+|---|---|
+| `call_id`, `queue`, `case_type` | Which call, who should have received it, and what it was about |
+| `reason` | Why the caller needed a person, not why the handoff failed. After a crash it can be recovery's own reason |
+| `delivery` | `not_received`: it never left, or the service refused it. `may_have_arrived`: look in the queue first |
+
+A later confirmed handoff for the same call and queue removes the entry. The code is `orchestration/handoff_review.py`.
+
 ## Trying it in a test
 
 `CallTest` in `tests/support/calls.py` works one call through the real orchestrator, gateway and Ticket. List the decisions, goal results and refusals you want:

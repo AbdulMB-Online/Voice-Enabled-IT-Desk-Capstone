@@ -23,6 +23,7 @@ from deskagent.orchestration.queue_runner import QueueAlreadyWorked
 from deskagent.ports import PortError, RunFolderError
 from deskagent.settings import ConfigError, Settings, load_settings
 
+UNCONFIRMED = "unconfirmed_handoffs.json"  # in the run folder
 EXIT_UNFINISHED = 1  # a call has no result or is still open, or --out could not be written
 EXIT_BAD_CONFIG = 2  # nothing was worked
 EXIT_STOPPED = 130  # Ctrl-C, as a shell reports it
@@ -128,6 +129,8 @@ def _run(settings: Settings, arguments: argparse.Namespace) -> int:
     print(f"calls: {len(report.entries)}")
     print(f"handed off after an interruption: {len(report.interrupted)}")
     print(f"unfinished: {len(report.unfinished)}")
+    to_check = worked.unconfirmed
+    print(f"handoffs to check: {f'{to_check}, listed in {UNCONFIRMED}' if to_check else 'none'}")
     print(f"stand-ins: {', '.join(sorted(DeskTeam.stand_ins)) or 'none'}")
     _print_model_use(worked.models)
     _print_history(worked.history)
@@ -152,7 +155,9 @@ def _print_history(history: RunHistory) -> None:
         print("history: complete")
         return
     lost = ", ".join(f"{count} {what}" for what, count in history.lost.items())
-    reasons = ([f"lost {lost}"] if lost else []) + list(history.notes)
+    reasons = ([f"lost {lost}"] if lost else []) + list(history.notes + history.to_finish)
+    if history.to_finish:
+        reasons.append("to add what is missing, use --recover with the same --run-dir")
     print(f"history: INCOMPLETE: {'; '.join(reasons)}")
 
 

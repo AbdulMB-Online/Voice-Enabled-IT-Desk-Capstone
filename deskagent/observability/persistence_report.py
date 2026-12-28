@@ -20,6 +20,7 @@ class RunHistory(BaseModel):
     complete: bool
     lost: dict[str, int]
     notes: tuple[str, ...]
+    to_finish: tuple[str, ...] = ()  # gaps that running it again with --recover can close
 
 
 class PersistenceReport:
@@ -31,6 +32,7 @@ class PersistenceReport:
         self.run_id = held.run_id if held is not None else uuid4().hex
         self._lost: Counter[str] = Counter(held.lost if held is not None else {})
         self._notes: list[str] = list(held.notes) if held is not None else []
+        self._to_finish: list[str] = []  # found out again by each recovery, so not from `held`
         self._keeping = True
         if held is None:
             return
@@ -56,12 +58,17 @@ class PersistenceReport:
         if reason not in self._notes:
             self._notes.append(reason)
 
+    def left_to_finish(self, reason: str) -> None:
+        """A gap that is not a loss: a recovery can still close it."""
+        self._to_finish.append(reason)
+
     def history(self, *, finished: bool) -> RunHistory:
         return RunHistory(
             run_id=self.run_id,
             storage=self.storage,
             finished=finished,
-            complete=finished and not self._lost and not self._notes,
+            complete=finished and not (self._lost or self._notes or self._to_finish),
             lost=dict(sorted(self._lost.items())),
             notes=tuple(self._notes),
+            to_finish=tuple(self._to_finish),
         )

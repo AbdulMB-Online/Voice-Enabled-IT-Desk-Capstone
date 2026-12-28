@@ -3,21 +3,33 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from datetime import datetime
 from typing import Any
 
 import psycopg
 import pytest
+from support.missed import MissedInMemory
 from support.resilience import read_settings
 from support.timing import ManualTimer, ScriptedChance
 
-from deskagent.adapters.postgres.database import Database
+from deskagent.adapters.postgres.database import Database, StatementRefused
+from deskagent.contracts import CallId, CallRecord, CaseSignature, CaseType, Outcome
 from deskagent.observability.persistence_report import PersistenceReport
-from deskagent.ports import StoreConflict, StoreUnavailable
+from deskagent.ports import MissedCall, StoreConflict, StoreUnavailable
 from deskagent.settings import BreakerRules
 
 RULES = BreakerRules(failures_in_a_row=2, window=20, failure_rate=0.5, open_seconds=30)
 Work = Callable[[Any], Awaitable[str]]
+MISSED = MissedCall(
+    record=CallRecord(
+        call_id=CallId("CALL-1"),
+        started_at=datetime(2026, 9, 3, 13, 4),
+        signature=CaseSignature(
+            case_type=CaseType.INCIDENT, outcome=Outcome.OPEN_INCIDENT, resolved=False
+        ),
+    )
+)
 
 
 class Scripted:
@@ -28,6 +40,7 @@ class Scripted:
         self.sent = 0
         self.timer = ManualTimer()
         self.report = PersistenceReport("postgres")
+        self.missed = MissedInMemory()
         self.database = Database(
             self.connect,
             operations=read_settings(attempts=3, deadline=deadline, base=0.05, cap=0.5),
@@ -35,6 +48,7 @@ class Scripted:
             timer=self.timer,
             chance=ScriptedChance(),
             persistence=self.report,
+            missed=self.missed,
         )
 
     @asynccontextmanager
@@ -49,6 +63,9 @@ class Scripted:
 
     async def save(self) -> str:
         return await self.database.run("step", self.work)
+
+    async def save_or_keep_for_later(self) -> str:
+        return await self.database.run("call_record", self.work, MISSED)
 
 
 LOST = psycopg.OperationalError("server closed the connection")
@@ -95,6 +112,54 @@ async def test_database_a_read_that_fails_is_not_counted_as_lost() -> None:
     assert (scripted.report.keeping, scripted.report.history(finished=True).lost) == (False, {})
 
 
+async def test_database_saves_what_it_missed_for_later() -> None:
+    scripted = Scripted(*[LOST] * 3)
+
+    with pytest.raises(StoreUnavailable):
+        await scripted.save_or_keep_for_later()
+
+    assert scripted.missed.entries() == ((MISSED,), 0)
+
+
+async def test_database_what_was_saved_for_later_is_not_counted_as_lost() -> None:
+    scripted = Scripted(*[LOST] * 3)
+
+    with pytest.raises(StoreUnavailable):
+        await scripted.save_or_keep_for_later()
+
+    assert scripted.report.history(finished=True).lost == {}
+
+
+async def test_database_what_could_not_be_saved_for_later_either_is_lost() -> None:
+    scripted = Scripted(*[LOST] * 3)
+    scripted.missed.full = True
+
+    with pytest.raises(StoreUnavailable):
+        await scripted.save_or_keep_for_later()
+
+    assert scripted.report.history(finished=True).lost == {"call_record": 1}
+
+
+async def test_database_saving_for_later_is_not_keeping_records() -> None:
+    """Private work still stops: a file in the run folder is not the record the desk must keep."""
+    scripted = Scripted(*[LOST] * 3)
+
+    with pytest.raises(StoreUnavailable):
+        await scripted.save_or_keep_for_later()
+
+    assert scripted.report.keeping is False
+
+
+@pytest.mark.parametrize("errors", [(), (StoreConflict(),)], ids=["kept", "conflict"])
+async def test_database_what_it_answered_is_not_saved_for_later(errors: tuple[Any, ...]) -> None:
+    scripted = Scripted(*errors)
+
+    with suppress(StoreConflict):
+        await scripted.save_or_keep_for_later()
+
+    assert scripted.missed.entries() == ((), 0)
+
+
 async def test_database_an_answer_after_an_outage_means_records_are_kept_again() -> None:
     scripted = Scripted(*[LOST] * 3)
     with pytest.raises(StoreUnavailable):
@@ -126,7 +191,7 @@ async def test_database_a_conflict_is_an_answer() -> None:
 async def test_database_a_statement_it_refuses_is_not_repeated() -> None:
     scripted = Scripted(psycopg.errors.UndefinedTable("relation is missing"))
 
-    with pytest.raises(StoreUnavailable):
+    with pytest.raises(StatementRefused):
         await scripted.save()
 
     assert scripted.sent == 1

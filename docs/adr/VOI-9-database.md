@@ -37,7 +37,7 @@
 
 **Follow-ups**
 
-- **VOI-11:** write what the database missed to a JSONL file, and replay it when it is back. Until then it is counted and lost.
+- **VOI-11:** write what the database missed to a JSONL file, and replay it when it is back. Until then it is counted and lost. (Done: [VOI-11](VOI-11-degraded-paths.md).)
 - **The `history` command** of the build plan, `deskagent.cli history --service --symptom --image`, is its own deliverable. It is listed in `PLAN.md`. The query behind it, `similar_cases`, is built. It finds nothing yet, because the orchestrator does not put the service, symptom or laptop image in a call record.
 - **VOI-17** adds the notifier's outbox, **VOI-25** records incident signals, and **VOI-28** needs a way to list the whole graph.
 

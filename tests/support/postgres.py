@@ -20,8 +20,9 @@ from deskagent.adapters.postgres import OpenStores, init_database, open_stores
 from deskagent.adapters.postgres.database import Connect, Connection
 from deskagent.contracts import RunInfo
 from deskagent.observability.persistence_report import PersistenceReport
-from deskagent.ports import StorePorts
+from deskagent.ports import MissedHistory, StorePorts
 from deskagent.settings import DatabaseSettings
+from support.missed import MissedInMemory
 from support.resilience import breaker_settings, read_settings
 from support.stores import INFO
 from support.timing import ManualTimer, ScriptedChance
@@ -86,6 +87,7 @@ async def stores_for(
     outages: Outages | None = None,
     persistence: PersistenceReport | None = None,
     recover: bool = False,
+    missed: MissedHistory | None = None,
 ) -> AsyncIterator[OpenStores]:
     async with open_stores(
         settings,
@@ -96,14 +98,19 @@ async def stores_for(
         chance=ScriptedChance(),
         persistence=persistence or PersistenceReport("postgres"),
         between=(outages or Outages()).between,
+        missed=missed or MissedInMemory(),
     ) as opened:
         yield opened
+
+
+def ports(opened: OpenStores) -> StorePorts:
+    return opened.ports(MemoryJournal(Outage()))
 
 
 class PostgresHarness:
     def __init__(self, opened: OpenStores, outages: Outages) -> None:
         self._outages = outages
-        self.ports: StorePorts = opened.ports(MemoryJournal(Outage()))
+        self.ports: StorePorts = ports(opened)
 
     def go_down(self) -> None:
         self._outages.down = True

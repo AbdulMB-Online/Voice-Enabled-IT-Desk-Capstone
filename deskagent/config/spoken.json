@@ -62,7 +62,7 @@
     "route_specialist": "Your ticket is {reference}."
   },
   "nothing_changed": "I have not changed anything.",
-  "passed_on": "I have passed this to a person, who will follow up with you.",
+  "passed_on": "I have passed this to a person, who will follow up with you. You can also carry on in the employee support app.",
   "passed_to_security": "I have passed this to the security team, who will contact you.",
   "not_passed_on": "I could not pass this on. Please carry on in the employee support app.",
   "next_owner": "The next step is with {owner}.",

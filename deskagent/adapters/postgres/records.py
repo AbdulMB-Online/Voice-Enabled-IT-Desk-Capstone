@@ -13,7 +13,7 @@ from deskagent.contracts import (
     ServiceId,
     SiteId,
 )
-from deskagent.ports import StoreConflict
+from deskagent.ports import MissedCall, MissedEntry, MissedStep, StoreConflict
 
 _SAVE_STEP = """
 INSERT INTO resolution_step (run_id, call_id, seq, step) VALUES (%s, %s, %s, %s::jsonb)
@@ -76,7 +76,7 @@ class PostgresRecords:
             if held is None or ResolutionStep.model_validate_json(held[0]) != step:
                 raise StoreConflict
 
-        await self._database.run("step", work)
+        await self._database.run("step", work, MissedStep(call_id=call_id, step=step))
 
     async def save_call(self, record: CallRecord) -> None:
         case = record.signature
@@ -90,6 +90,7 @@ class PostgresRecords:
             case.device_image,
             list(record.references),
             record.model_dump_json(),
+            missed=MissedCall(record=record),
         )
 
     async def add_signal(self, signal: IncidentSignal) -> None:
@@ -137,11 +138,13 @@ class PostgresRecords:
         rows = await self._rows(_SIGNALS, service_id, site_id, symptom_code, since, until)
         return tuple(IncidentSignal.model_validate_json(signal) for (signal,) in rows)
 
-    async def _save(self, keeps: str, statement: str, *values: object) -> None:
+    async def _save(
+        self, keeps: str, statement: str, *values: object, missed: MissedEntry | None = None
+    ) -> None:
         async def work(connection: Connection) -> None:
             await connection.execute(statement.encode(), (self._run_id, *values))
 
-        await self._database.run(keeps, work)
+        await self._database.run(keeps, work, missed)
 
     async def _rows(self, query: str, *values: object) -> list[Any]:
         async def work(connection: Connection) -> list[Any]:
