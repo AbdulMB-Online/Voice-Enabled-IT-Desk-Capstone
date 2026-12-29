@@ -20,6 +20,7 @@ from deskagent.contracts import (
     IdentityResult,
     LookupStep,
     NeedEnding,
+    NoInputEvent,
     Outcome,
     QueueId,
     RecordKind,
@@ -182,6 +183,8 @@ class Orchestrator:
         return agents
 
     async def _resolve(self, call: OpenCall, agents: CallAgents, opening: CallOpening) -> None:
+        if opening.events and all(isinstance(event, NoInputEvent) for event in opening.events):
+            raise CallCannotGoOn(HandoffReason.NO_RESPONSE)  # a live caller who never spoke
         call.budget.step()
         facts = await agents.conversation.open(opening)
         await CallWork(call, agents, facts).run()
