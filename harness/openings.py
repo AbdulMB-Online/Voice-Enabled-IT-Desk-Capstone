@@ -67,6 +67,10 @@ def _print(scores: Scores, held: Mapping[str, Any], *, totals: bool) -> None:
         print(f"  {detail:<13}{right} of {expected}")
     print(f"answered by:   {models['answered'] or 'no model'}")
     print(f"not recorded:  {models['not_recorded']}")
+    failed = models["unanswered"] - models["not_recorded"]
+    print(f"failed:        {failed} requests got no usable answer, scored as missed")
+    not_started = sum(read is None for read in held["calls"].values())
+    print(f"not started:   {not_started} calls, scored as missed")
     if held["late"]:
         print(f"too late:      {held['late']} answers that a call would not have waited for")
     if totals:

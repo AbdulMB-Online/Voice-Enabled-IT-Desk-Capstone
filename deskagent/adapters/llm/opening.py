@@ -44,7 +44,6 @@ from deskagent.resilience.breaker import Breaker
 from deskagent.resilience.cooldown import Cooldown
 from deskagent.resilience.events import ResilienceListener
 from deskagent.settings import (
-    AzureSettings,
     ConfigError,
     Effort,
     Mode,
@@ -120,12 +119,13 @@ async def open_one_model(
     Raises ConfigError or ModelsNotReady when the model cannot be used.
     """
     prompts = PromptBook.load()
-    held = dict(load_recordings(folder))
+    chosen = settings.models.roles.of(role).models[place]
+    name = _name(settings, chosen.provider, chosen.model)
+    held = dict(load_recordings(folder, model=name))
     replay = RecordedLLM(RequestBook(prompts), held, report)
     if settings.mode is Mode.OFFLINE:
         yield replay
         return
-    chosen = settings.models.roles.of(role).models[place]
     recorder = _recorder(folder, held)
     async with _connected(settings, [(chosen.provider, chosen.model)]) as models:
         (model,) = models.values()
@@ -183,7 +183,7 @@ async def _connected(
         models: dict[tuple[Provider, str], _Model] = {}
         for provider, model in choices:
             if provider is Provider.AZURE:
-                models[provider, model] = _on_azure(http, settings.azure, model)
+                models[provider, model] = _on_azure(http, settings, model)
         on_bedrock = [model for provider, model in choices if provider is Provider.BEDROCK]
         if on_bedrock:
             client = await asyncio.to_thread(  # finding AWS credentials may wait on a network
@@ -193,19 +193,26 @@ async def _connected(
                 unattended=settings.mode is Mode.DEPLOYED,
             )
             for model in on_bedrock:
-                name = f"{Provider.BEDROCK.value}.{model}"
+                name = _name(settings, Provider.BEDROCK, model)
                 models[Provider.BEDROCK, model] = _Model(name, BedrockProvider(client, model))
         yield models
 
 
-def _on_azure(http: httpx2.AsyncClient, settings: AzureSettings, size: str) -> _Model:
-    endpoint, key = settings.endpoint_for(size), settings.key_for(size)
+def _name(settings: Settings, provider: Provider, model: str) -> str:
+    """What logs, traces and recordings call it."""
+    if provider is Provider.AZURE:
+        model = settings.azure.deployment(model).model
+    return f"{provider.value}.{model}"
+
+
+def _on_azure(http: httpx2.AsyncClient, settings: Settings, size: str) -> _Model:
+    azure = settings.azure
+    endpoint, key = azure.endpoint_for(size), azure.key_for(size)
     if endpoint is None or key is None:
         raise ConfigError("no Azure endpoint or key")  # the settings already refuse this
-    chosen = settings.deployment(size)
     client = azure_client(http, str(endpoint), key)
-    name = f"{Provider.AZURE.value}.{chosen.model}"
-    return _Model(name, AzureProvider(client, chosen.deployment))
+    provider = AzureProvider(client, azure.deployment(size).deployment)
+    return _Model(_name(settings, Provider.AZURE, size), provider)
 
 
 async def _check(settings: Settings, models: _Models, prompts: PromptBook) -> ModelCheck:

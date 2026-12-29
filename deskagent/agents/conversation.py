@@ -54,6 +54,15 @@ from deskagent.domain.conversation.said import (
 from deskagent.ports import AgentPorts, LLMPort, ModelRefused, ModelUnavailable, ReplyDidNotFit
 
 # Words of a request. A statement with one is kept, even if it also holds the answer.
+# Said of any trouble, so they do not tell one problem from another.
+_ANY_TROUBLE = frozenset(
+    {"keeps", "keep", "getting", "wont", "will", "cannot", "cant", "stopped", "working", "work"}
+    | {"doesnt", "does", "isnt", "still", "again", "always", "broken", "down", "fails", "failing"}
+    | {"failed", "problem", "issue"}
+)
+_DEVICE = frozenset({"laptop", "computer", "machine", "pc", "desktop"})
+_SOMETHING_ELSE = frozenset({"access", "service", "workspace"})  # filler, except in a problem
+_SAME_LETTERS = 4  # "freezes" and "freezing"
 _ASKING = frozenset(
     {"also", "want", "wanted", "need", "help", "request", "ticket", "status", "update", "problem"}
     | {"issue", "access", "cant", "broken", "down"}
@@ -283,7 +292,7 @@ class Conversation:
         """
         about, new = words.details(), words.needs
         if need_number is None:
-            if new and self._is_the_answer(words, asked, read):
+            if new and self._adds_nothing(facts, words, asked, read):
                 new = new[1:]
         elif new and not await self._is_another(
             context, facts, new[0], guesses, asked, need_number, read
@@ -310,20 +319,34 @@ class Conversation:
         later = CallerWords(needs=new)
         return _Merged(await self._add(context, facts, later, guesses, turn), answer)
 
-    def _is_the_answer(self, words: CallerWords, asked: Slot, read: Reading | None) -> bool:
-        """Whether the first need, with no detail of its own, is only the answer to our question.
+    def _adds_nothing(
+        self, facts: CallFacts, words: CallerWords, asked: Slot, read: Reading | None
+    ) -> bool:
+        """Whether the first need is only the answer to our question, or a problem we know.
 
-        It is about our question unless the answer is known and the need does not hold it, or it
-        tells of trouble.
+        With no detail of its own it is about our question, unless the answer is known and the
+        need does not hold it, or it tells of trouble.
         """
         first = words.needs[0]
         phrase = dict(words.details()).get(asked)
         answer = set(pieces(phrase)) if phrase else set(read.used if read else ())
         said = set(pieces(first.statement))
         spoken = f" {' '.join(pieces(first.statement))} "
-        if any(f" {sign} " in spoken for sign in self._settings.trouble_signs):
+        trouble = any(f" {sign} " in spoken for sign in self._settings.trouble_signs)
+        if (trouble or {"broken", "down"} & said) and self._is_told_again(facts, first, answer):
+            return True
+        if trouble:
             return False
         return not first.details() and answer <= said and not _ASKING & (said - answer)
+
+    def _is_told_again(self, facts: CallFacts, need: NeedWords, answer: set[str]) -> bool:
+        """Whether it tells of a problem we have, in no word that could mean another one."""
+        if not facts.needs or not {slot for slot, _ in need.details()} <= {Slot.SYMPTOM}:
+            return False
+        ordinary = (self._settings.reply_words - _SOMETHING_ELSE) | _ANY_TROUBLE
+        telling = set(pieces(need.statement)) - answer - ordinary
+        known = {word[:_SAME_LETTERS] for each in facts.needs for word in pieces(each.statement)}
+        return all(word[:_SAME_LETTERS] in known for word in (telling - _DEVICE) or telling)
 
     async def _completed(
         self, context: CallContext, facts: CallFacts, reading: Reading, need_number: int | None

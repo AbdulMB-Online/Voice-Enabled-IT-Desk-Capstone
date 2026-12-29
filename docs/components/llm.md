@@ -95,14 +95,14 @@ uv run python -m harness openings --mode live --model first --yes    # sends the
 uv run python -m harness openings --mode offline --model first       # scores what is recorded, free
 ```
 
-`--model backup` does the same for the backup, which must pass on its own. Each call is started on a scratch service, its opening is read, and nothing else happens. If a run stops halfway, start it again: only what is missing is asked. Settings are under `models.recording`.
+`--model backup` does the same for the backup, which must pass on its own. Each call is started on a scratch service, its opening is read, and nothing else happens. If a run stops halfway, start it again: only what is missing is asked. An answer recorded from another model is never used. Settings are under `models.recording`.
 
 | Model | Recorded in |
 |---|---|
 | `first` | `evals/recordings`, which offline runs replay |
 | `backup` | `evals/recordings/backup`, which they do not |
 
-The result lists every miss as `wrong`, `missed` or `check` (probably misheard, so look at the call). It also counts answers that came later than a call would wait. Both clouds need a sign-in in the environment, even to ask one.
+The result lists every miss as `wrong`, `missed` or `check` (probably misheard, so look at the call). It also counts answers that came later than a call would wait, requests that failed and calls that could not start. The last two are scored as missed, so look at them before blaming the model. Both clouds need a sign-in in the environment, even to ask one.
 
 **After a prompt change,** also run openings held back from the build set, and look only at the totals. Never read their wording.
 

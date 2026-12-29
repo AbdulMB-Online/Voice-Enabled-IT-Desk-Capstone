@@ -77,16 +77,32 @@ _ONLY_A_NUMBER = re.compile(
     r"(?: (?:now|so far|i think|please|thanks))*"
 )
 _OF_US = re.compile(r"(?<! or )(?<! to )\b(\d+) of us\b")  # not "two or three of us"
-# "Two of us and three others" is five. Not when more is said about the others: "who are fine".
+# "Two of us and three others" is five, but only when what follows leaves no doubt about them.
 _MORE = r"\d+ (?:others?|more(?: people)?|colleagues?|coworkers?)\b"
 _THE = r"(?:(?:the|another) )?"
 _GROUP_AND_OTHERS = re.compile(
-    rf"\b\d+ of us (?:and|plus) {_THE}{_MORE}(?! (?:who|that|which|are|is|were|but|or)\b)"
-    rf"|\b{_MORE} (?:and|plus) {_THE}\d+ of us\b"
+    rf"\b\d+ of us (?:and|plus) {_THE}{_MORE}|\b{_MORE} (?:and|plus) {_THE}\d+ of us\b"
 )
+_SMALL_WORDS = r"(?: (?:here|now|too|also|as well|today|please|thanks|thank you))*"
+_AFFECTED_TOO = re.compile(
+    rf"{_SMALL_WORDS}(?:(?: (?:are|were))?(?: all)? (?:affected"
+    r"|(?:with|have|has|having|seeing|getting) (?:it|this|that|the same)"
+    r"(?: (?:problem|issue|trouble|fault|error|thing))?"
+    rf"|(?:cant|cannot) (?:get|open|use|reach|log|sign|connect|print)\b.*){_SMALL_WORDS})?"
+)
+_SPARED = re.compile(
+    r"\b(?:fine|ok|okay|unaffected|not|arent|isnt|dont|doesnt|havent|hasnt|never|maybe|might"
+    r"|possibly|think|except|but|or)\b"
+)
+_FINE_BEFORE = re.compile(r"\b(?:fine|unaffected)\b")
 _PEOPLE = r"\d+ (?:others?|more|colleagues?|coworkers?|people|persons?|users?|staff)\b"
 _MAYBE_MORE = re.compile(
     rf"\bof us (?:and|plus) (?:\w+ ){{0,3}}{_PEOPLE}|\b{_PEOPLE} (?:and|plus) (?:\w+ )?\d+ of us\b"
+)
+_OTHERS_ARE_FINE = re.compile(
+    rf"\b{_PEOPLE} (?:(?:who|that) )?(?:(?:are|is|seem|look) )?(?:all )?"
+    r"(?:fine|ok|okay|unaffected|(?:not|arent|isnt) (?:affected|having|seeing|getting)"
+    r"|(?:dont|do not) have)\b"
 )
 _CALLER = re.compile(r"\b(?:me|myself|i|im)\b")
 
@@ -222,6 +238,8 @@ def affected_count(text: str) -> int | None:
     if len(numbers) > 1 or numbers[0] == 0 or alone:
         return None
     if _OTHERS.search(figures):
+        if _OTHERS_ARE_FINE.search(figures):
+            return None
         return numbers[0] + 1 if _CALLER.search(figures) else None
     stated = _EVERYONE.search(figures) or _ONLY_A_NUMBER.fullmatch(figures)
     return numbers[0] if stated else None
@@ -231,9 +249,16 @@ def _group(figures: str, of_us: int) -> int | None:
     """The whole group, whatever other numbers were said, unless more people were added to it."""
     added = _GROUP_AND_OTHERS.search(figures)
     numbers = re.findall(r"\d+", figures)
-    if added is not None and len(numbers) == 2:
+    if added is not None and len(numbers) == 2 and _all_affected(figures, added):
         return sum(map(int, numbers))
     return None if _MAYBE_MORE.search(figures) else of_us
+
+
+def _all_affected(figures: str, added: re.Match[str]) -> bool:
+    before, after = figures[: added.start()], figures[added.end() :]
+    if _FINE_BEFORE.search(before) or _SPARED.search(after):
+        return False
+    return _AFFECTED_TOO.fullmatch(after) is not None
 
 
 def count_denied(before: str) -> bool:

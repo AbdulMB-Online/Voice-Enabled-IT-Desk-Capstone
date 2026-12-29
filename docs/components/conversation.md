@@ -116,7 +116,7 @@ A failed lookup raises a `PortError` and changes nothing. A model that is down, 
 | `service` when the caller names a workspace | Both are recorded. Its runners-up are under `resource` |
 | `employee_id`, `principal` by number | A number the directory knows. A less likely guess is not used once a likelier one ruled a number out |
 | `ticket_ref` | The digits with `ticket_prefix`, from `minimum_ticket_digits` to `maximum_ticket_digits` of them. A year is not a reference. Conversation cannot check that the ticket exists |
-| `scope` | People affected, counting the caller. "The two of us and three others" is 5, and unclear if it is not certain that the others are affected. A number that is not about people, such as a floor, or that the caller denies ("not ten people"), is unclear |
+| `scope` | People affected, counting the caller. "The two of us and three others" is 5, and unclear unless nothing else is said about the others, or that they are affected too ("have the same problem"). So is "me and three others who are fine". A number that is not about people, such as a floor, or that the caller denies ("not ten people"), is unclear |
 | `deadline` | A time with am, pm or noon. A range, or "after three pm", is unclear. So is a time in the same clause as another day ("three pm tomorrow"), because the facts hold no day. The day the call started, by weekday or date, is today |
 | `worked_before` | Yes or no, or words such as "it worked yesterday". Unclear if the yes or no is about the fault ("no, this has never happened before"), if the two disagree, or if there is doubt before the answer or directly on it. "No idea what happened" is not about the answer |
 | `symptom` | The caller's words, unless they only say "I don't know" |
@@ -162,7 +162,7 @@ Each of these stays because the caller is asked again or hears a read-back, unle
 - "No, I never had this before" is read as never having worked: "this" may be the fault or the access.
 - Six build-set names are misheard as another real one, or two buildings are said: workspaces in B043, B224, B287, B319 and B343, and the building in B186. The read-back puts them right.
 - Comparing a very long symptom takes up to 0.8 s and holds up other calls meanwhile. `maximum_detail_words` limits it.
-- A known problem mentioned again without its workspace or service ("it's still freezing") becomes a new need.
+- A known problem mentioned again without its workspace or service ("it's still freezing") becomes a new need, unless it is said along with a location in words we already have for it. One new word ("the screen is broken") keeps it as a new need.
 - "As soon as possible" and "tomorrow" are not clock times, so the caller is asked again.
 - A name search stops after `maximum_searches` lookups for one reply (40). Build-set answers need 16 at most.
 - Extra details inside a symptom, or a head count beside a deadline, are not picked up, so the caller is asked again.

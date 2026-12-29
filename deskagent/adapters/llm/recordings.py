@@ -38,8 +38,8 @@ class Recording(BaseModel):
     reply: dict[str, Any]
 
 
-def load_recordings(folder: Path) -> Mapping[str, Recording]:
-    """Every recording by its key. A later line replaces an earlier one."""
+def load_recordings(folder: Path, *, model: str | None = None) -> Mapping[str, Recording]:
+    """Every recording, or those of one model, by key. A later line replaces an earlier one."""
     held: dict[str, Recording] = {}
     for file in sorted(folder.glob("*.jsonl")):
         try:
@@ -51,7 +51,8 @@ def load_recordings(folder: Path) -> Mapping[str, Recording]:
                 recording = Recording.model_validate_json(line)
             except ValidationError:
                 raise ConfigError(f"{file.name} line {number} is not a recording") from None
-            held[recording.key] = recording
+            if model in (None, recording.model):
+                held[recording.key] = recording
     return MappingProxyType(held)
 
 
