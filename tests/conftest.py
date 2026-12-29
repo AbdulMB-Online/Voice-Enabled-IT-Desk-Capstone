@@ -40,6 +40,7 @@ calls:
   steps: 60
   rounds_without_progress: 3
   quote_seconds: 3
+  model_summary: false
 database:
   connect_timeout_seconds: 2
   connections: 5

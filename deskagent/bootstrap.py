@@ -78,7 +78,7 @@ from deskagent.ports import (
     WriteJournal,
 )
 from deskagent.resilience.service import ServiceResilience
-from deskagent.settings import Settings, secret_values
+from deskagent.settings import CallSettings, Settings, secret_values
 
 __all__ = [
     "Backing",
@@ -271,7 +271,7 @@ async def work_queue(
                     backing.trace_file.start(kept.traces)
                 if backing.missed is not None:
                     backing.missed.file.start(kept.missed_history)
-                summaries = SummaryWriter(llm, load_summary_config())
+                summaries = summary_drafter(settings.calls, llm)
                 runner = await make_runner(settings, backing, team, kept, summaries)
                 report = await runner.run(recover=recover)
             # The result first: nothing about the history may cost a run its submission.
@@ -379,6 +379,11 @@ def _gateway(backing: Backing, journal: WriteJournal) -> GuardGateway:
     )
 
 
+def summary_drafter(calls: CallSettings, llm: LLMPort) -> SummaryDrafter | None:
+    """None keeps every call summary as code wrote it."""
+    return SummaryWriter(llm, load_summary_config()) if calls.model_summary else None
+
+
 async def make_runner(
     settings: Settings,
     backing: Backing,
@@ -408,6 +413,7 @@ async def make_runner(
         outage=backing.resilience.outage,
         wording=load_citation_wording(),
         summaries=summaries,
+        timer=SystemTimer(),
     )
     interrupted = InterruptedCalls(
         gateway=gateway,

@@ -56,6 +56,7 @@ from deskagent.ports import (
     Checkpoints,
     PortError,
     RecordsWriter,
+    Timer,
     TurnOutcomeUnknown,
 )
 from deskagent.resilience.outage import OutageWait
@@ -84,10 +85,12 @@ class Orchestrator:
         settings: CallSettings,
         outage: OutageWait,
         wording: CitationWording,
+        timer: Timer,
         summaries: SummaryDrafter | None = None,  # None keeps the template
     ) -> None:
         self._gateway = gateway
         self._wording = wording
+        self._timer = timer
         self._summaries = summaries
         self._outage = outage
         self._team = team
@@ -134,7 +137,7 @@ class Orchestrator:
         agents = await self._answer(call, guarded, book)
         results = [result for _, result in call.results]
         sources = await read_sources(
-            info.call_id, overlay.over(ports), results, self._settings.quote_seconds
+            info.call_id, overlay.over(ports), results, self._timer, self._settings.quote_seconds
         )
         quoted = citations(results, book, self._wording, sources, safe_to_quote)
         details = template_details(call.results, call.facts, call.steps_for)

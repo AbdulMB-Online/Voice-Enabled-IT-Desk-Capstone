@@ -8,6 +8,7 @@ from support.call_agents import detail, handoff, proceed, the_facts
 from support.calls import CallTest
 from support.faults import Faulty
 from support.limits import limits
+from support.timing import ManualTimer
 from test_call_citations import Drafts
 
 from deskagent.contracts import (
@@ -115,7 +116,8 @@ async def test_call_that_cannot_read_a_source_in_time_keeps_its_policy_quote() -
         reference="INC-100",
         rules=(real_book().rule("triage.3"),),
     )
-    test = CallTest(decisions=(decision,), settings=limits(quote_seconds=1))
+    test = CallTest(decisions=(decision,), settings=limits(quote_seconds=3))
+    test.timer = ManualTimer()  # the limit is reached at once, with no real waiting
 
     async def never(*_: object) -> None:
         await asyncio.Event().wait()

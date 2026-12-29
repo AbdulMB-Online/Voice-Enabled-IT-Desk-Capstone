@@ -133,3 +133,10 @@ async def test_summary_claiming_what_the_desk_never_does_is_not_used(claim: str)
 )
 async def test_summary_saying_what_did_happen_is_used(truth: str) -> None:
     assert await draft(reply((GOOD[0], (1,)), (truth, (2,)))) == f"{GOOD[0]} {truth}"
+
+
+def test_summary_prompt_asks_for_the_length_the_check_allows() -> None:
+    config = load_summary_config()
+    prompt = Path("deskagent/prompts/summary.v1.md").read_text(encoding="utf-8").replace(",", "")
+
+    assert f"between {config.min_chars} and {config.max_chars} characters" in prompt

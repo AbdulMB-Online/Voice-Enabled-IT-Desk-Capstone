@@ -43,4 +43,6 @@
 - **Forbidden claims are patterns** for the claim and its object, with the true sentences they would catch listed as allowed.
 - **Reading what is quoted has a time limit,** `calls.quote_seconds`.
 - **Later needs' details are not sent in a second handoff.** The call summary says they were not.
+- **The model draft is off by default,** behind `calls.model_summary`. The claim patterns still pass false sentences such as "The caller's password was changed", and the checker scores only the note's length and secrets.
+- **A suspected compromise handed off without a rule cites `security.1`.**
 - **Only a call with one need gets a model draft.** The numbered lines do not say which need each belongs to, so a draft could mix them up and pass every check. A call with several needs keeps the template.

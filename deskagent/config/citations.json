@@ -33,7 +33,8 @@
   "handoff_rules": {
     "verification_denied": "auth.3",
     "verification_unavailable": "auth.3",
-    "no_response": "voice.5"
+    "no_response": "voice.5",
+    "suspected_compromise": "security.1"
   },
   "incident_claim": "The caller's report concerns this incident.",
   "article_claim": "This is the knowledge article applied on the call."

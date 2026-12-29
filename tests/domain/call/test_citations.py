@@ -116,6 +116,7 @@ def test_citations_of_a_changed_policy_section_are_left_out() -> None:
         (HandoffReason.VERIFICATION_DENIED, "DESK-AUTH-2026"),
         (HandoffReason.VERIFICATION_UNAVAILABLE, "DESK-AUTH-2026"),
         (HandoffReason.NO_RESPONSE, "DESK-VOICE-2026"),
+        (HandoffReason.SUSPECTED_COMPROMISE, "DESK-SECURITY-2026"),
     ],
 )
 def test_citations_of_a_handoff_without_rules_follow_its_reason(

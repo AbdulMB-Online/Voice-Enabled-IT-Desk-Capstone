@@ -13,6 +13,7 @@ def limits(**changes: int) -> CallSettings:
             "steps": 60,
             "rounds_without_progress": 3,
             "quote_seconds": 1,
+            "model_summary": False,
             **changes,
         }
     )

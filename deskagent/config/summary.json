@@ -1,6 +1,6 @@
 {
   "min_chars": 150,
-  "max_chars": 1500,
+  "max_chars": 1200,
   "allowed": [
     "approved (a|the) verification push",
     "verification push was approved"

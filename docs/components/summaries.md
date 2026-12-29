@@ -14,8 +14,8 @@ What a call's submission entry says and quotes. Decisions: [VOI-24](../adr/VOI-2
 ## The call summary
 
 1. Code builds the template: fixed sentences for the reported need, then for each need (the reported one first, the others labelled) its confirmed facts, corrections, steps tried, reference and next owner. It is kept with the result before the goodbye.
-2. After the call is closed, and only for a call with one need, the `summary` model role is given the step log as numbered lines. It returns sentences, each naming its lines (`prompts/summary.v1.md`).
-3. The draft replaces only the facts, corrections and steps. The fixed sentences, how each need ended, references, next owners and unconfirmed handoffs stay. It is used only if every sentence names lines that exist, holds no ID or number they lack, makes no forbidden claim, holds no suspected secret, and the whole is 150 to 1500 characters (`config/summary.json`).
+2. Only with `calls.model_summary` on, which it is not by default: after the call is closed, and only for a call with one need, the `summary` model role is given the step log as numbered lines. It returns sentences, each naming its lines (`prompts/summary.v1.md`).
+3. The draft replaces only the facts, corrections and steps. The fixed sentences, how each need ended, references, next owners and unconfirmed handoffs stay. It is used only if every sentence names lines that exist, holds no ID or number they lack, makes no forbidden claim, holds no suspected secret, and the draft is 150 to 1200 characters (`config/summary.json`).
 
 With no model, no recording or a failed check, the template stands.
 
@@ -35,6 +35,7 @@ A ticket is named only where the call wrote to it, or read it for a caller who m
 
 ## Limits
 
+- The model draft is off (`calls.model_summary`). The checks do not catch every false claim, and the checker scores only the note's length and secrets.
 - No real model has written a summary yet. The checks are tested with scripted replies.
 - The checks compare IDs and numbers, not meaning. A sentence can cite a real line and still misstate it.
 - One handoff goes to each queue. When a later need's details never reached it, the call summary says so.
