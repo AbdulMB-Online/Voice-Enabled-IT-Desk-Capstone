@@ -147,6 +147,14 @@ class CallSettings(Section):
     model_summary: bool  # whether a model may rewrite the details of a call summary
 
 
+class SignalSettings(Section):
+    """Comparing faults across calls, which only advises the desk lead."""
+
+    mode: Literal["advisory", "off"]
+    window_hours: PositiveFloat  # how far apart two calls about one fault may start
+    minimum_calls: Annotated[int, Field(ge=2)]  # before they are suggested as one
+
+
 class CooldownSettings(Section):
     """When a model rests because its provider said it was asked too often."""
 
@@ -368,6 +376,7 @@ class Settings(BaseSettings):
     service: ServiceSettings
     logging: LoggingSettings
     calls: CallSettings
+    signals: SignalSettings
     database: DatabaseSettings
     models: ModelsSettings
     azure: AzureSettings

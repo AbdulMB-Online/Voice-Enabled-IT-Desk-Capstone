@@ -18,16 +18,26 @@ from deskagent.contracts import (
     CallRecord,
     CaseSignature,
     CaseType,
+    IncidentSignal,
     InstructStep,
     ModelRole,
     ModelTrace,
     Outcome,
     ResolutionStep,
+    ServiceId,
+    SiteId,
     StepKind,
     StepResult,
     TraceEvent,
 )
-from deskagent.ports import MissedCall, MissedEntry, MissedStep, MissedTrace, StoreUnavailable
+from deskagent.ports import (
+    MissedCall,
+    MissedEntry,
+    MissedSignal,
+    MissedStep,
+    MissedTrace,
+    StoreUnavailable,
+)
 
 CALL = CallId("CALL-1")
 STEP = MissedStep(
@@ -72,7 +82,17 @@ TRACE = MissedTrace(
         ),
     ),
 )
-ALL = (STEP, RECORD, TRACE)
+SIGNAL = MissedSignal(
+    signal=IncidentSignal(
+        call_id=CALL,
+        started_at=datetime(2026, 9, 3, 13, 4),
+        service_id=ServiceId("SVC-1"),
+        site_id=SiteId("SITE-1"),
+        symptom_code="save_failure",
+        affected_count=1,
+    )
+)
+ALL = (STEP, RECORD, TRACE, SIGNAL)
 
 
 def started(folder: Path) -> MissedHistoryFile:
@@ -93,7 +113,7 @@ def test_missed_history_gives_back_exactly_what_was_saved(
 def test_missed_history_keeps_the_order_things_were_missed_in(tmp_path: Path) -> None:
     file = started(tmp_path)
 
-    assert ([file.save(entry) for entry in ALL], file.entries()) == ([True] * 3, (ALL, 0))
+    assert ([file.save(entry) for entry in ALL], file.entries()) == ([True] * 4, (ALL, 0))
 
 
 def test_missed_history_leaves_no_file_when_nothing_was_missed(tmp_path: Path) -> None:

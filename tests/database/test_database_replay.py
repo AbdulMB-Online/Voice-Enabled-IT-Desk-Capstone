@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager, suppress
 from uuid import uuid4
 
 import pytest
-from support.kept_records import CALL, EVENT, RECORD, STEP
+from support.kept_records import AT, CALL, EVENT, RECORD, SIGNAL, STEP
 from support.missed import MissedInMemory
 from support.postgres import Outages, as_admin, ports, stores_for
 
@@ -70,6 +70,23 @@ async def test_replay_adds_everything_an_outage_kept_out(database: DatabaseSetti
         left = await opened.add_missed()
 
         assert (left, await held(ports(opened))) == (0, WHOLE)
+
+
+async def test_replay_adds_a_signal_an_outage_kept_out(database: DatabaseSettings) -> None:
+    desk = Desk(database)
+    async with desk.open() as opened:
+        desk.outages.down = True
+        with suppress(StoreUnavailable):
+            await ports(opened).record_writes.add_signal(SIGNAL)
+        desk.outages.down = False
+
+        await opened.add_missed()
+
+        found = await ports(opened).records.signals(
+            SIGNAL.service_id, SIGNAL.site_id, SIGNAL.symptom_code, AT, AT
+        )
+
+    assert found == (SIGNAL,)
 
 
 async def test_replay_leaves_nothing_to_add_a_second_time(database: DatabaseSettings) -> None:

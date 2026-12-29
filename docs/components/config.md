@@ -51,6 +51,10 @@ uv run --env-file .env python -m deskagent.cli check-config
 
 Reaching one of the counts hands the call off. `quote_seconds` does not: the quote that was not read in time is left out.
 
+## Faults compared across calls
+
+The `signals` settings are listed in [signals](signals.md).
+
 ## Retries and the breaker
 
 All under `service`. What they do: [resilience](resilience.md).
