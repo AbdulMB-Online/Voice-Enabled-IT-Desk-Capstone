@@ -110,6 +110,38 @@ def test_record_text_lists_the_steps_tried_in_words() -> None:
     )
 
 
+def test_record_text_tells_a_step_not_tried_apart_from_one_that_failed() -> None:
+    steps = (tried(1, AttemptResult.STILL_FAILING), tried(2, AttemptResult.COULD_NOT_TRY))
+
+    assert added(INCIDENT, Background(steps=steps)).startswith(
+        " Steps tried: the first did not fix it. Steps not tried: the second."
+    )
+
+
+def test_record_text_with_only_a_step_not_tried_claims_none_was() -> None:
+    steps = (tried(1, AttemptResult.COULD_NOT_TRY),)
+
+    assert added(INCIDENT, Background(steps=steps)).startswith(" Steps not tried: the first.")
+
+
+def test_record_text_gives_the_last_result_of_a_step() -> None:
+    steps = (tried(1, AttemptResult.FIXED), tried(1, AttemptResult.STILL_FAILING))
+
+    assert added(INCIDENT, Background(steps=steps)).startswith(
+        " Steps tried: the first did not fix it. Status"
+    )
+
+
+def test_record_text_does_not_say_every_step_was_tried_when_one_was_not() -> None:
+    ticket = WRITE_ACTION.validate_python(_PROBLEM | {"article_id": "KB-1"})
+    about = Background(steps=(tried(1, AttemptResult.COULD_NOT_TRY),))
+
+    assert record_text(ticket, about=about) == (
+        "Problem with SVC-1 reported on the voice desk. Article used: KB-1."
+        " The problem remains. Steps not tried: the first. Status: open, with GRP-NETWORK."
+    )
+
+
 def test_record_text_of_a_note_gives_the_ticket_status() -> None:
     status = TicketStatus(ticket_ref="IT-1001", state="pending_owner", owner="GRP-ACCESS")
 

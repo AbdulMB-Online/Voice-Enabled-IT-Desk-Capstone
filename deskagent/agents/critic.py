@@ -23,6 +23,7 @@ from deskagent.contracts import (
     TicketAction,
     TicketState,
 )
+from deskagent.domain.call.tried import last_results
 from deskagent.domain.critic.case import WriteCase, agreed, case_of, read_back
 from deskagent.domain.critic.config import CriticConfig
 from deskagent.domain.critic.proposal import check_proposal, check_rules, need_of
@@ -149,12 +150,12 @@ def _the_need(need: Need) -> CallerNeed:
 
 
 def _the_steps(request: ReviewRequest) -> tuple[StepDone, ...]:
-    """Those of the article in the write, without the time each was tried."""
+    """Those of the article in the write, as each one ended, without the time it was tried."""
     action = request.proposal.action
     article_id = action.article_id if isinstance(action, TicketAction) else None
     return tuple(
         StepDone(article_id=step.detail.article_id, step=step.detail.step, result=step.detail.test)
-        for step in request.steps
+        for step in last_results(request.steps)
         if isinstance(step.detail, InstructStep) and step.detail.article_id == article_id
     )
 

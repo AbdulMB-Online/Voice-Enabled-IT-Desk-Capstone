@@ -91,6 +91,7 @@ def decide_existing(
 def decide_self_help(case: SelfHelpCase, book: PolicyBook, config: TriageConfig) -> Decision:
     if case.article is None:
         return _record(case, book, case.service.owner_group, TicketState.OPEN)
+    # The last result for a step counts: the caller may say later that a fix did not last.
     tried = {s.step: s.result for s in case.tried if s.article_id == case.article.kb_id}
     if AttemptResult.FIXED in tried.values():
         return _record(case, book, config.desk_group, TicketState.RESOLVED_FIRST_CONTACT)
@@ -102,6 +103,8 @@ def decide_self_help(case: SelfHelpCase, book: PolicyBook, config: TriageConfig)
             case.need_number,
             case.facts_revision,
         )
+    if AttemptResult.COULD_NOT_TRY in tried.values():  # later steps build on the one not done
+        return _record(case, book, case.service.owner_group, TicketState.OPEN)
     steps = steps_of(case.article.text)
     if not steps or isinstance(cite(book, ("triage.5",)), BlockedRule):
         return _cannot(case, book)  # no step is read out under a rule that is blocked

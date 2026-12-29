@@ -98,6 +98,31 @@ def test_decide_self_help_every_step_failed_opens_a_ticket_for_the_services_grou
     assert (decision.outcome, decision.write) == (Outcome.ROUTE_SPECIALIST, expected)
 
 
+@pytest.mark.parametrize(
+    "steps",
+    [
+        tried(AttemptResult.COULD_NOT_TRY),
+        tried(AttemptResult.STILL_FAILING, AttemptResult.COULD_NOT_TRY),
+    ],
+    ids=["the first", "a later one"],
+)
+def test_decide_self_help_step_that_could_not_be_tried_opens_a_ticket_for_the_services_group(
+    steps: tuple[StepTried, ...],
+) -> None:
+    decision = decide_self_help(case(steps=steps), real_book(), CONFIG)
+
+    expected = ticket_write(TicketState.OPEN, "GRP-NETWORK", "KB-1")
+    assert (decision.outcome, decision.write) == (Outcome.ROUTE_SPECIALIST, expected)
+
+
+def test_decide_self_help_fix_that_did_not_last_asks_for_the_next_step() -> None:
+    steps = tried(AttemptResult.FIXED) + tried(AttemptResult.STILL_FAILING)
+
+    decision = decide_self_help(case(steps=steps), real_book(), CONFIG)
+
+    assert decision.wanted == StepWanted(article_id="KB-1", step=2)
+
+
 def test_decide_self_help_no_article_fits_opens_a_ticket_without_one() -> None:
     decision = decide_self_help(case(article=None), real_book(), CONFIG)
 
