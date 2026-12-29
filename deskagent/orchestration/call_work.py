@@ -202,7 +202,7 @@ class OpenCall:
 
 @dataclass
 class _NeedProgress:
-    """What was learned about one need. All but the steps tried belongs to one set of facts."""
+    """What was learned about one need. Steps tried and laptop words outlast a change of facts."""
 
     declined: bool = False
     refused_for: tuple[CriticCode, ...] = ()
@@ -213,7 +213,8 @@ class _NeedProgress:
     def facts_changed(self) -> None:
         self.declined = False
         self.refused_for = ()
-        self.unresolved = None
+        if self.unresolved is not None and self.unresolved.slot is not Slot.DEVICE:
+            self.unresolved = None  # which laptop it is does not change with the other facts
 
 
 class CallWork:
@@ -542,6 +543,7 @@ class CallWork:
                 decision=decision,
                 facts=self._facts,
                 steps=self._steps_for(need),
+                unresolved=self._progress_of(need).unresolved,
             )
         )
         if verdict.proposal_fingerprint != proposal.fingerprint:

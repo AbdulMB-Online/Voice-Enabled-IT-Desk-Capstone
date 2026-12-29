@@ -1026,6 +1026,15 @@ async def test_the_policy_count_stands_when_the_caller_counted_more_people() -> 
     assert len(world.desk.writes) == 1
 
 
+async def test_a_confirmed_larger_count_is_not_overridden_on_a_shared_problem_report() -> None:
+    shared = ONE_LOST.model_copy(update={"site_id": SiteId("SITE-1")})
+    world = await told_about(shared, people=5, workspace="RES-1")
+
+    reason = await blocked(writes(world).write(world.proposal(shared)))
+
+    assert (reason, world.desk.writes) == (BlockReason.UNKNOWN_NUMBER, [])
+
+
 async def with_no_record_holding_one(text: str) -> tuple[GuardedWorld, WriteProposal]:
     """Record IDs such as RES-1 would themselves allow a 1, so only the incident's is learned."""
     world = await GuardedWorld().started()

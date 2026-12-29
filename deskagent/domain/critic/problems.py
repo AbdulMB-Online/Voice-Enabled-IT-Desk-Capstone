@@ -31,6 +31,7 @@ from deskagent.contracts import (
 )
 from deskagent.domain.critic.case import agreed, failed, read_back
 from deskagent.domain.critic.config import CriticConfig
+from deskagent.domain.critic.laptop import laptop_named
 
 IncidentT = TypeVar("IncidentT", bound=IncidentSummary)
 
@@ -52,6 +53,7 @@ class ProblemRecords:
     article: Article | None
     devices: tuple[Device, ...]  # the requester's own
     tickets: tuple[Ticket, ...]  # the requester's own
+    said: str | None = None  # the caller's words for their laptop, when nothing else names it
 
 
 def open_on(
@@ -151,7 +153,8 @@ def applies_to(text: str, device: Device) -> bool:
 
 def _lists(models: str, model: str) -> bool:
     names = _BETWEEN_MODELS.split(models)
-    return model in names and all(_MODEL.fullmatch(name) for name in names)
+    listed = model.lower() in {name.lower() for name in names}
+    return listed and all(_MODEL.fullmatch(name) for name in names)
 
 
 def _open_at(incident: IncidentSummary, at: datetime) -> bool:
@@ -199,6 +202,9 @@ def _depends_on_the_laptop(need: Need, records: ProblemRecords) -> bool:
 def _fits_each(article: Article, need: Need, records: ProblemRecords) -> tuple[bool, ...]:
     """For the laptop the caller named, or else for each one they have."""
     named = agreed(need.device)
+    if named is None and records.said is not None:
+        meant = laptop_named(records.said, records.devices)
+        named = meant.device_id if meant else None
     return tuple(
         applies_to(article.text, device)
         for device in records.devices
