@@ -13,6 +13,7 @@ from support.call_agents import (
     wants,
 )
 from support.calls import CallTest
+from support.faults import Faulty
 from support.gateway import speech
 from support.world import ANA, BEN
 
@@ -38,6 +39,7 @@ from deskagent.contracts import (
     HeardEvent,
     HeardSpeech,
     IdentityResult,
+    Receipt,
     ReviewRequest,
     Slot,
     SubmissionEntry,
@@ -45,7 +47,13 @@ from deskagent.contracts import (
     VerificationReply,
 )
 from deskagent.orchestration.team import CallAgents, CallSetup
-from deskagent.ports import AgentPorts, CriticAgent, IdentityAgent, IdentityVerifier
+from deskagent.ports import (
+    AgentPorts,
+    CriticAgent,
+    IdentityAgent,
+    IdentityVerifier,
+    ServiceUnreachable,
+)
 
 WRITTEN = ("note", "IT-1001")
 FOLLOW_UP = ("handoff", "Q-APP-FOLLOWUP")
@@ -131,6 +139,30 @@ async def test_a_caller_who_said_nothing_more_is_asked_once() -> None:
     call, _ = await worked()
 
     assert (call.times_asked, call.writes) == (1, [WRITTEN])
+
+
+class LateNote(LateCall):
+    """No note gets through, and the caller speaks once the first has failed."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sent = 0
+        writes = Faulty(self.service.ticket_writes)
+        writes.add_note = self.add_note
+        self.service = replace(self.service, ticket_writes=writes)
+
+    async def add_note(self, *_: object) -> Receipt:
+        self.sent += 1
+        if self.sent == 1:
+            self.caller.speaks_late(self.world.call_id, speech("wait", barge_in=True))
+        raise ServiceUnreachable
+
+
+async def test_a_new_yes_does_not_allow_a_third_send() -> None:
+    call = LateNote()
+    await call.work()
+
+    assert (call.sent, call.times_asked, call.writes) == (2, 2, [FOLLOW_UP])
 
 
 # Before the push that verifies the caller

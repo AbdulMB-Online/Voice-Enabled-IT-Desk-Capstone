@@ -44,6 +44,8 @@
 
 **Changed after Abdul's review:** any new note or report that is not an exact match leaves the answer unknown, because a service that reworded ours would otherwise get it twice.
 
+**Changed by [VOI-12](VOI-12-live-voice.md):** on a live call, late speech can stop a second send, and the caller then agrees again. The two sends are now counted for the record over the whole call, so a new yes, or a corrected detail, does not allow a third. After a timeout, Ticket also looks again before the later send, comparing with the records there before the first one. If anything may be ours, it hands off.
+
 **Rejected:** resending whenever no exact match is found (a changed or reshaped record would be duplicated); matching on timestamps (an earlier call's identical record passes).
 
 **Consequences**

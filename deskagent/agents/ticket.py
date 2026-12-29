@@ -44,6 +44,7 @@ from deskagent.domain.ticket.lookup import (
     look_for_ticket,
 )
 from deskagent.domain.ticket.text import plain_text, record_text
+from deskagent.guardrails.writes import write_key
 from deskagent.policy.book import PolicyBook
 from deskagent.ports import (
     ActionNotPermitted,
@@ -62,7 +63,7 @@ from deskagent.ports import (
     WriteOutcomeUnknown,
 )
 
-_SENDS = 2  # the first, and one more if the first is proved not recorded
+_SENDS = 2  # for one record in the whole call: the second only if the first is proved not recorded
 _REBUILDABLE = frozenset({BlockReason.UNKNOWN_NUMBER, BlockReason.SUSPECTED_SECRET})
 _NEVER_ALLOWED = frozenset(
     {
@@ -88,6 +89,17 @@ class TicketPorts:
     writes: GuardedWrites
 
 
+@dataclass
+class _Sends:
+    """What was sent for one record. Kept for the call, since late speech can stop a second send
+    and the caller then agrees again."""
+
+    made: int = 0
+    # The records there before a send that timed out. Only set after one, because that write may
+    # still turn up, and must not then pass for an older record.
+    before: frozenset[str] | None = None
+
+
 class Ticket:
     """One per call, like its ports."""
 
@@ -95,6 +107,7 @@ class Ticket:
         self._ports = ports
         self._handed_off: dict[QueueId, Receipt] = {}
         self._written: dict[str, Written] = {}  # by action fingerprint
+        self._sends: dict[str, _Sends] = {}  # by record, so a corrected write shares its sends
 
     def propose(
         self, decision: Proceed, facts: CallFacts, *, plainly: bool = False
@@ -142,12 +155,18 @@ class Ticket:
         self, context: CallContext, facts: CallFacts, proposal: WriteProposal, book: PolicyBook
     ) -> SendResult:
         followup = QueueId(book.handoff_queue)
-        before = await self._matching(context, proposal)
-        for attempt in range(1, _SENDS + 1):
+        sends = self._sends.setdefault(write_key(proposal.action), _Sends())
+        before = sends.before
+        if before is None:
+            before = await self._matching(context, proposal)
+        elif await self._look(context, proposal, before) is not ABSENT:
+            return await self._hand_off(followup, HandoffReason.DEPENDENCY_DOWN)
+        while sends.made < _SENDS:
             try:
                 receipt = await self._ports.writes.write(proposal)
                 return _written(proposal.action, receipt)
             except WriteOutcomeUnknown as lost:
+                sends.made, sends.before = sends.made + 1, before
                 try:
                     answer = await self._look(context, proposal, before)
                     if isinstance(answer, Found):
@@ -156,7 +175,7 @@ class Ticket:
                     # After a dropped connection the service may still be recording it, so
                     # finding nothing proves nothing.
                     gave_up = not isinstance(lost, TransportFailure)
-                    if answer is ABSENT and gave_up and attempt < _SENDS:
+                    if answer is ABSENT and gave_up and sends.made < _SENDS:
                         await self._ports.writes.not_found(proposal)
                         continue
                 except PortError:
@@ -165,7 +184,7 @@ class Ticket:
             except CircuitOpen:
                 break  # the breaker held it back, and would again: nothing is sent twice
             except ServiceUnreachable:
-                continue  # it never left, so it cannot be recorded
+                sends.made += 1  # it never left, so it cannot be recorded
             except Blocked as blocked:
                 if blocked.reason in _REBUILDABLE:
                     return await self._rebuild(facts, proposal, followup)

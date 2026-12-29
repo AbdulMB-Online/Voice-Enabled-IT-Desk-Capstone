@@ -54,7 +54,7 @@
 **Settled while building the shared changes**
 
 - **The gateway asks at the last moment,** after the write is journalled and just before it leaves. The port method, `has_spoken`, is not `async`, so nothing can happen between the answer and the send.
-- **The journal says the write was not recorded,** so it can be made after a new yes. The Critic reviews it again.
+- **The journal says the write was not recorded,** so it can be made after a new yes. The Critic reviews it again. A new yes gives no extra sends: there are two at most for a record in the whole call ([VOI-21](VOI-21-ticket-writes.md)).
 - **What was said comes back from the next turn as an interruption.** The desk asks about the write again, so a "no" is heard there. `contracts/` gains one block reason, `caller_spoke`, and one trace, `ReplyTimeTrace`.
 - **A caller who never stops talking is handed off,** by the existing limit on rounds that learn nothing.
 - **A handoff is not stopped by late speech.** It needs no yes.
