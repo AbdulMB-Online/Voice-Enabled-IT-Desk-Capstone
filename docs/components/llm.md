@@ -4,7 +4,7 @@ Every request to a model goes through `LLMPort`. Code: `deskagent/adapters/llm/`
 
 | Role | First, on Azure OpenAI | Backup, on Amazon Bedrock | Time for both | Kept for the backup |
 |---|---|---|---|---|
-| `conversation` | gpt-6-luna | Claude Haiku 5.5 | 4 s | 1.5 s |
+| `conversation` | gpt-6-luna | Claude Haiku 5.5 | 6.5 s | 1.5 s |
 | `triage` | gpt-6.1-terra | Claude Sonnet 5.5 | 6 s | 2.5 s |
 | `critic` | gpt-6.2-sol | Claude Opus 5.5 | 6 s | 3 s |
 | `summary` | gpt-6-luna | Claude Haiku 5.5 | 6 s | 2 s |
@@ -126,8 +126,8 @@ Then set `DESK_MODELS__ROLES__CRITIC__DEADLINE_SECONDS` and `..._FALLBACK_RESERV
 ## Limits
 
 - Only the first Conversation model has answered real questions. The Triage and Critic models on Azure passed one tiny check each, and Bedrock has not been tried.
-- **The first Conversation model is usually too slow for its limit.** Of 353 timed openings, sent four at a time, 26% were answered within its 2.5 seconds, 84% within 4 and 95% within 5.
-- The time limits are first guesses. Time kept for a backup is taken from the first model: the Critic's first one is stopped after 3 seconds.
+- **The first Conversation model is slow.** Of 353 timed openings, sent four at a time, half were answered within 3 seconds, 84% within 4 and 95% within 5. It now gets 5 seconds, so a caller can wait up to 6.5 when it fails and the backup is asked.
+- The other time limits are first guesses, and so are the 1.5 seconds kept for Conversation's backup, which has not been timed. Time kept for a backup is taken from the first model: the Critic's first one is stopped after 3 seconds.
 - An unusual way of writing a secret into an incident can pass the screen, such as "password is correct horse", where an ordinary word follows "is" with no quotes. So can one split between two fields. This is accepted ([VOI-7](../adr/VOI-7-llm-adapter.md)): do not add a pattern for each new wording.
 - The check at startup shows that a key works now, not that it will last the run.
 - After `--recover`, `models.json` counts only the recovered part.
