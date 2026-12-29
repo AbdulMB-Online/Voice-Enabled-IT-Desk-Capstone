@@ -208,6 +208,7 @@ def test_report_with_no_service_agreed_is_refused() -> None:
         ("Applies to: laptops not on the Harbor image.", False),
         ("Steps: 1. Sign out.", False),
         ("Applies to: laptops, model Vale 14.", True),
+        ("Applies to: laptops, model VALE 14.", True),
         ("Applies to: laptops, models Vale 13, Vale 14 or Vale 15.", True),
         ("Applies to: Vale 15 laptops only.", False),
         ("Applies to: Vale 14 laptops only.", False),

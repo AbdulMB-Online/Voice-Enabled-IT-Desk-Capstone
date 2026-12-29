@@ -18,6 +18,9 @@ TWO = (laptop("Harbor", "Vale 14", "DEV-1"), laptop("Classic", "Ridge 13", "DEV-
         ("the harbor one", "DEV-1"),
         ("the vale 14, it is not working", "DEV-1"),
         ("the vale 14 has no sound", "DEV-1"),
+        ("um its my vale 14 laptop", "DEV-1"),
+        ("the vale 14 it does not work", "DEV-1"),
+        ("the vale 14, it will not turn on", "DEV-1"),
     ],
 )
 def test_laptop_named_words_about_one_of_them_pick_it(said: str, expected: str) -> None:
@@ -40,7 +43,27 @@ def test_laptop_named_words_about_one_of_them_pick_it(said: str, expected: str) 
         "the vale 14 no",
         "the vale 14 no wait",
         "i have a vale 14 but use another one",
+        "the vale 14, no, i mean the classic one",
+        "the vale 14 works, the classic one is broken",
+        "i dont use the vale 14",
+        "i dont have the vale 14 any more",
+        "i returned the vale 14",
+        "the old vale 14 i gave back",
+        "vale 14 on classic",
     ],
 )
 def test_laptop_named_words_that_do_not_settle_on_one_pick_none(said: str) -> None:
     assert laptop_named(said, TWO) is None
+
+
+SAME_MODEL = (laptop("Harbor", "Vale 14", "DEV-1"), laptop("Classic", "Vale 14", "DEV-2"))
+
+
+def test_laptop_named_model_and_image_of_one_of_two_alike_pick_it() -> None:
+    found = laptop_named("the vale 14 with the classic image", SAME_MODEL)
+
+    assert found is not None and found.device_id == "DEV-2"
+
+
+def test_laptop_named_a_model_both_have_picks_none() -> None:
+    assert laptop_named("the vale 14", SAME_MODEL) is None

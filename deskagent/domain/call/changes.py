@@ -6,6 +6,7 @@ from deskagent.contracts import (
     CallFacts,
     CorrectionStep,
     Detail,
+    DetailStatus,
     Need,
     ReadBackStep,
     Slot,
@@ -26,11 +27,15 @@ def detail_steps(
 def corrected_needs(before: CallFacts, after: CallFacts) -> frozenset[int]:
     """The needs with a detail that is new or different. Need 0 is the call as a whole.
 
-    Saying the same thing again, or agreeing to it, corrects nothing.
+    Saying the same thing again, or agreeing to it, corrects nothing. Nor does a location that
+    no earlier decision could have used: one given for the first time, or so far only heard.
     """
     held, now = dict(_details(before)), dict(_details(after))
+    used = before.location is not None and before.location.status is not DetailStatus.HEARD
     return frozenset(
-        place[0] for place in held.keys() | now.keys() if _value(held, place) != _value(now, place)
+        place[0]
+        for place in held.keys() | now.keys()
+        if _value(held, place) != _value(now, place) and (place[1] is not Slot.LOCATION or used)
     )
 
 

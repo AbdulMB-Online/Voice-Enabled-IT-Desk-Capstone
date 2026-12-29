@@ -385,3 +385,17 @@ async def test_self_help_a_named_workspace_with_its_own_ticket_gets_a_note() -> 
 
     assert isinstance(decision, Proceed)
     assert decision.write == NoteAction(ticket_ref="IT-1001")
+
+
+@pytest.mark.parametrize(("subject", "given"), [("RES-1", about_a_workspace()), ("SVC-1", None)])
+async def test_self_help_an_open_request_beside_the_ticket_hands_off(
+    subject: str, given: CallFacts | None
+) -> None:
+    """The Critic refuses a note when another open ticket could be the one meant."""
+    data = world(ticket=subject)
+    request = {"ticket_ref": "IT-1002", "type": "request"}
+    data["tickets"]["IT-1002"] = data["tickets"]["IT-1001"] | request
+
+    decision = await decide(data, given)
+
+    assert reason(decision) is HandoffReason.CANNOT_DECIDE

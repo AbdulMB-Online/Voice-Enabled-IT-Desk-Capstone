@@ -46,12 +46,13 @@
 ## Self-help
 
 - **The caller is verified first,** because the device record is private.
-- Code filters articles to current ones for the service, the laptop image and the model. An "Applies to" line it cannot read rules the article out.
+- Code filters articles to current ones for the service, the laptop image and the model. An "Applies to" line it cannot read on a current article hands the call off.
 - **The symptom picks among what is left,** as VOI-22 does: codes, then a comparison when either is `other`. No keyword matching, so these calls hand off until VOI-7. Two matching articles hand off.
 - **A condition line must be read in full,** in the forms the Critic reads: "all laptops.", or "laptops on the X image, models A and B only" with either condition left out. A current article with any other wording could be the one, so the call hands off. Triage keeps its own reader. The model sees only an article's title and symptom line, never its steps or comments.
-- **Laptop words match on model first, then image.** A denial ("not the Harbor one", "anything but the Vale 14") matches nothing. "Not" before a fault word, as in "it is not working", denies no laptop.
+- **Laptop words:** every model and image named must belong to the same one laptop, and every other word must be known to be harmless or a fault ("not working", "no sound"). Lists of denying words kept missing cases, so unusual wording now hands off.
 - **One answer for the same words all call.** Symptom answers are kept, so a later step cannot lose the article, and a model that goes down mid-fix changes nothing.
 - **A named workspace with an open ticket only on its service hands off:** the Critic would refuse both a note and a second ticket.
+- **Another open ticket on the same workspace or service hands off, whatever its type:** the Critic refuses a note when more than one ticket could be meant.
 - **A ticket opened after every step failed says so.** It names the article, not each step; the steps are in the step log (VOI-24 summaries).
 - **No article fits:** no steps are given, and an incident ticket is opened for the service's group.
 - One step at a time. "Fixed" at any step records a resolved ticket for `GRP-DESK`. All steps failing opens a ticket for the service's group. No answer hands off.

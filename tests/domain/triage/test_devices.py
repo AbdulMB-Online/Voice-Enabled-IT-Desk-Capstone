@@ -17,10 +17,10 @@ TWO = (device("DEV-1", "Northbay 14", "Harbor"), device("DEV-2", "Calder X2", "C
     ("said", "expected"),
     [
         ("its the northbay 14", "DEV-1"),
-        ("the calder x two is fine its the calder x2", "DEV-2"),
+        ("its my calder x2 laptop", "DEV-2"),
         ("the harbor one", "DEV-1"),
         ("classic", "DEV-2"),
-        ("the northbay 14 on classic", "DEV-1"),
+        ("the northbay 14 on harbor", "DEV-1"),
     ],
 )
 def test_named_device_words_naming_one_of_two_pick_it(said: str, expected: str) -> None:
@@ -47,6 +47,14 @@ def test_named_device_words_naming_one_of_two_pick_it(said: str, expected: str) 
         "the northbay 14 no",
         "the northbay 14 no wait",
         "i have a northbay 14 but use another one",
+        "the northbay 14, no, i mean the classic one",
+        "the northbay 14 works, the classic one is broken",
+        "i dont use the northbay 14",
+        "i dont have the northbay 14 any more",
+        "i returned the northbay 14",
+        "the old northbay 14 i gave back",
+        "the calder x two is fine its the calder x2",
+        "the northbay 14 on classic",
     ],
 )
 def test_named_device_words_that_do_not_settle_on_one_pick_none(said: str) -> None:
@@ -61,9 +69,24 @@ def test_named_device_words_that_do_not_settle_on_one_pick_none(said: str) -> No
         "it is not opening on the northbay 14",
         "no its the northbay 14",
         "the northbay 14 has no sound",
+        "the northbay 14 it does not work",
+        "the northbay 14, it will not turn on",
     ],
 )
 def test_named_device_words_about_a_fault_still_name_the_laptop(said: str) -> None:
     found = named_device(said, TWO)
 
     assert found is not None and found.device_id == DeviceId("DEV-1")
+
+
+SAME_MODEL = (device("DEV-1", "Northbay 14", "Harbor"), device("DEV-2", "Northbay 14", "Classic"))
+
+
+def test_named_device_model_and_image_of_one_of_two_alike_pick_it() -> None:
+    found = named_device("the northbay 14 with the classic image", SAME_MODEL)
+
+    assert found is not None and found.device_id == DeviceId("DEV-2")
+
+
+def test_named_device_a_model_both_have_picks_none() -> None:
+    assert named_device("the northbay 14", SAME_MODEL) is None

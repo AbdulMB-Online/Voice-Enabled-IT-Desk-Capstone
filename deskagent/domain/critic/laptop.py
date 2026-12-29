@@ -1,7 +1,7 @@
 """Which of the requester's laptops their words mean. Exactly one, or none.
 
-The Critic's own reading, so a mistake in Triage's does not pass its own review. Words that may
-rule a laptop out, or point to another one, settle nothing.
+The Critic's own reading, so a mistake in Triage's does not pass its own review. It accepts a
+reply only when each word is part of a laptop's name, a fault, or known to change nothing.
 """
 
 import re
@@ -9,43 +9,46 @@ from collections.abc import Sequence
 
 from deskagent.contracts import Device
 
-_DENIALS = frozenset({"not", "isnt", "wasnt", "aint", "neither", "nor"})
-_ELSEWHERE = frozenset({"other", "another", "different", "instead", "else"})
-_EXCLUSIONS = ("anything but", "all but", "except")
-# "not working" reports a fault and rules no laptop out.
-_FAULTS = frozenset(
-    {"working", "opening", "loading", "saving", "connecting", "starting", "responding"}
-    | {"turning", "syncing", "showing", "playing", "printing"}
+_FILLERS = frozenset(
+    {"a", "am", "an", "and", "but", "er", "erm", "got", "has", "have", "i", "image", "im", "is"}
+    | {"it", "its", "laptop", "model", "my", "ok", "okay", "on", "one", "please", "thank"}
+    | {"thanks", "that", "thats", "the", "this", "uh", "um", "use", "using", "with", "yeah"}
+    | {"yep", "yes", "you"}
 )
-# After a laptop, "no" takes it back when nothing or one of these follows. "No sound" does not.
-_TAKES_BACK = frozenset({"", "the", "that", "it", "its", "my", "not", "wait", "sorry"})
+# A fault says "not" or "no" and rules no laptop out.
+_FAULT = re.compile(
+    r" (?:(?:not|isnt) (?:working|opening|loading|saving|connecting|starting|responding"
+    r"|turning|syncing|showing|playing|printing)"
+    r"|(?:does not|doesnt|will not|wont) (?:work|turn on|start|open|load|connect|save)"
+    r"|no sound)(?= )"
+)
+# A reply to a question may open with "no". Later, it may take a laptop back.
+_OPENING_NO = re.compile(r"^(?: (?:no|nope)(?= ))+")
 
 
 def laptop_named(said: str, devices: Sequence[Device]) -> Device | None:
-    """A model says more than an image, so images count only when no model is named."""
-    words = re.findall(r"[a-z0-9]+", said.casefold().replace("'", ""))
-    text = f" {' '.join(words)} "
-    found = _mentioned(text, devices, "model") or _mentioned(text, devices, "image")
-    if len(found) != 1:
-        return None
-    device, at = found[0]
-    return None if _ruled_out(words, text, text[:at].split()) else device
+    """The one laptop that has every model and image in the words."""
+    words = _FAULT.sub("", _OPENING_NO.sub("", _spaced(said))).split()
+    names = [
+        (_spaced(name).split(), device)
+        for device in devices
+        for name in (device.model, device.image)
+    ]
+    meant: list[set[str]] = []
+    at = 0
+    while at < len(words):
+        here = [(name, d) for name, d in names if words[at : at + len(name)] == name]
+        if here:
+            longest = max(len(name) for name, _ in here)
+            meant.append({d.device_id for name, d in here if len(name) == longest})
+            at += longest
+        elif words[at] in _FILLERS:
+            at += 1
+        else:
+            return None
+    fits = set.intersection(*meant) if meant else set()
+    return next((d for d in devices if d.device_id in fits), None) if len(fits) == 1 else None
 
 
-def _mentioned(text: str, devices: Sequence[Device], field: str) -> list[tuple[Device, int]]:
-    """Each device whose model or image is in the text, and where."""
-    named = []
-    for device in devices:
-        name = " ".join(re.findall(r"[a-z0-9]+", str(getattr(device, field)).casefold()))
-        at = text.find(f" {name} ")
-        if at >= 0:
-            named.append((device, at))
-    return named
-
-
-def _ruled_out(words: Sequence[str], text: str, before: Sequence[str]) -> bool:
-    pairs = list(zip(words, (*words[1:], ""), strict=True))
-    denied = any(word in _DENIALS and after not in _FAULTS for word, after in pairs)
-    taken_back = any(word == "no" and after in _TAKES_BACK for word, after in pairs[len(before) :])
-    excluded = any(f" {phrase} " in text for phrase in _EXCLUSIONS)
-    return denied or taken_back or excluded or bool(_ELSEWHERE.intersection(words))
+def _spaced(text: str) -> str:
+    return f" {' '.join(re.findall(r'[a-z0-9]+', text.casefold().replace(chr(39), '')))} "

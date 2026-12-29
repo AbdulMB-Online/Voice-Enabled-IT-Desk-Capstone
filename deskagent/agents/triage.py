@@ -551,6 +551,14 @@ class Triage:
                 return cannot_decide(book, CaseType.INCIDENT, *marks)
             waiting = own
         if waiting:
+            # The Critic refuses a note when another open ticket, of any type, could be meant.
+            subject = need.resource.value if need.resource else service.service_id
+            beside = sum(
+                found.subject_id == subject and found.state in self._config.open_states
+                for found in listed
+            )
+            if beside > len(waiting):
+                return cannot_decide(book, CaseType.INCIDENT, *marks)
             return decide_existing(case, waiting, book, declined=declined)
         devices = await self._ports.personal.devices(context, caller)
         device = _laptop(devices, need, unresolved)

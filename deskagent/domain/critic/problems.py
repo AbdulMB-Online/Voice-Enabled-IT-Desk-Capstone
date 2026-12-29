@@ -153,7 +153,8 @@ def applies_to(text: str, device: Device) -> bool:
 
 def _lists(models: str, model: str) -> bool:
     names = _BETWEEN_MODELS.split(models)
-    return model in names and all(_MODEL.fullmatch(name) for name in names)
+    listed = model.lower() in {name.lower() for name in names}
+    return listed and all(_MODEL.fullmatch(name) for name in names)
 
 
 def _open_at(incident: IncidentSummary, at: datetime) -> bool:

@@ -926,6 +926,23 @@ async def test_call_a_new_location_reopens_only_incidents(
     assert [r.need_number for r in test.triage.requests] == asked
 
 
+async def test_call_a_location_first_given_later_does_not_reopen_a_written_incident() -> None:
+    placed = the_facts({}, {}, revision=2, location=detail({"site_id": "SITE-NORTH"}))
+    test = CallTest(
+        facts=the_facts({}, {}),
+        decisions=[
+            proceed(case_type=CaseType.INCIDENT),
+            wants(Slot.RESOURCE),
+            proceed(None),
+        ],
+        steps=[None, GoalResult(end=GoalEnd.CHANGED, facts=placed)],
+    )
+
+    await test.work()
+
+    assert test.writes == [("note", "IT-1001")]
+
+
 # Limits
 
 

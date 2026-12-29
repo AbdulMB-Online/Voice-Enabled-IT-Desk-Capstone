@@ -55,3 +55,19 @@ def test_corrected_needs_a_detail_taken_back_is_a_correction() -> None:
     given = the_facts({"deadline": detail("15:00")})
 
     assert corrected_needs(given, the_facts(revision=2)) == {1}
+
+
+@pytest.mark.parametrize("before", [None, detail({"site_id": "SITE-SOUTH"}, "heard")])
+def test_corrected_needs_a_location_no_decision_could_use_corrects_nothing(
+    before: dict[str, object] | None,
+) -> None:
+    after = the_facts(revision=2, location=detail({"site_id": "SITE-NORTH"}))
+
+    assert corrected_needs(the_facts(location=before), after) == frozenset()
+
+
+def test_corrected_needs_an_agreed_location_that_changes_is_a_correction() -> None:
+    before = the_facts(location=detail({"site_id": "SITE-SOUTH"}))
+    after = the_facts(revision=2, location=detail({"site_id": "SITE-NORTH"}))
+
+    assert corrected_needs(before, after) == {0}
