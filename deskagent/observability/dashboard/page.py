@@ -63,8 +63,9 @@ def _intro(summary: Summary) -> str:
     return (
         f"<p>{_calls(summary.calls)}, {summary.finished} finished. "
         f"Mode: {escape(summary.mode)}.</p>{warnings}"
-        f"<p>Contained: {contained.count} of {contained.of}{share}. These calls were not handed "
-        "off. Their outcome may still be wrong.</p>"
+        f"<p>Contained: {contained.count} of {contained.of}{share}. Handoffs do not count, and "
+        "neither does a new incident or a ticket for a specialist group. The outcome of a "
+        "contained call may still be wrong.</p>"
     )
 
 
@@ -95,12 +96,15 @@ def _goal(target: Target) -> str:
 
 
 def _measured(judged: Judged) -> str:
-    return "" if judged.value is None else _amount(judged.value, judged.target)
+    if judged.value is None:
+        return ""
+    amount = _amount(judged.value, judged.target)
+    return f"At most {amount}" if judged.at_most else amount
 
 
 def _note(judged: Judged) -> str:
     if judged.state is State.NOT_MEASURED:
-        return judged.target.why_not_measured
+        return judged.note or judged.target.why_not_measured
     left = judged.calls_left
     if left is None:
         return ""
@@ -158,9 +162,13 @@ def _cost(summary: Summary) -> str:
     if cost is None:
         return _section(title, "<p>Not measured: no model that is paid for answered.</p>")
     each = f", {_dollars(cost.usd / summary.calls)} a call" if summary.calls else ""
-    known = f"{_dollars(cost.usd)} in all{each}"
+    known = f"{_cost_of(cost)} in all{each}"
     if cost.unpriced:
-        known = f"More than {known}: there is no price for {', '.join(cost.unpriced)}"
+        known += f". There is no price for {', '.join(cost.unpriced)}"
+    if cost.at_most:
+        known += (
+            ". When more than one model was tried, all the tokens are priced at the dearest of them"
+        )
     checked = f"Prices checked on {summary.prices_checked}. Speech is not included."
     return _section(title, f"<p>{escape(known)}.</p><p>{checked}</p>")
 
@@ -205,7 +213,10 @@ def _row(call: CallRow) -> tuple[str, ...]:
 def _cost_of(cost: Cost | None) -> str:
     if cost is None:
         return ""
-    return f"More than {_dollars(cost.usd)}" if cost.unpriced else _dollars(cost.usd)
+    usd = _dollars(cost.usd)
+    if cost.unpriced:
+        return f"About {usd}" if cost.at_most else f"More than {usd}"
+    return f"At most {usd}" if cost.at_most else usd
 
 
 def _violations(found: Mapping[str, int] | None) -> str:

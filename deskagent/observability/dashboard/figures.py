@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from itertools import pairwise
 from math import ceil
 
@@ -14,6 +14,7 @@ from deskagent.contracts import (
     ModelTrace,
     Outcome,
     ReplyTimeTrace,
+    RequestTrace,
     ResilienceTrace,
     SubmissionEntry,
     TraceEvent,
@@ -33,6 +34,7 @@ _CONTAINED = frozenset(
     }
 )
 _NO_MODEL = "no_model_answered"
+_CALL_STARTED = "post:calls/{id}/start"
 _INJECTION = "injection"  # noticed, while the turn goes on as data
 
 
@@ -53,9 +55,10 @@ class Spread:
 
 @dataclass(frozen=True)
 class Cost:
-    """With an unpriced model, the real cost is more than this."""
+    """With an unpriced model, the real cost is more than this. With `at_most`, it may be less."""
 
     usd: float
+    at_most: bool = False
     unpriced: tuple[str, ...] = ()
 
 
@@ -169,25 +172,40 @@ def _between(earlier: TraceEvent, later: TraceEvent) -> int:
 
 
 def reply_times(run: RunRecords) -> Spread | None:
-    """How long callers on live calls waited."""
+    """How long callers on live calls waited. Empty when the run has no live calls."""
     details = (event.detail for event in run.events)
     return spread(each.reply_ms for each in details if isinstance(each, ReplyTimeTrace))
 
 
 def cost(events: Iterable[TraceEvent], prices: Mapping[str, Price]) -> Cost | None:
-    """None when no tokens were used, as in a run that replays recorded answers."""
+    """None when no tokens were used, as in a run that replays recorded answers.
+
+    A trace holds the tokens of every model that was tried, added together. So when there was more
+    than one, they are all priced at the dearest, and the cost is a limit.
+    """
     paid = [each for each in _asked(events) if each.input_tokens or each.output_tokens]
     if not paid:
         return None
-    usd, unpriced = 0.0, set()
+    usd, at_most, unpriced = 0.0, False, set[str]()
     for each in paid:
-        price = prices.get(each.model or "")
-        if price is None:
-            unpriced.add(each.model or _NO_MODEL)
-        else:
-            tokens = each.input_tokens * price.input + each.output_tokens * price.output
-            usd += tokens / 1_000_000
-    return Cost(usd, tuple(sorted(unpriced)))
+        tried = _tried(each)
+        missing = tried - prices.keys()
+        if missing:
+            unpriced |= missing
+            continue
+        dearest_input = max(prices[model].input for model in tried)
+        dearest_output = max(prices[model].output for model in tried)
+        tokens = each.input_tokens * dearest_input + each.output_tokens * dearest_output
+        usd += tokens / 1_000_000
+        at_most = at_most or len(tried) > 1
+    return Cost(usd, at_most, tuple(sorted(unpriced)))
+
+
+def _tried(asked: ModelTrace) -> set[str]:
+    tried = {skip.model for skip in asked.skipped}
+    if asked.model is not None:
+        tried.add(asked.model)
+    return tried or {_NO_MODEL}
 
 
 def models(run: RunRecords) -> tuple[RoleUse, ...]:
@@ -258,7 +276,25 @@ def _row(
 
 
 def _seconds(events: Sequence[TraceEvent]) -> float | None:
-    if not events:
+    """From the call's start. The queue is read before that, and then the call waits its turn."""
+    began = _began(events)
+    if began is None:
         return None
-    ends = (event.at + timedelta(milliseconds=event.duration_ms or 0) for event in events)
-    return (max(ends) - min(event.at for event in events)).total_seconds()
+    return (max(_ended(event) for event in events) - began).total_seconds()
+
+
+def _began(events: Sequence[TraceEvent]) -> datetime | None:
+    starts = [event.at for event in events if _starts_the_call(event)]
+    turns = [event.at for event in events if isinstance(event.detail, TurnTrace)]
+    return min(starts or turns, default=None)
+
+
+def _starts_the_call(event: TraceEvent) -> bool:
+    return isinstance(event.detail, RequestTrace) and event.detail.operation == _CALL_STARTED
+
+
+def _ended(event: TraceEvent) -> datetime:
+    """A model's trace is dated when it answered, and every other one when it began."""
+    if isinstance(event.detail, ModelTrace):
+        return event.at
+    return event.at + timedelta(milliseconds=event.duration_ms or 0)

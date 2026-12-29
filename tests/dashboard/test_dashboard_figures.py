@@ -1,8 +1,9 @@
 """What the dashboard works out from a run (VOI-18)."""
 
-from support.dashboard import answer, call, event, report, run, turn
+import pytest
+from support.dashboard import MODEL, answer, call, event, report, run, turn
 
-from deskagent.contracts import CallCheckpoint, CallId
+from deskagent.contracts import CallCheckpoint, CallId, TraceEvent
 from deskagent.observability.dashboard import figures
 from deskagent.observability.dashboard.config import Price
 
@@ -132,6 +133,36 @@ def test_cost_of_tokens_no_model_answered_for_is_unpriced() -> None:
     )
 
 
+PASSED_OVER = {"skipped": [{"model": "small", "reason": "did_not_fit"}]}
+DEAR = {**PRICES, "big": Price(input=4, output=2, source="a list")}
+
+
+def test_cost_with_a_model_passed_over_is_a_limit_at_the_dearest_prices() -> None:
+    held = run(answer("big", **PASSED_OVER, **PAID)).events
+
+    assert figures.cost(held, DEAR) == figures.Cost(usd=9.0, at_most=True)
+
+
+def test_cost_when_only_one_model_was_tried_is_exact_without_an_answer() -> None:
+    held = run(answer(None, **PASSED_OVER, **PAID)).events
+
+    assert figures.cost(held, DEAR) == figures.Cost(usd=6.0)
+
+
+def test_cost_when_every_model_was_passed_over_is_a_limit() -> None:
+    skips = [{"model": name, "reason": "did_not_fit"} for name in ("small", "big")]
+    held = run(answer(None, skipped=skips, **PAID)).events
+
+    assert figures.cost(held, DEAR) == figures.Cost(usd=9.0, at_most=True)
+
+
+def test_cost_with_an_unpriced_model_passed_over_names_it() -> None:
+    skips = [{"model": "new", "reason": "did_not_fit"}]
+    held = run(answer("small", skipped=skips, **PAID)).events
+
+    assert figures.cost(held, PRICES) == figures.Cost(usd=0.0, unpriced=("new",))
+
+
 def test_cost_when_nothing_was_paid_for_is_not_known() -> None:
     assert figures.cost(run(answer()).events, PRICES) is None
 
@@ -185,6 +216,31 @@ def test_rows_show_one_call_without_anything_private() -> None:
             violations=("secret_recorded",),
         ),
     )
+
+
+def request(operation: str, at_ms: int) -> TraceEvent:
+    detail = {"kind": "request", "operation": operation, "result": "200"}
+    return event(detail, at_ms=at_ms, took=10)
+
+
+QUEUE_READ = request("get:calls/{id}", at_ms=0)
+STARTED = request("post:calls/{id}/start", at_ms=7000)
+
+
+@pytest.mark.parametrize(
+    ("events", "seconds"),
+    [
+        ((QUEUE_READ, STARTED, turn(at_ms=7500, took=500)), 1.0),
+        ((QUEUE_READ, turn(at_ms=7500, took=500)), 0.5),
+        ((QUEUE_READ,), None),
+        ((STARTED, event(MODEL, at_ms=10_000, took=3000)), 3.0),
+    ],
+    ids=["from the start", "start not traced", "never started", "model dated when it answered"],
+)
+def test_rows_time_is_the_work_on_the_call(
+    events: tuple[TraceEvent, ...], seconds: float | None
+) -> None:
+    assert figures.rows(run(call(), *events), PRICES)[0].seconds == seconds
 
 
 def test_rows_unfinished_call_has_no_result() -> None:

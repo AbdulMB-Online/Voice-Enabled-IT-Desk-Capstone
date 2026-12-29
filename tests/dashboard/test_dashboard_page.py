@@ -12,6 +12,12 @@ from deskagent.observability.dashboard.summary import summarise
 
 CONFIG = load_dashboard_config()
 SOL = "azure.gpt-6.2-sol"
+BACKUP = answer(
+    "bedrock.anthropic.claude-opus-5-5",
+    skipped=[{"model": SOL, "reason": "did_not_fit"}],
+    input_tokens=100_000,
+)
+LIVE = event({"kind": "reply_time", "reply_ms": 700})
 
 
 def shown(*held: Any, reload_seconds: int | None = None, **more: Any) -> str:
@@ -64,8 +70,11 @@ def test_page_without_a_report_says_violations_were_not_measured() -> None:
         ((call(),), "41% At least 65% Not measured Needs the checker report"),
         ((turn(0), turn(2000)), "At most 1,200 ms 2,000 ms Missed"),
         ((call(), answer(SOL, input_tokens=100_000)), "At most $0.50 $0.200 Met"),
+        ((call(), BACKUP), "At most $0.50 At most $0.440 Met"),
+        ((call(), BACKUP, BACKUP), "At most $0.88 Not measured The real cost may be lower"),
+        ((call(), answer(SOL, input_tokens=1), LIVE), "Not measured Speech on live calls"),
     ],
-    ids=["not measured", "missed", "met"],
+    ids=["not measured", "missed", "met", "limit met", "limit too high", "speech left out"],
 )
 def test_page_target_says_its_state_in_words(held: tuple[Any, ...], row: str) -> None:
     assert row in re.sub("[✓✕\u2013] ", "", words(shown(*held)))
@@ -98,9 +107,12 @@ def test_page_offline_speed_says_no_live_model_answered() -> None:
     [
         ((answer(),), "Not measured"),
         ((call(), answer(SOL, input_tokens=100_000)), "$0.200 in all, $0.200 a call"),
+        ((call(), answer("new", input_tokens=1)), "More than $0.000 in all"),
         ((call(), answer("new", input_tokens=1)), "no price for new"),
+        ((call(), BACKUP), "At most $0.440 in all, $0.440 a call"),
+        ((call(), BACKUP, answer("new", input_tokens=1)), "About $0.440 in all"),
     ],
-    ids=["nothing paid", "priced", "unpriced"],
+    ids=["nothing paid", "priced", "unpriced", "unpriced name", "limit", "limit and unpriced"],
 )
 def test_page_cost_is_never_shown_as_free_when_it_is_unknown(
     held: tuple[Any, ...], said: str
@@ -148,6 +160,14 @@ def test_page_says_how_many_calls_were_contained() -> None:
     held = shown(call("CALL-1", outcome="status_only"), call("CALL-2"))
 
     assert "Contained: 1 of 2 (50%)" in words(held)
+
+
+def test_page_says_which_calls_are_neither_contained_nor_handed_off() -> None:
+    held = shown(
+        call("CALL-1", outcome="open_incident"), call("CALL-2", outcome="route_specialist")
+    )
+
+    assert "a new incident or a ticket for a specialist group" in words(held)
 
 
 def test_page_loads_nothing_and_runs_nothing() -> None:

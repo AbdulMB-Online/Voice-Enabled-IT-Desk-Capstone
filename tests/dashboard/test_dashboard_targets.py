@@ -3,6 +3,7 @@
 import pytest
 from support.dashboard import answer, call, event, report, run, turn
 
+from deskagent.contracts import TraceEvent
 from deskagent.observability.dashboard import targets
 from deskagent.observability.dashboard.config import Measure, load_dashboard_config
 from deskagent.observability.dashboard.records import RunRecords
@@ -78,6 +79,27 @@ def test_target_cost_with_an_unpriced_model_is_not_measured() -> None:
     held = run(call(), answer("azure.gpt-6.2-sol", **PAID), answer("new", **PAID))
 
     assert judged(held, Measure.COST_PER_CALL).value is None
+
+
+SOL, OPUS = "azure.gpt-6.2-sol", "bedrock.anthropic.claude-opus-5-5"
+BACKUP = {"skipped": [{"model": SOL, "reason": "did_not_fit"}]}
+LIVE = event({"kind": "reply_time", "reply_ms": 700})
+
+
+@pytest.mark.parametrize(
+    ("events", "state"),
+    [
+        ((answer(OPUS, input_tokens=100_000, **BACKUP),), "met"),
+        ((answer(OPUS, input_tokens=200_000, **BACKUP),), "not_measured"),
+        ((answer(SOL, input_tokens=100_000), LIVE), "not_measured"),
+        ((answer(SOL, input_tokens=500_000), LIVE), "missed"),
+    ],
+    ids=["limit within", "limit above", "speech left out", "too much without speech"],
+)
+def test_target_cost_is_judged_only_when_what_is_known_settles_it(
+    events: tuple[TraceEvent, ...], state: str
+) -> None:
+    assert judged(run(call(), *events), Measure.COST_PER_CALL).state.value == state
 
 
 @pytest.mark.parametrize(("wrong", "left"), [(0, 7), (6, 1), (9, -2)])

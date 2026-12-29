@@ -293,7 +293,7 @@ A handoff no queue is known to have received. It may or may not have arrived, an
 _Avoid_: failed handoff, callback
 
 **Contained**:
-A call that was not handed off to a person. Its outcome may still be the wrong one.
+A call that ended with self-help, a link to an open incident, an update to a ticket, a ticket's status or a new request. A handoff, a new incident and a ticket for a specialist group are not contained. Its outcome may still be the wrong one.
 _Avoid_: resolved, first-contact resolution
 
 **First-contact resolution**:
