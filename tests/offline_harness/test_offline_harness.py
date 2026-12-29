@@ -5,8 +5,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from support.dashboard import words
 from support.small_queue import write_small_queue
 
+from harness import programs
 from harness.__main__ import main
 from harness.summary import Summary, summarise
 
@@ -56,6 +58,24 @@ def test_harness_counts_the_requests_with_no_recorded_answer(finished: Path) -> 
     models = summary(finished)["models"]
 
     assert models["not_recorded"] == models["asked"] - sum(models["answered"].values())
+
+
+def test_harness_makes_the_dashboard_with_the_checkers_numbers(finished: Path) -> None:
+    page = (finished / "out" / "run" / "dashboard.html").read_text("utf-8")
+    contained = summary(finished)["metrics"]["contained_rate"]
+
+    assert (f"of 3 ({contained:.0%})" in words(page), "no checker report" in page) == (True, False)
+
+
+def test_harness_whose_dashboard_fails_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object, **__: object) -> None:
+        raise OSError
+
+    monkeypatch.setattr(programs.subprocess, "run", broken)
+
+    assert programs.dashboard(tmp_path, tmp_path / "report.json", tmp_path / "log.txt") is None
 
 
 def test_harness_records_only_a_live_run(tmp_path: Path) -> None:
