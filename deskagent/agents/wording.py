@@ -72,6 +72,15 @@ class Wording:
         say = self._spoken.did_you_mean.format(value=said.spoken)
         return ConfirmDetailTurn(slot=slot, value=said.value, say=say)
 
+    def step(self, step: str, service: str) -> str:
+        """The article's own words, then the question. It may be too long for one turn."""
+        text = step.strip()
+        whole = text if text.endswith((".", "!", "?")) else f"{text}."
+        return self._spoken.step.give.format(step=whole, service=service)
+
+    def step_check(self, service: str) -> str:
+        return self._spoken.step.check.format(service=service)
+
     async def ending(
         self, context: RequestContext, needs: Sequence[NeedEnding]
     ) -> tuple[InformTurn | CloseTurn, ...]:

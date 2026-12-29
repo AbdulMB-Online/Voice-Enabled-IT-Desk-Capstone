@@ -1,15 +1,16 @@
 # Conversation: talking to the caller
 
-The only agent that speaks to the caller. It turns what the recognizer heard into `CallFacts`, reads details back, takes corrections and keypad numbers, and gets a yes or no to each write. Why it works this way: [VOI-13](../adr/VOI-13-caller-facts.md) for understanding, [VOI-14](../adr/VOI-14-read-backs.md) for the talking. [VOI-16](../adr/VOI-16-silence-interruptions-injection.md) for silence and what a caller brings up midway.
+The only agent that speaks to the caller. It turns what the recognizer heard into `CallFacts`, reads details back, takes corrections and keypad numbers, and gets a yes or no to each write. Why it works this way: [VOI-13](../adr/VOI-13-caller-facts.md) for understanding, [VOI-14](../adr/VOI-14-read-backs.md) for the talking. [VOI-16](../adr/VOI-16-silence-interruptions-injection.md) for silence and what a caller brings up midway. [VOI-23](../adr/VOI-23-speaking-steps.md) for self-help steps.
 
 ## The agent
 
 `agents/talking.py` implements `ConversationAgent` from `ports/agents.py`. `bootstrap.py` makes one for each call.
 
 ```python
-talking = TalkingConversation(ports, llm, load_settings(), load_spoken(), triage_config.security)
+talking = TalkingConversation(ports, llm, load_settings(), load_spoken(), triage_config.security,
+                              load_injection_signs())
 facts = await talking.open(opening)
-result = await talking.pursue(goal, facts)    # GetDetail or AgreeToWrite, as many turns as it takes
+result = await talking.pursue(goal, facts)    # GetDetail, TryStep or AgreeToWrite, as many turns as it takes
 await talking.finish(ending, facts)
 ```
 
@@ -70,7 +71,22 @@ A misheard word is only found when its first three letters survived, because tha
 
 **Saying goodbye.** What was done for each need, with its reference, and then the goodbye, in as few turns as fit under 40 words.
 
-`TryStep` gives up for now. Triage asks for steps (VOI-23), and speaking them is still to be built here.
+**Trying a step.** `StepGiver` in `agents/trying_steps.py` reads the article again, says one step word for word, and asks whether the original problem is gone: "Restart the media service. Then try Huddle Meetings again. Does it work now?"
+
+Before any step is said, every step of the article is checked. The result is `GAVE_UP`, and nothing is said, if the article is no longer current, a step names a password, a code or a recovery secret (`step_secrets` in `conversation.json`; any code counts, except those in `step_harmless`, such as an error code), a step tries to give the desk orders (`injection.json`), or a step does not fit in one turn.
+
+| The caller | Result |
+|---|---|
+| Says it works, or a plain yes | `FIXED`. Nothing is written until they also agree to the record |
+| Says it still fails, or a plain no | `STILL_FAILING` |
+| Says only "okay", "done" or "one moment" | Asked whether it works now. The first time costs no try |
+| Is unclear, or only partly better | Asked once more, then `NO_ANSWER`, and Triage hands off |
+| Cannot do the step | The step is said once more, then `NO_ANSWER` |
+| Does not want to | `NO_ANSWER` |
+| Speaks over the step | Never a result. A change is taken, otherwise the step is said again |
+| Changes the head count, place or service | `CHANGED`, and Triage decides again. "My colleague has it too", with no number, clears the count, so Triage asks for it |
+
+Rules read the answer first (`domain/conversation/step_result.py`). Only words they cannot read go to the `conversation` model role (prompt `step_result`). The model cannot call it fixed when any guess denies or doubts it. With no model, the caller is asked once more.
 
 ## Understanding a reply
 
@@ -151,6 +167,10 @@ Of the talking:
 - Without a model, a change is looked for only among the details that belong to the write. "It's for my colleague" is then unclear, so it is asked again and handed off.
 - "Yes" said over the end of the question is asked again.
 
+- A caller who says midway that it is the other laptop is not understood, so the call ends in a handoff.
+- A caller who says no to recording a fix is handed off, even with steps left. So is one who could not do a step. Both change in the next part of VOI-23.
+- A step before a silence that ends the call is not in the step log.
+
 Of the reading:
 
 Words that show doubt ("I don't think it's just me") are unclear, never an answer. So is a request that is "for me" when somebody else is mentioned, or a name of which only a shared word was said.
@@ -191,12 +211,16 @@ Each of these stays because the caller is asked again or hears a read-back, unle
 | `agents/spoken_config.py`, `agents/wording.py` | What is said, and filling it in |
 | `agents/asking.py` | Silence, the offer of the app, a compromise said midway |
 | `agents/replies.py` | Silence, keypad and consent in one reply |
-| `agents/getting_details.py`, `agents/agreeing.py` | The two kinds of goal |
+| `domain/conversation/step_result.py`, `step_question.py` | How a step went: the rules, and what the model is asked |
+| `domain/conversation/step_text.py` | Whether a step asks for a secret |
+| `agents/getting_details.py`, `agents/trying_steps.py`, `agents/agreeing.py` | The three kinds of goal |
 | `agents/talking.py` | The agent the orchestrator uses |
 
 ## Tests
 
 `tests/component/test_spoken_calls.py` runs 31 build-set calls end to end on the mock service, scored by the client's checker. 17 have a model scripted for the opening only, and 14 use no model. The Critic is the real one, with a model that says yes to whatever its code checks passed.
+
+`tests/component/test_spoken_self_help.py` runs the 51 build-set calls that start as a problem only the caller has, scored by the checker. Real recorded answers read the openings, and the rules alone read each step's result. The three M11 calls are left out: the recorded reading loses who has the second problem.
 
 `tests/component/test_fresh_world.py` runs a whole queue in wording held back from the build set, with no model. Never copy its phrases into the code, the config or a test.
 

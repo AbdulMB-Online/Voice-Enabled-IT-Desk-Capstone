@@ -10,6 +10,7 @@ from deskagent.agents.critic_config import load_critic_config
 from deskagent.agents.spoken_config import load_spoken
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.bootstrap import DeskTeam
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.orchestration.team import CallSetup
 
 
@@ -20,7 +21,12 @@ def test_desk_team_has_no_agent_standing_in() -> None:
 async def test_desk_team_gives_every_call_the_real_critic() -> None:
     world = await GuardedWorld().started()
     team = DeskTeam(
-        load_triage_config(), load_settings(), load_spoken(), load_critic_config(), NoModel()
+        load_triage_config(),
+        load_settings(),
+        load_spoken(),
+        load_critic_config(),
+        load_injection_signs(),
+        NoModel(),
     )
 
     agents = team.for_call(CallSetup(world.call_id, world.ports, real_book(), 3))

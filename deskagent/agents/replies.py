@@ -8,6 +8,7 @@ from deskagent.contracts import (
     HeardKeypad,
     HeardReply,
     HeardSpeech,
+    HeardText,
     RedactedText,
     Slot,
 )
@@ -58,6 +59,11 @@ def as_one_change(before: CallFacts, after: CallFacts) -> CallFacts:
 
 def interrupted(reply: HeardReply) -> bool:
     return any(isinstance(event, HeardSpeech) and event.barge_in for event in reply.events)
+
+
+def guesses_in(reply: HeardReply) -> list[tuple[HeardText, ...]]:
+    """What the recognizer made of each thing that was said."""
+    return [event.nbest for event in reply.events if isinstance(event, HeardSpeech)]
 
 
 def words_in(reply: HeardReply) -> frozenset[str]:

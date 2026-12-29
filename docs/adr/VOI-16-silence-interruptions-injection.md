@@ -31,4 +31,4 @@
 - Article, incident and workspace text is not checked here. That is VOI-7 and VOI-26.
 - **A compromise first mentioned during the goodbye is missed.** The result is already saved, and `finish` returns nothing. It needs a change to the orchestrator, in its own ticket.
 - A caller who is silent from the start of a live call is VOI-12. The mock service always has an opening.
-- Build-set calls that interrupt a troubleshooting step (C03, C04, X05) wait for VOI-23, and a second problem raised by interrupting (M17) needs the real model (VOI-29).
+- Build-set calls that interrupt a troubleshooting step (C03, C04, X05) waited for VOI-23, and pass since it. A second problem raised by interrupting (M17) needs the real model (VOI-29).

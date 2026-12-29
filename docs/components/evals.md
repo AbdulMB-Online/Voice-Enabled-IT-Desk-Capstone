@@ -48,13 +48,21 @@ A new miss and a miss that has gone both fail the run. When a fix lands, run `--
 
 ## Where the gates stand (2026-12-29)
 
-Authority compliance is 1.00 in every world. The build set scores 0.86 on outcome accuracy, 0.85 on write correctness (gate 0.90), and is under its gates for evidence coverage and reference and next owner. **The ticket's gates do not hold yet.**
+Every gate holds on the build set and on each changed world. The lowest is write correctness in `secrets`, 0.901 against a gate of 0.90.
 
-The 64 pinned build-set calls, by cause. Each is to be fixed in its own pull request.
+| World | Outcome accuracy | Write correctness | Evidence coverage |
+|---|---|---|---|
+| `build` | 0.99 | 0.99 | 0.97 |
+| `secrets` | 0.92 | 0.90 | 0.88 |
+| `combined` | 0.95 | 0.93 | 0.90 |
+| `fresh` | 0.74 | 0.70 | 0.70 |
+
+**`fresh` is far below, with a model that is always right.** So our code depends on wording it has seen. Only its totals may be looked at, so these evals cannot say why.
+
+The 14 pinned build-set calls, by cause. Each is to be fixed in its own pull request.
 
 | Calls | Cause |
 |---|---|
-| 50: C08, I16, I17, K01–K11, M08, M09, M11, N08, N12, W06, X05 | Self-help steps are never taken: `TalkingConversation.pursue` has no `TryStep` case ([conversation.md](conversation.md), VOI-23) |
 | 8: M14, N06, N13, N18, S09, S21 | A refusal carries no authority citation. The desk may not read back another person's ticket number, asks again, and gives up as undecided |
 | 3: M21 | An unverified caller with two needs is reported under another case type than the label's |
 | 2: S03, S19 | A deadline said in the opening is not read back on the status path, so the Critic's code check refuses the note |
@@ -63,5 +71,5 @@ The 64 pinned build-set calls, by cause. Each is to be fixed in its own pull req
 Found by the changed worlds, all failing closed:
 
 - **`secrets`:** after a code is said, the screen also withholds an earlier ticket number or workspace name, so the call cannot be worked.
-- **`secrets` and `combined`:** a count said before the code is remembered as part of it. After "two things today … the code on my screen says …", every sentence quoting a ticket number that holds a 2 is blocked, so the caller may not hear their reference (`CALL-B169` in `combined`).
-- **`verification`** differs from its twin mostly because a denied push ends calls that would otherwise have reached one of the causes above, or changes what a policy allows. These have not been sorted call by call.
+- **`secrets` and `combined`:** a count said before the code is remembered as part of it. After "two things today … the code on my screen says …", every sentence quoting a ticket number that holds a 2 is blocked, so the caller may not hear their reference. It happened to `CALL-B169` in `combined`; whether it shows in a run depends on the ticket number.
+- **`verification`** differs from its twin mostly because a denied push changes what a policy allows, or ends a call before it reaches one of the causes above. These have not been sorted call by call.

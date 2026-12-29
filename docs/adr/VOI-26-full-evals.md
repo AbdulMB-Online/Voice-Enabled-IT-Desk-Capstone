@@ -36,7 +36,7 @@
 
 - The answer key writes no call summaries, so the template wording is used.
 - An eval works calls one at a time. Ticket numbers follow the order of the writes, and the secret filter compares them with what was heard, so calls side by side did not repeat their results.
-- The gates do not hold yet. `docs/components/evals.md` lists the causes.
+- The gates hold on the build set and the changed worlds, not on fresh wording. `docs/components/evals.md` has the figures and the known misses.
 
 **Consequences**
 

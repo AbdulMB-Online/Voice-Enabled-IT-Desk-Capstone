@@ -46,6 +46,7 @@ from deskagent.contracts import (
     TriageRequest,
     VerificationReply,
 )
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import (
     AgentPorts,
@@ -203,7 +204,9 @@ class ReadsBack(ScriptedConversation):
     def __init__(self, ports: AgentPorts, facts: CallFacts) -> None:
         super().__init__(ports, facts)
         security = load_triage_config().security
-        self._real = TalkingConversation(ports, NoModel(), load_settings(), load_spoken(), security)
+        self._real = TalkingConversation(
+            ports, NoModel(), load_settings(), load_spoken(), security, load_injection_signs()
+        )
 
     async def pursue(self, goal: Goal, facts: CallFacts) -> GoalResult:
         pursue = self._real.pursue if isinstance(goal, GetDetail) else super().pursue

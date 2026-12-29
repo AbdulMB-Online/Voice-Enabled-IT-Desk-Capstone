@@ -89,6 +89,8 @@ FILLER = " ".join(["word"] * 28)
         ("ask", "scope", " ".join(["word"] * 35)),
         ("read_back", "resource", f"{FILLER} {{value}} is that it?"),
         ("write", "request_by", f"{FILLER} {{level}} {{target}} {{time}}"),
+        ("step", "give", f"{FILLER[:75]} {{step}} {{service}}"),
+        ("step", "check", f"{FILLER} {{service}} and so on now ok then please"),
         ("ticket_status", "closed", f"{FILLER} {{ticket}} {{owner}} and so on now ok then"),
     ],
 )
