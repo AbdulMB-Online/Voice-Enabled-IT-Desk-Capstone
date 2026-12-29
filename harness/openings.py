@@ -33,8 +33,11 @@ def read_and_score(
         print("add --yes to send them")
         return False
     held = _read(data, out, mode=mode, model=model, recordings=recordings)
-    scripts = json.loads((data / "dataset.json").read_text(encoding="utf-8"))["scripts"]
-    scores = score(scripts, held["calls"])
+    dataset = json.loads((data / "dataset.json").read_text(encoding="utf-8"))
+    people = {
+        each["employee_number"]: each["employee_id"] for each in dataset["employees"].values()
+    }
+    scores = score(dataset["scripts"], held["calls"], people)
     _keep(scores, out / "scores.json", totals=totals)
     _print(scores, held, totals=totals)
     print(f"details:       {out}")
