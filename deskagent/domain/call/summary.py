@@ -24,6 +24,7 @@ from deskagent.contracts import (
 )
 from deskagent.contracts.base import Contract, Count
 from deskagent.domain.call.report import DONE, WHO, NeedResult, reported
+from deskagent.domain.call.tried import last_results
 from deskagent.domain.ticket.text import (
     GUARDED,
     NAMES,
@@ -95,9 +96,10 @@ def named_tickets(results: Sequence[tuple[int | None, NeedResult]]) -> frozenset
 def log_lines(
     facts: CallFacts | None, steps: Sequence[ResolutionStep], *, tickets: frozenset[str]
 ) -> tuple[LogLine, ...]:
-    """A ticket number is given only if it is one of `tickets`."""
+    """A ticket number is given only if it is one of `tickets`. `steps` are those of a call with
+    one need, so a result that was taken back can be left out."""
     needs = facts.needs if facts is not None else ()
-    said = ((step.seq, _line(step, needs, tickets)) for step in steps)
+    said = ((step.seq, _line(step, needs, tickets)) for step in last_results(steps))
     return tuple(LogLine(number=number, text=text) for number, text in said if text)
 
 
@@ -111,8 +113,9 @@ def _line(step: ResolutionStep, needs: tuple[Need, ...], tickets: frozenset[str]
     if isinstance(detail, CorrectionStep):
         return f"The caller corrected {NAMES[detail.slot]}." if detail.slot in NAMES else ""
     if isinstance(detail, InstructStep):
-        return "".join(tried_said(Background(steps=(step,)))).replace(
-            " Steps tried", "Article step"
+        said = "".join(tried_said(Background(steps=(step,))))
+        return said.replace(" Steps tried", "Article step").replace(
+            " Steps not", "Article step not"
         )
     if isinstance(detail, IncidentMatchStep):
         matched = detail.component and detail.site and detail.symptom and detail.open_at_call

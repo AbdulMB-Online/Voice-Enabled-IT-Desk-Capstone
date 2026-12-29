@@ -30,7 +30,7 @@ Every field of the write is checked against what the caller agreed to: the targe
 | Note | It is the ticket the caller meant, and that ticket is still open. Without its number, no other open ticket fits what they named, and they agreed to what they named |
 | Request | The caller does not hold the access, did not lose it, and has no open request for it. The approver is right for the day. It is for the caller |
 | Lost access | The history shows the access was removed with no decision by the owner. No ticket is open for it |
-| Own problem | Only the caller is affected. The article is current and fits their laptop. The steps went as the ticket says |
+| Own problem | Only the caller is affected. The article is current and fits their laptop. The steps went as the ticket says, going by the last result of each. An open ticket may end on a step the caller could not do |
 | New incident | The desk has not already opened one for the service and site |
 | Report | The incident was open, on a part the service depends on, and at the caller's site |
 

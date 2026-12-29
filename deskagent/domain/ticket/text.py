@@ -28,6 +28,7 @@ from deskagent.contracts import (
     TicketType,
     WriteAction,
 )
+from deskagent.domain.call.tried import last_results
 
 _PLAIN = {
     "note": "Added by the voice desk at the caller's request.",
@@ -73,7 +74,7 @@ def record_text(
     action: WriteAction, deadline: str | None = None, about: Background | None = None
 ) -> str:
     """The deadline is the need's. A ticket carries its own in the action."""
-    said = _action_text(action, deadline)
+    said = _action_text(action, deadline, all_tried=about is None or not _not_tried(about))
     if about is None:
         return said
     return said + "".join(
@@ -86,12 +87,12 @@ def record_text(
     )
 
 
-def _action_text(action: WriteAction, deadline: str | None) -> str:
+def _action_text(action: WriteAction, deadline: str | None, *, all_tried: bool) -> str:
     if isinstance(action, NoteAction):
         said = f"Voice desk note on {action.ticket_ref}. The caller asked for this to be added."
         return said + _needed_by(deadline)
     if isinstance(action, TicketAction):
-        return _ticket_text(action)
+        return _ticket_text(action, all_tried=all_tried)
     if isinstance(action, IncidentAction):
         where = f"{action.service_id} at {action.site_id}"
         return f"Shared problem with {where}. People affected: {action.affected_count}."
@@ -151,12 +152,27 @@ def _only_mine(slot: Slot, need: Need, others: tuple[Need, ...]) -> bool:
 
 
 def tried_said(about: Background) -> tuple[str, ...]:
+    """A step the caller could not or would not do is never told as one that failed."""
     said = [
-        f"the {_ORDINALS[step.detail.step - 1]} {_RESULTS[step.detail.test]}"
-        for step in about.steps
-        if isinstance(step.detail, InstructStep) and step.detail.step <= len(_ORDINALS)
+        f"the {_ORDINALS[step.step - 1]} {_RESULTS[step.test]}"
+        for step in _instructed(about)
+        if step.test in _RESULTS and step.step <= len(_ORDINALS)
     ]
-    return (f" Steps tried: {'; '.join(said)}.",) if said else ()
+    left = [f"the {_ORDINALS[n - 1]}" for n in _not_tried(about) if n <= len(_ORDINALS)]
+    return (
+        *((f" Steps tried: {'; '.join(said)}.",) if said else ()),
+        *((f" Steps not tried: {'; '.join(left)}.",) if left else ()),
+    )
+
+
+def _instructed(about: Background) -> tuple[InstructStep, ...]:
+    held = (step.detail for step in last_results(about.steps))
+    return tuple(detail for detail in held if isinstance(detail, InstructStep))
+
+
+def _not_tried(about: Background) -> tuple[int, ...]:
+    held = _instructed(about)
+    return tuple(step.step for step in held if step.test is AttemptResult.COULD_NOT_TRY)
 
 
 def _status(action: WriteAction, ticket: TicketStatus | None) -> str:
@@ -202,7 +218,7 @@ def plain_text(action: WriteAction, deadline: str | None = None) -> str:
     return _PLAIN[action.kind] + _needed_by(deadline)
 
 
-def _ticket_text(action: TicketAction) -> str:
+def _ticket_text(action: TicketAction, *, all_tried: bool) -> str:
     if action.type is TicketType.REQUEST:
         said = f"Request for {action.access_level} access to {action.subject_id}."
     else:
@@ -211,8 +227,9 @@ def _ticket_text(action: TicketAction) -> str:
         said += f" Article used: {action.article_id}."
     if action.state is TicketState.RESOLVED_FIRST_CONTACT:
         said += " Resolved on the call."
-    elif action.article_id is not None:  # opened with an article only once every step failed
-        said += " All its steps were tried and the problem remains."
+    elif action.article_id is not None:  # opened once every step failed, or one was not tried
+        tried = "All its steps were tried and the" if all_tried else "The"
+        said += f" {tried} problem remains."
     return said + _needed_by(action.deadline)
 
 

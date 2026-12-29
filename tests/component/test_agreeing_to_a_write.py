@@ -11,6 +11,7 @@ from deskagent.adapters.fake import ScriptedLLM
 from deskagent.agents.caller_reading import PROMPT, CallerWords, NeedWords
 from deskagent.contracts import (
     ActionTarget,
+    AttemptResult,
     ConfirmableWrite,
     ConfirmAction,
     ConfirmActionTurn,
@@ -430,3 +431,53 @@ async def test_building_that_sounds_like_a_workspace_is_taken_as_the_building() 
 
     place = result.facts.location
     assert (place and place.value.building_id, result.facts.needs[0].service) == ("BLD-2", None)
+
+
+SOLVED = by(FAULT, state="resolved_first_contact", article_id="KB-1")
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "no, it's still broken",
+        "it's still doing it",
+        "it isn't solved",
+        speech("no, still broken", barge_in=True),
+    ],
+)
+async def test_still_broken_to_recording_a_fix_is_a_no_and_a_failed_step(
+    reply: str | SpeechEvent,
+) -> None:
+    result = await Talk(reply).agree(SOLVED)
+
+    assert (result.end, result.attempt) == (GoalEnd.DECLINED, AttemptResult.STILL_FAILING)
+
+
+async def test_still_broken_over_the_offer_of_the_app_counts() -> None:
+    result = await Talk(NoInputEvent(), NoInputEvent(), "it's still broken").agree(SOLVED)
+
+    assert result.attempt is AttemptResult.STILL_FAILING
+
+
+@pytest.mark.parametrize(
+    ("action", "reply"),
+    [
+        (SOLVED, "no"),
+        (SOLVED, "no leave it"),
+        (SOLVED, "no, it's back, but I do not want to do any more steps"),
+        (FAULT, "no, it's still broken"),
+    ],
+    ids=["bare no", "does not want it", "wants no more steps", "another write"],
+)
+async def test_no_that_is_not_about_a_fix_says_nothing_about_a_step(
+    action: ConfirmableWrite, reply: str
+) -> None:
+    result = await Talk(reply).agree(action)
+
+    assert (result.end, result.attempt) == (GoalEnd.DECLINED, None)
+
+
+async def test_still_broken_with_another_service_named_is_a_change() -> None:
+    result = await Talk("no it's still broken and it is staff mail").agree(SOLVED)
+
+    assert (result.end, result.attempt) == (GoalEnd.CHANGED, None)

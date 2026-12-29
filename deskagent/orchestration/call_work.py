@@ -424,20 +424,22 @@ class CallWork:
             await self._give_up_on(need, HandoffReason.CANNOT_DECIDE)
         if result.attempt is None:
             return
-        progress = self._progress_of(need)
-        progress.tried += (
-            StepTried(article_id=goal.article_id, step=goal.step, result=result.attempt),
-        )
-        answered = result.attempt is not AttemptResult.NO_ANSWER
+        tried = StepTried(article_id=goal.article_id, step=goal.step, result=result.attempt)
+        await self._add_result(need, tried)
+
+    async def _add_result(self, need: Need, tried: StepTried) -> None:
+        """A later result for the same step stands, and the log keeps both."""
+        self._progress_of(need).tried += (tried,)
+        answered = tried.result is not AttemptResult.NO_ANSWER
         await self._call.log.add(
             Agent.CONVERSATION,
             InstructStep(
                 kind=StepKind.INSTRUCT,
-                article_id=goal.article_id,
-                step=goal.step,
-                test=result.attempt,
+                article_id=tried.article_id,
+                step=tried.step,
+                test=tried.result,
             ),
-            evidence=(goal.article_id,),
+            evidence=(tried.article_id,),
             result=StepResult.OK if answered else StepResult.UNKNOWN,
         )
         logged = self._call.logged.get(need.number, frozenset())
@@ -516,6 +518,10 @@ class CallWork:
         answer, unchanged = result.confirmation, self._facts.revision == asked_on
         if answer is None:
             return False
+        if not answer.agreed and result.attempt is not None:
+            await self._call.ports.approvals.caller_answered(answer)
+            await self._not_fixed_after_all(need, result.attempt)
+            return False
         if not answer.agreed:
             self._declined.add(decision.write.fingerprint)
             self._progress_of(need).declined = unchanged
@@ -526,6 +532,14 @@ class CallWork:
         await self._call.ports.approvals.caller_answered(answer)
         self._agreed = (decision.write.fingerprint, asked_on)
         return True
+
+    async def _not_fixed_after_all(self, need: Need, result: AttemptResult) -> None:
+        """Back to the steps. The write is not held as declined, because a later step may fix the
+        problem, and recording that would be the same write."""
+        tried = self._progress_of(need).tried
+        if not tried or tried[-1].result is not AttemptResult.FIXED:
+            raise UnusableAnswer
+        await self._add_result(need, tried[-1].model_copy(update={"result": result}))
 
     async def _review_and_send(self, need: Need, decision: Proceed) -> None:
         refused_for = self._progress_of(need).refused_for
