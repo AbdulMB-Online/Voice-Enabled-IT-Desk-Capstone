@@ -21,7 +21,7 @@ ticket = Ticket(TicketPorts(ports.tickets, ports.incidents, ports.writes))  # on
 | `Rebuild` | The text was blocked and nothing was sent | Have the Critic review `proposal`, then send it. The caller's yes still holds |
 | `HandedOff` | Not written, or not provably written | Report `secure_handoff` with no reference. `receipt` is `None` if the handoff could not be confirmed. `never_left` is true when the service was never reached, so it is safe to try later |
 
-`send` raises `Blocked` when an approval is missing or out of date, and nothing was sent.
+`send` raises `Blocked` when an approval is missing or out of date, or when the caller spoke after their yes. That send did not leave. An earlier one may have failed first, so Ticket counts two sends for each record over the whole call, however often `send` is called.
 
 `ticket.hand_off(decision)` sends a Triage `HandOff`. Handoffs for other reasons, such as silence, stay with the orchestrator. There is one handoff per queue per call, so a second is answered with the first receipt.
 

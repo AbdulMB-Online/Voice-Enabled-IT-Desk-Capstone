@@ -4,7 +4,7 @@ import asyncio
 from dataclasses import replace
 
 import pytest
-from support.gateway import GuardedWorld, blocked
+from support.gateway import GuardedWorld, blocked, speech
 from support.world import ANA, CLEO
 
 from deskagent.contracts import (
@@ -16,6 +16,7 @@ from deskagent.contracts import (
     CallStatus,
     EmployeeId,
     IdentityMethod,
+    InformTurn,
     PushResult,
     Session,
     VerificationReply,
@@ -229,3 +230,74 @@ async def test_a_session_the_service_did_not_verify_signs_nobody_in() -> None:
     await world.started()
 
     assert not await verified(world)
+
+
+# Speech after the caller agreed to their number, before the push leaves (VOI-12)
+
+WAIT = speech("wait", barge_in=True)
+
+
+async def spoken_over(*answers: VerificationReply | Exception) -> tuple[GuardedWorld, BlockReason]:
+    """The caller spoke before the first push could leave."""
+    world = await with_identity(ScriptedIdentity(*answers)).started()
+    world.caller.speaks_late(world.call_id, WAIT)
+    return world, await blocked(world.push())
+
+
+def pushes(world: GuardedWorld) -> int:
+    identity = world.service.identity
+    assert isinstance(identity, ScriptedIdentity)
+    return identity.pushes
+
+
+async def test_speech_after_the_number_was_agreed_stops_the_push() -> None:
+    world, reason = await spoken_over()
+
+    assert (reason, pushes(world)) == (BlockReason.CALLER_SPOKE, 0)
+
+
+async def test_a_push_stopped_by_speech_is_traced() -> None:
+    world, _ = await spoken_over()
+
+    assert await world.blocks() == [(Agent.IDENTITY, "verify", "caller_spoke")]
+
+
+async def test_a_push_stopped_by_speech_uses_no_attempt() -> None:
+    world, _ = await spoken_over(IdentityUnavailable(), APPROVED)
+    await world.ports(Agent.CONVERSATION).line.say(InformTurn(say="Of course."))
+    with pytest.raises(IdentityUnavailable):
+        await world.push()
+
+    await world.push()
+
+    assert await verified(world)
+
+
+async def test_a_push_stopped_by_speech_may_go_to_a_corrected_number() -> None:
+    corrected = APPROVED.model_copy(update={"employee_id": EmployeeId(CLEO)})
+    world, _ = await spoken_over(corrected)
+    await world.ports(Agent.CONVERSATION).line.say(InformTurn(say="Of course."))
+
+    assert await world.push(CLEO) == corrected
+
+
+async def test_speech_during_the_wait_stops_the_second_push() -> None:
+    world = await with_identity(ScriptedIdentity(IdentityUnavailable(), APPROVED)).started()
+    with pytest.raises(IdentityUnavailable):
+        await world.push()
+
+    async def speak(_: float) -> None:
+        world.caller.speaks_late(world.call_id, WAIT)
+
+    world.timer.on_wait = speak
+
+    assert (await blocked(world.push()), pushes(world)) == (BlockReason.CALLER_SPOKE, 1)
+
+
+async def test_speech_after_a_denied_push_does_not_hide_the_denial() -> None:
+    denied = APPROVED.model_copy(update={"result": PushResult.DENIED})
+    world = await with_identity(ScriptedIdentity(denied)).started()
+    await world.push()
+    world.caller.speaks_late(world.call_id, WAIT)
+
+    assert await blocked(world.push()) == BlockReason.VERIFICATION_DENIED

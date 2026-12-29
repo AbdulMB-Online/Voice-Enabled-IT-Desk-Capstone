@@ -169,7 +169,11 @@ class AgentLine:
             if guard.verification.resend_due:
                 guard.verification.check(employee_id)  # no wait for a push that may not go
                 await guard.resend.wait()
-            # Checked again in full: the wait may have changed what is allowed.
+            # Checked again in full: the wait may have changed what is allowed. Nothing waits
+            # between here and the push leaving.
+            guard.verification.check(employee_id)
+            if guard.service.caller.has_spoken(context):
+                raise Blocked(BlockReason.CALLER_SPOKE)  # perhaps to correct their number
             guard.verification.reserve(employee_id)
             # Whatever else happens, a push that may have gone out is never repeated.
             outcome = PushOutcome.UNKNOWN

@@ -4,7 +4,7 @@ Sends the push that verifies a phone caller. Why it works this way: [VOI-15](../
 
 ```python
 identity = Identity(ports_for(Agent.IDENTITY))  # one per call
-result = await identity.identify(facts)  # called once, by the orchestrator
+result = await identity.identify(facts)  # by the orchestrator
 ```
 
 | What happened | `verification` | `attempts` |
@@ -21,7 +21,9 @@ result = await identity.identify(facts)  # called once, by the orchestrator
 
 Identity never waits and never repeats a read. The guard gateway waits before a second push, and the service adapter retries reads ([resilience](resilience.md)).
 
-It raises a `PortError` when the directory cannot be read, a guard refuses the push, or the service refuses it with a 400 or a 409. The orchestrator then treats the caller as unverified.
+The orchestrator calls `identify` once. It calls it again only after `Blocked(CALLER_SPOKE)`: the caller spoke before a push could leave, so that push was not sent, and their number has been read back and agreed again. The counts cover the whole call.
+
+It raises a `PortError` when the directory cannot be read, a guard refuses the push, or the service refuses it with a 400 or a 409. Apart from `CALLER_SPOKE`, the orchestrator then treats the caller as unverified.
 
 ## What it does not do
 

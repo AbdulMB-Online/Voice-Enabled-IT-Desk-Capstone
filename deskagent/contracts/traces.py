@@ -91,6 +91,20 @@ class ResilienceTrace(Contract):
         return self
 
 
+class ReplyTimeTrace(Contract):
+    """How long a caller on a live call waited, counted from when they finished speaking."""
+
+    kind: Literal["reply_time"] = "reply_time"
+    reply_ms: Amount  # to the first sound of the real reply
+    holding_ms: Amount | None = None  # to the first holding phrase, if there was one
+
+    @model_validator(mode="after")
+    def _the_holding_phrase_came_first(self) -> Self:
+        if self.holding_ms is not None and self.holding_ms > self.reply_ms:
+            raise ValueError("a holding phrase comes before the reply")
+        return self
+
+
 TraceDetail = Annotated[
     Annotated[StepTrace, Tag("step")]
     | Annotated[TurnTrace, Tag("turn")]
@@ -98,7 +112,8 @@ TraceDetail = Annotated[
     | Annotated[GraphTrace, Tag("graph")]
     | Annotated[ModelTrace, Tag("model")]
     | Annotated[GuardTrace, Tag("guard")]
-    | Annotated[ResilienceTrace, Tag("resilience")],
+    | Annotated[ResilienceTrace, Tag("resilience")]
+    | Annotated[ReplyTimeTrace, Tag("reply_time")],
     discriminate("kind"),
 ]
 

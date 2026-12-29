@@ -29,6 +29,7 @@ from deskagent.contracts import (
     EmployeeId,
     GroupId,
     HandoffAction,
+    HandoffReason,
     IncidentAction,
     IncidentRef,
     InformTurn,
@@ -1051,3 +1052,75 @@ async def test_the_policy_count_is_allowed_nowhere_else(text: str) -> None:
     reason = await blocked(writes(world).write(proposal))
 
     assert (reason, world.desk.writes) == (BlockReason.UNKNOWN_NUMBER, [])
+
+
+# Speech after the yes, before the write leaves (VOI-12)
+
+WAIT = speech("wait", barge_in=True)
+
+
+async def test_speech_after_the_yes_stops_the_write() -> None:
+    world, proposal = await ready()
+    world.caller.speaks_late(world.call_id, WAIT)
+
+    reason = await blocked(writes(world).write(proposal))
+
+    assert (reason, world.desk.writes) == (BlockReason.CALLER_SPOKE, [])
+
+
+async def test_speech_while_the_journal_is_written_stops_the_write() -> None:
+    world, journal, proposal = await paused()
+    write = asyncio.ensure_future(blocked(writes(world).write(proposal)))
+    await journal.reached.wait()
+    world.caller.speaks_late(world.call_id, WAIT)
+    journal.go_on.set()
+
+    assert (await write, world.desk.writes) == (BlockReason.CALLER_SPOKE, [])
+
+
+async def test_a_write_stopped_by_speech_is_journalled_as_not_recorded() -> None:
+    world, proposal = await ready()
+    world.caller.speaks_late(world.call_id, WAIT)
+    await blocked(writes(world).write(proposal))
+
+    assert await journal_state(world) is JournalState.NOT_RECORDED
+
+
+async def test_a_write_stopped_by_speech_is_traced() -> None:
+    world, proposal = await ready()
+    world.caller.speaks_late(world.call_id, WAIT)
+    await blocked(writes(world).write(proposal))
+
+    assert await world.blocks() == [(Agent.TICKET, "add_note", "caller_spoke")]
+
+
+async def test_a_write_stopped_by_speech_cannot_go_on_the_old_yes() -> None:
+    world, proposal = await ready()
+    world.caller.speaks_late(world.call_id, WAIT)
+    await blocked(writes(world).write(proposal))
+    await world.ports(Agent.CONVERSATION).line.say(InformTurn(say="Of course."))
+    await world.review(proposal)
+
+    assert await blocked(writes(world).write(proposal)) is BlockReason.NOT_CONFIRMED
+
+
+async def test_a_write_stopped_by_speech_can_be_made_after_a_new_yes() -> None:
+    world, proposal = await ready()
+    world.caller.speaks_late(world.call_id, WAIT)
+    await blocked(writes(world).write(proposal))
+    await world.ports(Agent.CONVERSATION).line.say(InformTurn(say="Of course."))
+    await world.agree()
+    await world.review(proposal)
+
+    await writes(world).write(proposal)
+
+    assert [write.confirmed for write in world.desk.writes] == [True]
+
+
+async def test_speech_does_not_stop_a_handoff() -> None:
+    world = await GuardedWorld().started()
+    world.caller.speaks_late(world.call_id, WAIT)
+
+    receipt = await writes(world).hand_off(QueueId("Q-APP-FOLLOWUP"), HandoffReason.CANNOT_DECIDE)
+
+    assert receipt.kind is WriteKind.HANDOFF

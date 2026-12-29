@@ -33,10 +33,11 @@ _RESENDS_WHEN_UNSENT = 1  # in the whole call, for a push that never left
 
 
 class Identity:
-    """One per call, and asked once."""
+    """One per call. Asked once, or again if the caller spoke before a push could leave."""
 
     def __init__(self, ports: AgentPorts) -> None:
         self._ports = ports
+        self._attempts, self._unsent = 0, 0  # over the whole call
 
     async def identify(self, facts: CallFacts) -> IdentityResult:
         """Raises a PortError if the directory cannot be read, a guard says no, or the service
@@ -52,30 +53,29 @@ class Identity:
 
     async def _verify(self, context: CallContext, employee_id: EmployeeId) -> IdentityResult:
         """Asks again only after an outage. Every other answer is final. The gateway waits first."""
-        attempts, unsent = 0, 0
-        while attempts < _ATTEMPTS:
+        while self._attempts < _ATTEMPTS:
             try:
                 reply = await self._ports.identity.verify(context, employee_id)
             except CircuitOpen:
                 break  # the breaker held it back, and would again
             except ServiceUnreachable:  # it never left, so it uses no attempt
-                unsent += 1
-                if unsent > _RESENDS_WHEN_UNSENT:
+                self._unsent += 1
+                if self._unsent > _RESENDS_WHEN_UNSENT:
                     break
                 continue
             except IdentityUnavailable:
-                attempts += 1
+                self._attempts += 1
                 continue
             except VerificationOutcomeUnknown:
-                return await self._settled_by_status(employee_id, attempts + 1)
+                return await self._settled_by_status(employee_id, self._attempts + 1)
             except AttemptLimitReached:
-                return _not_shown(Verification.UNAVAILABLE, attempts + 1)
+                return _not_shown(Verification.UNAVAILABLE, self._attempts + 1)
             except NotFound:
-                return _not_shown(Verification.NOT_VERIFIED, attempts + 1)
+                return _not_shown(Verification.NOT_VERIFIED, self._attempts + 1)
             if reply.result is PushResult.APPROVED:
-                return _shown(employee_id, attempts + 1)
-            return _not_shown(Verification.DENIED, attempts + 1)
-        return _not_shown(Verification.UNAVAILABLE, attempts)
+                return _shown(employee_id, self._attempts + 1)
+            return _not_shown(Verification.DENIED, self._attempts + 1)
+        return _not_shown(Verification.UNAVAILABLE, self._attempts)
 
     async def _settled_by_status(self, employee_id: EmployeeId, attempts: int) -> IdentityResult:
         """The push may have been denied, so it is never sent again."""

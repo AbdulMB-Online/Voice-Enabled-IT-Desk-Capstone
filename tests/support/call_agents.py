@@ -100,6 +100,7 @@ class ScriptedConversation:
         self._facts = facts
         self._steps = list(steps)
         self.goals: list[Goal] = []
+        self.replies: list[HeardReply] = []  # to questions about a write
         self.ending: CallEnding | None = None
 
     async def open(self, opening: CallOpening) -> CallFacts:
@@ -120,6 +121,7 @@ class ScriptedConversation:
         target = ActionTarget(action=goal.action.confirm_action, target=goal.action.target)
         turn = ConfirmActionTurn(say="Shall I do that?", value=target)
         reply = await self._ports.line.say(turn, about=goal.action)
+        self.replies.append(reply)
         agreed = said_yes(reply)
         return GoalResult(
             end=GoalEnd.REACHED if agreed else GoalEnd.DECLINED,
