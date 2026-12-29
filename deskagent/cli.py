@@ -167,6 +167,8 @@ def _live(settings: Settings, call_id: CallId) -> int:
         worked = asyncio.run(
             work_live_call(settings, call_id, folder, partial(browser_voice, invite=_invite))
         )
+    except QueueAlreadyWorked:  # its own words are about recovering a run, which a live call isn't
+        return _nothing_worked(QueueAlreadyWorked(_TAKEN))
     except _NOTHING_WORKED as error:
         return _nothing_worked(error)
     except KeyboardInterrupt:
@@ -178,6 +180,9 @@ def _live(settings: Settings, call_id: CallId) -> int:
     _print_model_use(worked.models)
     _print_history(worked.history)
     return EXIT_UNFINISHED if worked.report.unfinished else 0
+
+
+_TAKEN = "this call was already started: choose another, or reset the state of the service"
 
 
 def _invite(address: str) -> None:

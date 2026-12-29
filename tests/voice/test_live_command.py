@@ -175,8 +175,9 @@ def test_live_command_twice_on_the_same_call_is_refused(
     live: Live, capsys: pytest.CaptureFixture[str]
 ) -> None:
     live()
+    code, said = live(), capsys.readouterr().err
 
-    assert (live(), "reset its state" in capsys.readouterr().err) == (2, True)
+    assert (code, "already started" in said, "--recover" in said) == (2, True, False)
 
 
 def test_live_command_never_ends_a_call_another_session_took(
