@@ -930,3 +930,85 @@ async def test_conversation_problem_without_details_beside_a_location_is_kept(
     )
 
     assert [each.statement for each in understood.facts.needs][1:] == [text]
+
+
+async def after_the_place(known: str, problem: str, **said: str) -> int:
+    """How many needs there are after a location, said with a problem."""
+    model = model_says(need(problem, **said), location="potter house")
+    understood = await conversation(model).hear(
+        CONTEXT,
+        facts_with_one_need(known),
+        Slot.LOCATION,
+        None,
+        reply(f"potter house and {problem}"),
+    )
+    return len(understood.facts.needs)
+
+
+@pytest.mark.parametrize(
+    ("known", "again"),
+    [
+        ("my laptop keeps freezing", "my laptop keeps freezing"),
+        ("the laptop freezes when i open mail", "my laptop keeps freezing"),
+        ("it is freezing", "my laptop keeps freezing"),
+        ("my laptop keeps freezing", "my laptop is still not working"),
+        ("my laptop keeps freezing", "my laptop is still broken"),
+        ("my laptop keeps freezing", "it still keeps failing"),
+        ("my laptop keeps freezing", "potter house and my laptop keeps freezing"),
+    ],
+)
+async def test_conversation_known_problem_beside_a_location_is_not_a_new_need(
+    known: str, again: str
+) -> None:
+    assert await after_the_place(known, again) == 1
+
+
+async def test_conversation_known_problem_with_its_symptom_beside_a_location_is_not_new() -> None:
+    known = "my laptop keeps freezing"
+
+    assert await after_the_place(known, known, symptom="keeps freezing") == 1
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "campus air keeps dropping",
+        "my laptop keeps crashing",
+        "my laptop screen is not working",
+        "my laptop mic is broken",
+        "my laptop cannot print",
+        "access keeps failing",
+        "the service keeps failing",
+        "the printer is broken",
+    ],
+)
+async def test_conversation_other_problem_beside_a_location_is_a_new_need(other: str) -> None:
+    assert await after_the_place("my laptop keeps freezing", other) == 2
+
+
+async def test_conversation_broken_device_not_mentioned_before_is_a_new_need() -> None:
+    assert await after_the_place("campus air keeps dropping", "my laptop is broken") == 2
+
+
+async def test_conversation_known_problem_said_again_with_its_service_keeps_the_service() -> None:
+    words = "staff mail keeps dropping"
+    model = model_says(need(words, service="staff mail"), location="potter house")
+    understood = await conversation(model).hear(
+        CONTEXT,
+        facts_with_one_need(words),
+        Slot.LOCATION,
+        None,
+        reply(f"potter house and {words}"),
+    )
+
+    assert any(each.service is not None for each in understood.facts.needs)
+
+
+async def test_conversation_trouble_beside_a_location_is_kept_when_no_need_is_known() -> None:
+    nothing_yet = facts_with_one_need().model_copy(update={"needs": ()})
+    model = model_says(need("it keeps failing"), location="potter house")
+    understood = await conversation(model).hear(
+        CONTEXT, nothing_yet, Slot.LOCATION, None, reply("potter house and it keeps failing")
+    )
+
+    assert len(understood.facts.needs) == 1

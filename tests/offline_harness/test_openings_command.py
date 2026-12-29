@@ -7,6 +7,7 @@ import pytest
 from support.small_queue import write_small_queue
 
 from harness.__main__ import main
+from harness.opening_scores import Scores
 
 
 @pytest.fixture(scope="module")
@@ -60,6 +61,24 @@ def test_openings_command_other_data_needs_its_own_recordings(
         main(["openings", *options, "--out", str(tmp_path / "out")])
 
     assert "--recordings" in capsys.readouterr().err
+
+
+def test_openings_command_says_how_much_was_never_read(
+    where: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An outage has to look different from a model that reads badly."""
+    models = {"answered": {}, "unanswered": 5, "not_recorded": 1}
+    calls = {"CALL-B001": None, "CALL-B002": None, "CALL-B003": {"facts": {"needs": []}}}
+    held = {"calls": calls, "models": models, "late": 0}
+    monkeypatch.setattr("harness.openings.openings_app", lambda *_, **__: held)
+    monkeypatch.setattr("harness.openings.score", lambda *_: Scores({}, ()))
+    main([*where, "--mode", "live", "--model", "first", "--yes"])
+    printed = capsys.readouterr().out.splitlines()
+
+    assert [line for line in printed if line.startswith(("failed", "not started"))] == [
+        "failed:        4 requests got no usable answer, scored as missed",
+        "not started:   2 calls, scored as missed",
+    ]
 
 
 def test_openings_command_a_run_that_could_not_be_made_fails(

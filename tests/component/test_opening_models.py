@@ -223,7 +223,7 @@ async def test_opening_models_critics_first_model_stops_in_time_for_its_backup(
     assert dict(report.use.answered) == {OPUS: 1}
 
 
-BACKUP = 1  # its place in the role's list
+FIRST, BACKUP = 0, 1  # their places in the role's list
 
 
 def backup_answers() -> Behaviour:
@@ -232,11 +232,11 @@ def backup_answers() -> Behaviour:
 
 
 async def ask_one(
-    settings: Settings, report: ModelReport, folder: Path, times: int = 1
+    settings: Settings, report: ModelReport, folder: Path, times: int = 1, place: int = BACKUP
 ) -> SymptomReply:
-    """Asks the backup of the conversation role on its own."""
+    """Asks one model of the conversation role on its own."""
     async with open_one_model(
-        settings, ModelRole.CONVERSATION, BACKUP, report, Heard(), folder
+        settings, ModelRole.CONVERSATION, place, report, Heard(), folder
     ) as llm:
         for _ in range(times):
             said = await llm.complete(
@@ -330,3 +330,37 @@ async def test_opening_one_model_is_not_sent_a_suspected_secret(load: Load, tmp_
     _, _, bedrock = await with_clouds(load, AZURE_UP, BEDROCK_UP, work)
 
     assert (len(bedrock.paths), report.use.unanswered) == (1, 1)  # only the check was sent
+
+
+async def backup_recorded(load: Load, folder: Path) -> None:
+    await with_clouds(
+        load,
+        AZURE_UP,
+        backup_answers(),
+        lambda settings: ask_one(settings, new_report(), folder),
+    )
+
+
+async def test_opening_one_model_offline_does_not_replay_another_model(
+    load: Load, tmp_path: Path
+) -> None:
+    await backup_recorded(load, tmp_path)
+
+    with pytest.raises(ModelUnavailable):
+        await ask_one(load(URL, URL, mode="offline"), new_report(), tmp_path, place=FIRST)
+
+
+async def test_opening_one_model_live_asks_although_another_model_is_recorded(
+    load: Load, tmp_path: Path
+) -> None:
+    await backup_recorded(load, tmp_path)
+    report = new_report()
+    azure = in_turn(AZURE_UP, as_json(200, azure_says(json.dumps(ANSWER))))
+    await with_clouds(
+        load,
+        azure,
+        BEDROCK_UP,
+        lambda settings: ask_one(settings, report, tmp_path, place=FIRST),
+    )
+
+    assert dict(report.use.answered) == {LUNA: 1}

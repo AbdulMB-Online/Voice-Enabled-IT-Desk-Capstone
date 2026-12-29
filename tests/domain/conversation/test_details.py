@@ -420,6 +420,11 @@ def test_clock_time_thirtieth_on_the_thirtieth_is_today() -> None:
         ("two of us plus four colleagues", 6),
         ("there are two of us and three more people", 5),
         ("two of us on floor three", 2),
+        ("two of us and three others with the same problem", 5),
+        ("two of us and three others have it too", 5),
+        ("two of us and three others can't get in", 5),
+        ("two of us and three others here please", 5),
+        ("two of us and three others are affected", 5),
     ],
 )
 def test_affected_count_people_beside_a_group_are_added(text: str, count: int) -> None:
@@ -434,6 +439,18 @@ def test_affected_count_people_beside_a_group_are_added(text: str, count: int) -
         "two of us and two or three others",
         "two of us and three others who are fine",
         "two of us and three others so five in total",
+        "two of us and three others aren't affected",
+        "two of us and three more people who are fine",
+        "two of us and three others working fine",
+        "two of us and three others don't have it",
+        "two of us and three others maybe",
+        "two of us and three others can't get in maybe",
+        "two of us and three others can't be affected",
+        "two of us and three others can't complain",
+        "two of us and three others have it working",
+        "two of us and three others have this fixed",
+        "three others and the two of us aren't affected",
+        "its fine for three others and the two of us",
     ],
 )
 def test_affected_count_people_who_may_not_belong_to_a_group_is_unclear(text: str) -> None:
@@ -466,3 +483,22 @@ def test_worked_before_answer_about_the_fault_is_unclear(text: str) -> None:
 )
 def test_worked_before_answer_about_the_service_is_kept(text: str, worked: bool) -> None:
     assert worked_before(text) is worked
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "me and two others who are fine",
+        "me and three others aren't affected",
+        "me and three colleagues who don't have it",
+    ],
+)
+def test_affected_count_others_who_are_fine_is_unclear(text: str) -> None:
+    assert affected_count(text) is None
+
+
+@pytest.mark.parametrize(
+    "text", ["me and two others everyone else is fine", "me and two others who can't get in"]
+)
+def test_affected_count_others_who_are_affected_are_counted(text: str) -> None:
+    assert affected_count(text) == 3
