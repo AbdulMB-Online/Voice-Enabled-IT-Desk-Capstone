@@ -11,6 +11,7 @@ from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import FixedClock
 from deskagent.adapters.fake import CallerReply, FakeCaller, FakeDesk, fake_ports
 from deskagent.adapters.memory import MemoryCheckpoints, MemoryUnconfirmed
+from deskagent.agents.citation_config import load_citation_wording
 from deskagent.agents.plugged_in import PluggedInTicket
 from deskagent.contracts import (
     Agent,
@@ -38,8 +39,9 @@ from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.handoff_review import HandoffReview
 from deskagent.orchestration.orchestrator import Orchestrator
+from deskagent.orchestration.summaries import SummaryDrafter
 from deskagent.orchestration.team import CallAgents, CallSetup
-from deskagent.ports import TicketAgent, UnconfirmedHandoffs
+from deskagent.ports import TicketAgent, Timer, UnconfirmedHandoffs
 from deskagent.settings import CallSettings
 from support.book import real_book
 from support.call_agents import (
@@ -59,6 +61,7 @@ from support.gateway import STARTED, GuardedWorld, speech
 from support.limits import limits
 from support.resilience import no_wait
 from support.service import resilience_for, service_settings
+from support.timing import StoppedTimer
 
 
 class WillingCaller(FakeCaller):
@@ -113,6 +116,8 @@ class CallTest:
         self.unconfirmed: UnconfirmedHandoffs = MemoryUnconfirmed()
         self.settings = settings or limits()
         self.team = ScriptedTeam(self._agents)
+        self.summaries: SummaryDrafter | None = None
+        self.timer: Timer = StoppedTimer()
         with_security_queue(self.world.desk)
         self.caller = WillingCaller(self.world.desk)
         self.service = fake_ports(self.world.desk, self.caller)
@@ -157,6 +162,9 @@ class CallTest:
             book_for=real_book,
             settings=self.settings,
             outage=resilience_for(service_settings("http://127.0.0.1:8770")).outage,
+            wording=load_citation_wording(),
+            summaries=self.summaries,
+            timer=self.timer,
         )
 
     @property

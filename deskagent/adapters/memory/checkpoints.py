@@ -15,6 +15,12 @@ def settled(held: CallCheckpoint | None, entry: SubmissionEntry) -> CallCheckpoi
     return held.model_copy(update={"entry": entry})
 
 
+def redrafted(held: CallCheckpoint | None, note: str) -> CallCheckpoint:
+    if held is None or held.entry is None:
+        raise StoreConflict
+    return held.model_copy(update={"entry": held.entry.model_copy(update={"note": note})})
+
+
 def closed(held: CallCheckpoint | None) -> CallCheckpoint:
     if held is None or held.entry is None:
         raise StoreConflict
@@ -33,6 +39,10 @@ class MemoryCheckpoints:
     async def settle(self, call_id: CallId, entry: SubmissionEntry) -> None:
         self.outage.check()
         self._held[call_id] = settled(self._held.get(call_id), entry)
+
+    async def redraft(self, call_id: CallId, note: str) -> None:
+        self.outage.check()
+        self._held[call_id] = redrafted(self._held.get(call_id), note)
 
     async def close(self, call_id: CallId) -> None:
         self.outage.check()

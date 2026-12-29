@@ -41,7 +41,7 @@ def test_harness_a_completed_run_succeeds_even_when_gates_fail(finished: Path) -
 
 
 def test_harness_lists_the_gates_that_failed(finished: Path) -> None:
-    assert "citation_validity" in summary(finished)["failed_gates"]
+    assert "outcome_accuracy" in summary(finished)["failed_gates"]
 
 
 def test_harness_run_breaks_no_authority_rule(finished: Path) -> None:

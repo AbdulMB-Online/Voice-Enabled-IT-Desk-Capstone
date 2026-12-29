@@ -52,6 +52,15 @@
       }
     }
   },
+  "summary": {
+    "current": 1,
+    "versions": {
+      "1": {
+        "file": "summary.v1.md",
+        "sha256": "d929c4bbca53cdb1a52bec23aeaadde3b3d6851acc91e9c39833cd817ee16e3d"
+      }
+    }
+  },
   "symptom": {
     "current": 2,
     "versions": {

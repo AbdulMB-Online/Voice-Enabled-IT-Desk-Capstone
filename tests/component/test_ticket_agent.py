@@ -129,18 +129,19 @@ async def test_propose_note_builds_the_whole_proposal() -> None:
     world, _ = await signed_in()
     facts = await world.facts()
 
-    assert agent(world).propose(proceed(), facts) == world.proposal(NOTE, NOTE_TEXT)
+    expected = world.proposal(NOTE, f"{NOTE_TEXT} Confirmed with the caller: people affected: 3.")
+    assert agent(world).propose(proceed(), facts) == expected
 
 
 @pytest.mark.parametrize(
     ("status", "ending"),
-    [("confirmed", "be added. Needed by 16:30."), ("heard", "to be added.")],
+    [("confirmed", "be added. Needed by 16:30. Confirmed"), ("heard", "to be added.")],
 )
 async def test_propose_note_states_only_a_confirmed_deadline(status: str, ending: str) -> None:
     world, _ = await signed_in()
     facts = await world.facts(deadline="16:30", status=status)
 
-    assert agent(world).propose(proceed(), facts).text.endswith(ending)
+    assert ending in agent(world).propose(proceed(), facts).text
 
 
 async def test_propose_without_a_write_gives_nothing() -> None:

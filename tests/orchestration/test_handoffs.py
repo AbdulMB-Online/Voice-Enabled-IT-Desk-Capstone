@@ -24,7 +24,7 @@ class Writes:
         self.faults = list(faults)
         self.sent = 0
 
-    async def hand_off(self, *_: object) -> object:
+    async def hand_off(self, *_: object, **__: object) -> object:
         self.sent += 1
         fault = self.faults.pop(0) if self.faults else None
         if fault is not None:

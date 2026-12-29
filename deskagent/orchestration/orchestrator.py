@@ -29,21 +29,27 @@ from deskagent.contracts import (
     TicketRef,
     Verification,
 )
+from deskagent.domain.call.citations import CitationWording, citations
 from deskagent.domain.call.report import (
     NeedResult,
     call_record,
+    fixed_note,
     identity_from,
     reported,
     submission_entry,
 )
+from deskagent.domain.call.summary import log_lines, named_tickets, template_details
 from deskagent.graph.overlay import CallOverlay, Overlays
 from deskagent.guardrails.gateway import GuardedCall, GuardGateway
+from deskagent.guardrails.model_input import safe_to_quote
 from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.call_work import CallCannotGoOn, CallWork, OpenCall, reason_for
+from deskagent.orchestration.evidence import read_sources
 from deskagent.orchestration.handoff_review import HandoffReview
 from deskagent.orchestration.handoffs import Handoffs
 from deskagent.orchestration.limits import CallBudget, CallLimitReached, LimitedLine
 from deskagent.orchestration.step_log import StepLog
+from deskagent.orchestration.summaries import SummaryDrafter
 from deskagent.orchestration.team import AgentTeam, CallAgents, CallSetup
 from deskagent.policy.book import PolicyBook
 from deskagent.ports import (
@@ -51,6 +57,7 @@ from deskagent.ports import (
     Checkpoints,
     PortError,
     RecordsWriter,
+    Timer,
     TurnOutcomeUnknown,
 )
 from deskagent.resilience.outage import OutageWait
@@ -78,8 +85,14 @@ class Orchestrator:
         book_for: Callable[[datetime], PolicyBook],
         settings: CallSettings,
         outage: OutageWait,
+        wording: CitationWording,
+        timer: Timer,
+        summaries: SummaryDrafter | None = None,  # None keeps the template
     ) -> None:
         self._gateway = gateway
+        self._wording = wording
+        self._timer = timer
+        self._summaries = summaries
         self._outage = outage
         self._team = team
         self._overlays = overlays
@@ -123,14 +136,42 @@ class Orchestrator:
             tries_per_detail=self._settings.tries_per_detail,
         )
         agents = await self._answer(call, guarded, book)
-        result = reported([result for _, result in call.results])
-        entry = submission_entry(info.call_id, call.identity, result)
+        results = [result for _, result in call.results]
+        sources = await read_sources(
+            info.call_id, overlay.over(ports), results, self._timer, self._settings.quote_seconds
+        )
+        quoted = citations(results, book, self._wording, sources, safe_to_quote)
+        details = template_details(call.results, call.facts, call.steps_for)
+        entry = submission_entry(info.call_id, call.identity, reported(results), quoted, details)
         await self._save_history(info, call)
         await self._checkpoints.settle(info.call_id, entry)
         await self._finish(call, agents)
         if call.line.ended:
             await self._checkpoints.close(info.call_id)
+            entry = await self._redraft(call, entry)
         return entry
+
+    async def _redraft(self, call: OpenCall, entry: SubmissionEntry) -> SubmissionEntry:
+        """After the call is closed, so no caller waits for it. The template is already kept, and
+        stays unless a draft passes and is kept in its place.
+
+        Only a call with one need is drafted: the lines do not say which need each belongs to, so
+        a draft could mix them up and every check would still pass."""
+        several = call.facts is not None and len(call.facts.needs) > 1
+        if self._summaries is None or several:
+            return entry
+        try:
+            tickets = named_tickets(call.results)
+            lines = log_lines(call.facts, call.log.steps, tickets=tickets)
+            note = await self._summaries.draft(call.call_id, lines)
+            if note is None:
+                return entry
+            note = f"{self._kept(call, entry)} {note}"
+            await self._checkpoints.redraft(call.call_id, note)
+        except Exception as error:  # noqa: BLE001 - the call already has its result
+            _log_failure("the summary", call.call_id, error)
+            return entry
+        return entry.model_copy(update={"note": note})
 
     async def _answer(
         self, call: OpenCall, guarded: GuardedCall, book: PolicyBook
@@ -210,6 +251,12 @@ class Orchestrator:
             await self._records.save_call(record)
         except PortError:
             _logger.warning("could not save the call record", extra={"call_id": info.call_id})
+
+    def _kept(self, call: OpenCall, entry: SubmissionEntry) -> str:
+        """What the template guarantees an analyst, which no draft may replace."""
+        result = reported([result for _, result in call.results])
+        ended = template_details(call.results, call.facts, call.steps_for, drafted=True)
+        return fixed_note(result, entry.verification) + ended
 
     # The goodbye
 

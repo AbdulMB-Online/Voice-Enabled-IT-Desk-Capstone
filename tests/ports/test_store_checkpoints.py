@@ -60,3 +60,25 @@ async def test_checkpoints_that_are_down_say_so(kept: CheckpointHarness) -> None
 
     with pytest.raises(StoreUnavailable):
         await kept.port.begin(CALL)
+
+
+async def test_checkpoints_a_redrafted_note_replaces_only_the_note(
+    kept: CheckpointHarness,
+) -> None:
+    await kept.port.begin(CALL)
+    await kept.port.settle(CALL, ENTRY)
+    await kept.port.close(CALL)
+
+    await kept.port.redraft(CALL, "A fuller account.")
+
+    expected = ENTRY.model_copy(update={"note": "A fuller account."})
+    assert await kept.port.all() == (CallCheckpoint(call_id=CALL, entry=expected, closed=True),)
+
+
+async def test_checkpoints_a_call_with_no_result_has_no_note_to_redraft(
+    kept: CheckpointHarness,
+) -> None:
+    await kept.port.begin(CALL)
+
+    with pytest.raises(StoreConflict):
+        await kept.port.redraft(CALL, "A fuller account.")

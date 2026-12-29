@@ -112,5 +112,5 @@ assert test.writes == [("handoff", "Q-APP-FOLLOWUP")]
 ## Limits
 
 - The harness has no `deployed` mode yet. Offline, a request with no [recorded answer](llm.md) goes on as if no model answered.
-- Citations are empty until VOI-24, so both citation gates fail.
+- What an entry says and quotes: [summaries and citations](summaries.md). Offline, evidence coverage still fails, because calls that need a model are handed off.
 - Without a database, steps and call records are in memory. Traces are in the run folder either way.

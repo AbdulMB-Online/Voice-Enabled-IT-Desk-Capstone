@@ -25,6 +25,7 @@ from deskagent.contracts import (
     Receipt,
     RedactedText,
     ReportAction,
+    ResolutionStep,
     SendResult,
     TicketAction,
     TicketRef,
@@ -43,7 +44,7 @@ from deskagent.domain.ticket.lookup import (
     look_for_report,
     look_for_ticket,
 )
-from deskagent.domain.ticket.text import plain_text, record_text
+from deskagent.domain.ticket.text import Background, plain_text, record_text
 from deskagent.guardrails.writes import write_key
 from deskagent.policy.book import PolicyBook
 from deskagent.ports import (
@@ -110,7 +111,12 @@ class Ticket:
         self._sends: dict[str, _Sends] = {}  # by record, so a corrected write shares its sends
 
     def propose(
-        self, decision: Proceed, facts: CallFacts, *, plainly: bool = False
+        self,
+        decision: Proceed,
+        facts: CallFacts,
+        *,
+        plainly: bool = False,
+        steps: tuple[ResolutionStep, ...] = (),
     ) -> WriteProposal | None:
         """None when the decision writes nothing. A note keeps its fuller words when they hold
         the deadline, which is kept nowhere else (DESK-ACCESS-2026 section 5)."""
@@ -129,12 +135,12 @@ class Ticket:
             text=RedactedText(
                 plain_text(write, _stated(facts, write, decision.need_number))
                 if plain
-                else record_text(write, deadline)
+                else record_text(write, deadline, _background(decision, facts, steps))
             ),
         )
 
-    async def hand_off(self, decision: HandOff) -> HandedOff:
-        return await self._hand_off(decision.queue, decision.reason)
+    async def hand_off(self, decision: HandOff, summary: RedactedText | None = None) -> HandedOff:
+        return await self._hand_off(decision.queue, decision.reason, summary)
 
     async def send(
         self, context: CallContext, facts: CallFacts, proposal: WriteProposal, book: PolicyBook
@@ -209,14 +215,17 @@ class Ticket:
             return await self._hand_off(followup, HandoffReason.CANNOT_DECIDE)
         return Rebuild(proposal=proposal.model_copy(update={"text": plain}))
 
-    async def _hand_off(self, queue: QueueId, reason: HandoffReason) -> HandedOff:
+    async def _hand_off(
+        self, queue: QueueId, reason: HandoffReason, summary: RedactedText | None = None
+    ) -> HandedOff:
         """One handoff per queue per call, so a later one is answered with the first."""
         receipt, never_left = self._handed_off.get(queue), False
         for _ in range(_SENDS):
             if receipt is not None:
                 break
             try:
-                receipt, never_left = await self._ports.writes.hand_off(queue, reason), False
+                receipt = await self._ports.writes.hand_off(queue, reason, summary=summary)
+                never_left = False
             except ServiceUnreachable:
                 never_left = True
             except PortError:
@@ -317,3 +326,12 @@ def _deadline(facts: CallFacts, need_number: int) -> str | None:
     if need is None or need.deadline is None or not need.deadline.confirmed:
         return None
     return need.deadline.value
+
+
+def _background(
+    decision: Proceed, facts: CallFacts, steps: tuple[ResolutionStep, ...]
+) -> Background:
+    need = next((n for n in facts.needs if n.number == decision.need_number), None)
+    return Background(
+        need=need, steps=steps, ticket_status=decision.ticket_status, others=facts.needs
+    )

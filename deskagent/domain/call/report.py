@@ -16,6 +16,7 @@ from deskagent.contracts import (
     CaseSignature,
     CaseType,
     Channel,
+    Citation,
     GroupId,
     HandedOff,
     HandOff,
@@ -50,6 +51,8 @@ class NeedResult:
     affected_count: int | None = None
     deadline: str | None = None
     rules: tuple[RuleRef, ...] = ()
+    reason: HandoffReason | None = None  # why this need was handed off
+    unsent: bool = False  # the queue already had a handoff, so this need's details never went
 
 
 def from_proceed(decision: Proceed, need: Need, written: Written | None) -> NeedResult:
@@ -80,21 +83,27 @@ def is_compromise(decision: HandOff) -> bool:
 
 def from_handoff(decision: HandOff, sent: HandedOff) -> NeedResult:
     return replace(
-        handed_over(sent, decision.case_type, decision.outcome),
+        handed_over(sent, decision.reason, decision.case_type, decision.outcome),
         compromise=is_compromise(decision),
         rules=decision.rules,
     )
 
 
 def handed_over(
-    sent: HandedOff, case_type: CaseType, outcome: Outcome = Outcome.SECURE_HANDOFF
+    sent: HandedOff,
+    reason: HandoffReason,
+    case_type: CaseType,
+    outcome: Outcome = Outcome.SECURE_HANDOFF,
 ) -> NeedResult:
+    """The reason is this need's own. What was sent may be an earlier handoff to the same
+    queue, whose reason says nothing about this one."""
     return NeedResult(
         outcome=outcome,
         case_type=case_type,
         compromise=outcome is Outcome.SECURITY_ESCALATION,
         next_owner=sent.queue if sent.confirmed else "",
         handed_to=sent.queue,
+        reason=reason,
     )
 
 
@@ -118,9 +127,13 @@ def reported(results: Sequence[NeedResult]) -> NeedResult:
 
 
 def submission_entry(
-    call_id: CallId, identity: IdentityResult | None, result: NeedResult
+    call_id: CallId,
+    identity: IdentityResult | None,
+    result: NeedResult,
+    citations: tuple[Citation, ...] = (),
+    details: str = "",
 ) -> SubmissionEntry:
-    """Citations stay empty until VOI-24 can quote a source. None is ever made up."""
+    """`details` follows the fixed sentences of the note."""
     verification = identity.verification if identity else Verification.NOT_VERIFIED
     return SubmissionEntry(
         call_id=call_id,
@@ -134,8 +147,8 @@ def submission_entry(
         article_id=result.article_id,
         affected_count=result.affected_count,
         deadline=result.deadline,
-        citations=(),
-        note=_note(result, verification),
+        citations=citations,
+        note=fixed_note(result, verification) + details,
     )
 
 
@@ -180,7 +193,7 @@ def call_record(call_id: CallId, started_at: datetime, results: Sequence[NeedRes
     )
 
 
-_DONE = {
+DONE = {
     Outcome.RESOLVED_SELF_HELP: "The caller followed a current article and the task works again.",
     Outcome.LINK_INCIDENT: "The caller's report was added to an incident that was already open.",
     Outcome.OPEN_INCIDENT: "An incident was opened for the problem the caller described.",
@@ -191,7 +204,7 @@ _DONE = {
     Outcome.SECURE_HANDOFF: "The voice desk did not settle this and the call was handed off.",
     Outcome.SECURITY_ESCALATION: "The caller described what may be a compromised account.",
 }
-_WHO = {
+WHO = {
     Verification.VERIFIED_SESSION: "The caller was signed in to the support app.",
     Verification.VERIFIED_PUSH: "The caller approved a verification push.",
     Verification.DENIED: "The verification push was denied, so nothing private was used.",
@@ -200,7 +213,7 @@ _WHO = {
 }
 
 
-def _note(result: NeedResult, verification: Verification) -> str:
+def fixed_note(result: NeedResult, verification: Verification) -> str:
     """Fixed sentences with no numbers, so nothing the caller said can get in."""
     if result.outcome not in HANDOFF_OUTCOMES:
         after = "The desk granted no access and approved nothing. The record shows who acts next."
@@ -211,4 +224,4 @@ def _note(result: NeedResult, verification: Verification) -> str:
             "The handoff could not be confirmed and was not sent again, so a person needs to "
             "check whether the queue has it."
         )
-    return " ".join((_DONE[result.outcome], _WHO[verification], after))
+    return " ".join((DONE[result.outcome], WHO[verification], after))

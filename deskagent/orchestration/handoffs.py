@@ -13,6 +13,7 @@ from deskagent.contracts import (
     HandoffReason,
     HandoffStep,
     QueueId,
+    RedactedText,
     StepKind,
     StepResult,
 )
@@ -37,16 +38,28 @@ class Handoffs:
         made = self._made.get(queue)
         return made is not None and made.confirmed
 
-    async def through(self, ticket: TicketAgent, decision: HandOff) -> HandedOff:
+    def holds(self, queue: QueueId) -> bool:
+        """Whether another handoff to this queue would be answered with the earlier one."""
+        return queue in self._made
+
+    async def through(
+        self, ticket: TicketAgent, decision: HandOff, summary: RedactedText | None = None
+    ) -> HandedOff:
         """The usual way: Ticket sends what Triage decided."""
         return self._made.get(decision.queue) or await self.made(
-            await ticket.hand_off(decision), decision.case_type
+            await ticket.hand_off(decision, summary), decision.case_type
         )
 
-    async def direct(self, queue: QueueId, reason: HandoffReason, case_type: CaseType) -> HandedOff:
-        """For when an agent has failed. The orchestrator sends it, with the fixed text."""
+    async def direct(
+        self,
+        queue: QueueId,
+        reason: HandoffReason,
+        case_type: CaseType,
+        summary: RedactedText | None = None,
+    ) -> HandedOff:
+        """For when an agent has failed. The orchestrator sends it."""
         return self._made.get(queue) or await self.made(
-            await self._send(queue, reason), case_type, by=Agent.ORCHESTRATOR
+            await self._send(queue, reason, summary), case_type, by=Agent.ORCHESTRATOR
         )
 
     async def made(
@@ -74,10 +87,12 @@ class Handoffs:
             )
         return kept
 
-    async def _send(self, queue: QueueId, reason: HandoffReason) -> HandedOff:
+    async def _send(
+        self, queue: QueueId, reason: HandoffReason, summary: RedactedText | None
+    ) -> HandedOff:
         for _ in range(_SENDS):
             try:
-                receipt = await self._writes.hand_off(queue, reason)
+                receipt = await self._writes.hand_off(queue, reason, summary=summary)
             except ServiceUnreachable:
                 continue
             except PortError:

@@ -43,6 +43,7 @@ from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
 from deskagent.adapters.postgres import DatabaseNotReady, init_database, open_stores
 from deskagent.adapters.redaction import make_redactor
+from deskagent.agents.citation_config import load_citation_wording
 from deskagent.agents.conversation import Understood
 from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.critic import Critic
@@ -50,6 +51,7 @@ from deskagent.agents.critic_config import load_critic_config
 from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.spoken_config import Spoken, load_spoken
+from deskagent.agents.summary import SummaryWriter, load_summary_config
 from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
@@ -79,6 +81,7 @@ from deskagent.orchestration.openings import read_openings
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport, refuse_worked_service
 from deskagent.orchestration.recovery import InterruptedCalls
+from deskagent.orchestration.summaries import SummaryDrafter
 from deskagent.orchestration.team import AgentTeam, CallAgents, CallSetup
 from deskagent.policy.book import PolicyBook
 from deskagent.policy.files import load_rule_file
@@ -94,7 +97,13 @@ from deskagent.ports import (
     WriteJournal,
 )
 from deskagent.resilience.service import ServiceResilience
-from deskagent.settings import ConfigError, Settings, ready_for_live_calls, secret_values
+from deskagent.settings import (
+    CallSettings,
+    ConfigError,
+    Settings,
+    ready_for_live_calls,
+    secret_values,
+)
 
 __all__ = [
     "Backing",
@@ -280,8 +289,10 @@ async def work_queue(
                 await _add_missed_before(backing, reopen_run(folder, info))
             else:
                 await refuse_worked_service(backing.service.queue, settings.calls.at_once)
-            async with _open_team(settings, backing, record_to) as (team, models):
-                kept, report = await _work_calls(settings, backing, team, folder, recover=recover)
+            async with _open_team(settings, backing, record_to) as (team, models, summaries):
+                kept, report = await _work_calls(
+                    settings, backing, team, folder, summaries, recover=recover
+                )
             submission = await _keep_results(backing, kept, report, models)
         return await _end(backing, kept, report, submission, models)
 
@@ -302,14 +313,16 @@ async def work_live_call(
             backing = _with_one_call(backing, call_id)
             await refuse_worked_service(backing.service.queue, settings.calls.at_once)
             async with (
-                _open_team(settings, backing) as (team, models),
+                _open_team(settings, backing) as (team, models, summaries),
                 open_voice(settings) as voice,
             ):
                 live, caller = live_backing(settings, backing, voice)
                 context = CallContext(call_id=call_id, client=Agent.CONVERSATION)
                 await read_places(live.service.catalog, RequestContext(client=Agent.CONVERSATION))
                 try:
-                    kept, report = await _work_calls(settings, live, team, folder, recover=False)
+                    kept, report = await _work_calls(
+                        settings, live, team, folder, summaries, recover=False
+                    )
                 finally:
                     await caller.leave(context)
             submission = await _keep_results(backing, kept, report, models)
@@ -369,17 +382,23 @@ def live_backing(
 @asynccontextmanager
 async def _open_team(
     settings: Settings, backing: Backing, record_to: Path | None = None
-) -> AsyncIterator[tuple[DeskTeam, ModelReport]]:
+) -> AsyncIterator[tuple[DeskTeam, ModelReport, SummaryDrafter | None]]:
     models = ModelReport(backing.stores.traces, backing.clock)
     async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
         team = DeskTeam(
             load_triage_config(), load_settings(), load_spoken(), load_critic_config(), llm
         )
-        yield team, models
+        yield team, models, summary_drafter(settings.calls, llm)
 
 
 async def _work_calls(
-    settings: Settings, backing: Backing, team: AgentTeam, folder: Path, *, recover: bool
+    settings: Settings,
+    backing: Backing,
+    team: AgentTeam,
+    folder: Path,
+    summaries: SummaryDrafter | None,
+    *,
+    recover: bool,
 ) -> tuple[RunFolder, RunReport]:
     kept = (reopen_run if recover else create_run)(folder, _info(settings))
     kept.write_history(backing.persistence.history(finished=False))
@@ -387,7 +406,7 @@ async def _work_calls(
         backing.trace_file.start(kept.traces)
     if backing.missed is not None:
         backing.missed.file.start(kept.missed_history)
-    runner = await make_runner(settings, backing, team, kept)
+    runner = await make_runner(settings, backing, team, kept, summaries)
     return kept, await runner.run(recover=recover)
 
 
@@ -506,8 +525,17 @@ def _gateway(backing: Backing, journal: WriteJournal) -> GuardGateway:
     )
 
 
+def summary_drafter(calls: CallSettings, llm: LLMPort) -> SummaryDrafter | None:
+    """None keeps every call summary as code wrote it."""
+    return SummaryWriter(llm, load_summary_config()) if calls.model_summary else None
+
+
 async def make_runner(
-    settings: Settings, backing: Backing, team: AgentTeam, kept: RunFolder
+    settings: Settings,
+    backing: Backing,
+    team: AgentTeam,
+    kept: RunFolder,
+    summaries: SummaryDrafter | None = None,
 ) -> QueueRunner:
     service, stores = backing.service, backing.stores
     rules = load_rule_file()
@@ -529,6 +557,9 @@ async def make_runner(
         book_for=book_for,
         settings=settings.calls,
         outage=backing.resilience.outage,
+        wording=load_citation_wording(),
+        summaries=summaries,
+        timer=SystemTimer(),
     )
     interrupted = InterruptedCalls(
         gateway=gateway,

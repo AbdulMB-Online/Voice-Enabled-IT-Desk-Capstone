@@ -1,5 +1,6 @@
 """Time and chance a test controls: waiting takes no time, and nothing is random."""
 
+import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 
 
@@ -22,6 +23,13 @@ class ManualTimer:
 
     def advance(self, seconds: float) -> None:
         self._now += seconds
+
+
+class StoppedTimer(ManualTimer):
+    """Waiting never ends, so no time limit can be reached."""
+
+    async def sleep(self, seconds: float) -> None:
+        await asyncio.Event().wait()
 
 
 class ScriptedChance:

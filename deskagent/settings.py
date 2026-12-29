@@ -143,6 +143,8 @@ class CallSettings(Section):
     turns_to_finish: PositiveInt  # kept back for the ending, so a call at its limit can close
     steps: PositiveInt  # what the orchestrator asks of the agents in one call
     rounds_without_progress: PositiveInt  # the same question to Triage, having learned nothing
+    quote_seconds: PositiveFloat  # to read what is quoted, before the caller hears the ending
+    model_summary: bool  # whether a model may rewrite the details of a call summary
 
 
 class CooldownSettings(Section):
