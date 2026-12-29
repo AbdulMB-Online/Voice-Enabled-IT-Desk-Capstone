@@ -16,11 +16,11 @@ from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.spoken_config import load_spoken
 from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
-from deskagent.bootstrap import make_runner, open_backing
+from deskagent.bootstrap import Backing, make_runner, open_backing
 from deskagent.contracts import Agent
 from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import LLMPort
-from deskagent.settings import load_settings
+from deskagent.settings import Settings, load_settings
 from support.call_agents import ScriptedTeam
 from support.critic import CONFIG, SaysYes
 from support.stores import INFO
@@ -32,6 +32,7 @@ async def work_all(
     model_for: Callable[[str], LLMPort],
     critic: LLMPort | None = None,
     before_the_calls: Callable[[], None] = lambda: None,
+    line: Callable[[Settings, Backing], Backing] = lambda _, backing: backing,
 ) -> list[dict[str, Any]]:
     def the_agents(setup: CallSetup) -> CallAgents:
         ports_for, llm = setup.ports_for, model_for(setup.call_id)
@@ -52,7 +53,9 @@ async def work_all(
     settings = load_settings(mode="offline", service_url=url)
     async with open_backing(settings) as backing:
         kept = create_run(folder, INFO)
-        runner = await make_runner(settings, backing, ScriptedTeam(the_agents), kept)
+        runner = await make_runner(
+            settings, line(settings, backing), ScriptedTeam(the_agents), kept
+        )
         before_the_calls()
         report = await runner.run(recover=False)
     return [entry.model_dump(mode="json") for entry in report.entries]

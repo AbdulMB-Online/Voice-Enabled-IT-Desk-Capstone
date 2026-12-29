@@ -60,6 +60,23 @@
 - **A handoff is not stopped by late speech.** It needs no yes.
 - **The push that verifies the caller is stopped too.** The caller may be correcting their number, and a push to the wrong person cannot be taken back. A stopped push uses no attempt. The number is only heard again, so Conversation reads it back, and only then is Identity asked once more. The two-push limit still covers the whole call, and once a push has gone out, no other employee can be pushed. A caller who corrects their number after that is handed off, as [VOI-15](VOI-15-identity.md) says.
 
+**Settled while building the voice channel**
+
+- **A vendor's first reported error replaces it.** Pipecat's services reconnect by themselves and report an error only when that failed, so this is the "reconnect once" above.
+- **A vendor that dropped and came back also cuts a question off.** Words may be missing, so the question is replayed and an earlier yes no longer allows a write.
+- **Only the sentence asked for last can be heard or counted as finished.** A replaced vendor may still send sound, or say late that it has finished, and half a question about a write would then pass for a whole one.
+- **Voice settings have a `vendors_approved` switch, off as shipped.** The command refuses to start until a person sets it, and until both vendors have keys.
+- **The page takes one person, and only from itself.** It refuses other host names and other websites' requests. A browser that falls silent for about three seconds has hung up.
+- **The page is on loopback, but the sound uses the computer's own network addresses.** Browsers do not offer loopback for WebRTC. The sound is encrypted, and only the browser that joined can connect.
+- **Nothing a replaced recognizer still sends is used.** Pipecat only stops sending it sound, so its late "yes" to the question that was cut off would have passed for the answer to the one asked again.
+- **Lost speech, or a caller who has left, withdraws a yes at once,** as a replaced vendor does. Otherwise a write or a push that was already agreed to could leave when nobody can take it back.
+- **A session closes only a call that it started itself.** Another session may have taken the call while this one waited for its person to join.
+- **Words the recognizer never settled on cannot be a yes.** That includes words a vendor passes on when its connection closes mid-sentence, even if a clear "yes" follows. The reply counts as an interruption, which neither the agents nor the gateway take for one. The details in it may still be used, and are read back.
+- **A caller who never says a word, or who takes the app when it is offered, is handed off with `no_response`** before the agents start. One who only answers the offer ("no, I'm still here") is greeted once more.
+- **A question that is cut off is asked again twice at most.** A vendor that drops and comes back in every sentence never counts as failed, so the question would start over for ever. Two repeats cover a new recognizer and a new voice in one question. After that speech counts as lost, and the call is handed off.
+- **Something the desk only tells the caller is said again, once, if none of it was heard.** Late speech, even "thanks", takes the place of the next words. Agents ask a question again, but nobody would repeat a reference or the next owner, and the transcript would show them as said. Words the caller talks over are not repeated.
+- **The clip was made on our own computer** from a public-domain voice, so no vendor was used for it.
+
 **Rejected**
 
 - **The person's yes alone:** the service would record the write as unconfirmed.

@@ -35,6 +35,7 @@ from deskagent.ports.errors import (
     ReplyDidNotFit,
     RunFolderError,
     ServiceUnreachable,
+    SpeechLost,
     StoreConflict,
     StoreUnavailable,
     TransportFailure,
@@ -81,6 +82,7 @@ from deskagent.ports.tickets import (
 )
 from deskagent.ports.traces import TraceReader, TraceSink
 from deskagent.ports.unconfirmed import Delivery, UnconfirmedHandoff, UnconfirmedHandoffs
+from deskagent.ports.voice import Heard, SpeechSwitched, VoiceLine
 
 __all__ = [
     "ActionNotPermitted",
@@ -110,6 +112,7 @@ __all__ = [
     "GuardedStatus",
     "GuardedWrites",
     "HandoffWriter",
+    "Heard",
     "IdentityAgent",
     "IdentityUnavailable",
     "IdentityVerifier",
@@ -140,6 +143,8 @@ __all__ = [
     "RunFolderError",
     "ServicePorts",
     "ServiceUnreachable",
+    "SpeechLost",
+    "SpeechSwitched",
     "StoreConflict",
     "StorePorts",
     "StoreUnavailable",
@@ -156,6 +161,7 @@ __all__ = [
     "UnconfirmedHandoffs",
     "UnexpectedReply",
     "VerificationOutcomeUnknown",
+    "VoiceLine",
     "WriteAnswerLost",
     "WriteJournal",
     "WriteOutcomeUnknown",

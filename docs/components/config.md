@@ -76,6 +76,10 @@ All under `database`. Without the two logins, records stay in memory. How to set
 
 In `models.yaml`: the models of each role, their time limits and their rests. What they do, and the variables for keys: [models](llm.md). A list, such as the models of one role, is one variable written as JSON. A role with a single model stops the app.
 
+## Voice
+
+Under `voice`, and used by a live call only: [voice](voice.md). `vendors_approved` is `false` until a person sets it. That the page is on `127.0.0.1` is not a setting.
+
 ## Logging
 
 `bootstrap` makes one JSON handler the only log handler. It removes known secret values from the message, traceback and stack, and also catches uncaught errors. Pass `extra={"call_id": ...}` to tag a line with its call.

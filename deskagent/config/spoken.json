@@ -67,5 +67,11 @@
   "passed_to_security": "I have passed this to the security team, who will contact you.",
   "not_passed_on": "I could not pass this on. Please carry on in the employee support app.",
   "next_owner": "The next step is with {owner}.",
-  "push_follows": "I will send a push to the device registered to employee number {value}. Is that right?"
+  "push_follows": "I will send a push to the device registered to employee number {value}. Is that right?",
+  "live": {
+    "greeting": "Alder Quay service desk. How can I help you today?",
+    "holding": "One moment while I check.",
+    "still_holding": "I am still checking. Thank you for waiting.",
+    "speech_lost": "Sorry, our speech service has stopped working. Please carry on in the employee support app."
+  }
 }

@@ -14,6 +14,7 @@
 | `IncidentReader`, `IncidentWriter` | Incidents and reports | `incidents`, `incident_writes` |
 | `HandoffWriter` | Handoffs | `handoffs` |
 | `CallerChannel` | Start a call, take a turn, and say whether the caller has spoken since | `caller` |
+| `VoiceLine` | On a live call only: say this, and tell me what the caller did ([voice](voice.md)) | used by the live `caller` |
 | `CallQueue` | The calls waiting, and a call's status | `queue` |
 | `LLMPort` | A model reply in a shape you give ([models](llm.md)) | passed on its own |
 | `Clock` | The time | passed on its own |

@@ -1,0 +1,5 @@
+{
+  "words": "Sorry, our speech service has stopped working. Please carry on in the employee support app.",
+  "sha256": "37fdaf88696beaed760625ddc37c324afdd07c6211d63b75d9f2be186ac94c41",
+  "made_with": "Piper, voice en_US-ljspeech-high, trained from scratch on the LJ Speech recordings, which are in the public domain"
+}

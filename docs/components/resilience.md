@@ -60,11 +60,12 @@ Each path is in the code that uses the dependency. Each has a test that works wh
 | Ticketing service | The breaker opens and each handoff is still tried. One that is not confirmed is listed | `breaker.py`, `orchestration/handoff_review.py` | `test_dependency_down.py` |
 | PostgreSQL | No private read or write. What was missed is [saved and added later](database.md#when-the-database-stops-answering) | `guardrails/gateway.py`, `adapters/postgres/` | `tests/database/test_database_down.py`, `test_database_run.py` |
 | Summary models | The template summary stands | `agents/summary.py` | `tests/orchestration/test_call_citations.py` |
-| Speech, ClickSend | Not built yet: VOI-12, VOI-17 | | On the ticket that builds it |
+| Speech, on a live call | The other vendor takes over and the question is asked again. With none left, a saved clip plays and the call goes to `Q-APP-FOLLOWUP`: [voice](voice.md#when-speech-fails) | `adapters/voice/`, `adapters/live/` | `tests/voice/test_live_whole_calls.py`, `test_speech_faults.py` |
+| ClickSend | Not built yet: VOI-17 | | On the ticket that builds it |
 
 `test_dependency_down.py` is in `tests/component/`. To add a dependency to it, add a `Row`.
 
-## For your adapter (VOI-12, VOI-17)
+## For your adapter (VOI-17)
 
 - Turn the library's own retries off, and build a `Breaker` with your dependency's name. The name goes into traces, so it must be a short lowercase name and never an address.
 - Wrap each request in `breaker.send(context, kind, work)`, with any retries inside `work`, so that it counts once. Raise a `TransportFailure` for "no usable answer" and nothing else, or the breaker will count refusals.

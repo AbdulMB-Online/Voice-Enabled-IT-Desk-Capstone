@@ -135,6 +135,12 @@ class TurnOutcomeUnknown(TransportFailure):
     message = "the turn was sent but the caller's answer was lost"
 
 
+class SpeechLost(TurnOutcomeUnknown):
+    """On a live call, no speech vendor is left, so the caller can no longer be heard."""
+
+    message = "speech stopped working, so the caller's answer was lost"
+
+
 class UnexpectedReply(PortError):
     message = "the service answered a read in a way we do not understand"
 

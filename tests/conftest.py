@@ -55,6 +55,37 @@ database:
     window: 20
     failure_rate: 0.5
     open_seconds: 30
+voice:
+  vendors: [deepgram, azure]
+  vendors_approved: false
+  page_port: 8790
+  runs_folder: .state/live
+  question_repeats: 2
+  most_names: 80
+  unsettled_confidence: 0.3
+  unknown_confidence: 0.8
+  pace:
+    answer_seconds: 8
+    step_seconds: 40
+    pause_seconds: 0.3
+    number_pause_seconds: 1.2
+    holding_seconds: 1
+    still_holding_seconds: 6
+    first_sound_seconds: 5
+    no_words_seconds: 1.5
+    last_words_seconds: 6
+    playout_seconds: 0.15
+    recognizer_lag_seconds: 0.5
+    longest_turn_seconds: 60
+    joining_seconds: 15
+    starting_seconds: 20
+    quiet_seconds: 1
+    browser_check_seconds: 0.5
+  deepgram:
+    listen_model: flux-general-en
+    voice: aura-2-thalia-en
+  azure:
+    voice: en-US-AvaNeural
 """
 
 
