@@ -70,6 +70,7 @@ def triage(llm: ScriptedLLM) -> tuple[Triage, FakeDesk]:
             ports.tickets,
             ports.personal,
             ports.incidents,
+            ports.knowledge,
             llm,
         ),
         load_triage_config(),

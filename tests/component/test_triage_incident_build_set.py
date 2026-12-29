@@ -64,6 +64,7 @@ async def decide(call_id: str, *, unlisted: bool = False) -> tuple[Decision, Fak
             ports.tickets,
             ports.personal,
             ports.incidents,
+            ports.knowledge,
             AnswerKey(script["truth"]["needs"][0]["symptom"], unlisted=unlisted),
         ),
         load_triage_config(),

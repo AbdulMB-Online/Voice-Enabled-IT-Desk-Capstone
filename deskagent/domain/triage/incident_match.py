@@ -11,6 +11,7 @@ from deskagent.domain.triage.symptom import Likeness
 OTHER = "other"  # a symptom that fits none of the listed codes, so codes cannot compare it
 
 IncidentT = TypeVar("IncidentT", bound=IncidentSummary)
+FoundT = TypeVar("FoundT")
 
 
 class Verdict(StrEnum):
@@ -47,9 +48,9 @@ def compare_codes(caller_code: str, incident_code: str) -> Likeness | None:
     return Likeness.SAME if caller_code == incident_code else Likeness.DIFFERENT
 
 
-def judge(answers: Sequence[tuple[IncidentT, Likeness]]) -> IncidentT | Verdict:
-    """One incident with the same symptom is the match. With none, one we are unsure of might
-    still be the same fault, so no incident is opened beside it."""
+def judge(answers: Sequence[tuple[FoundT, Likeness]]) -> FoundT | Verdict:
+    """One incident or article with the same symptom is the match. With none, one we are unsure
+    of might still be the same fault, so nothing is opened or given instead of it."""
     same = [found for found, answer in answers if answer is Likeness.SAME]
     if len(same) == 1:
         return same[0]

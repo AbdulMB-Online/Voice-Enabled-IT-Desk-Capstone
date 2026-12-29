@@ -4,7 +4,7 @@
 
 **Context:** Three kinds of call were still undecided: a suspected compromise or a credential reset, lost access, and a problem only the caller has.
 
-**Delivery:** three pull requests, in this order: security and resets, lost access, self-help. The first two are built.
+**Delivery:** three pull requests, in this order: security and resets, lost access, self-help. All three are built. In self-help, Conversation still has to speak a step (`TryStep`).
 
 ## Security and resets
 
@@ -29,7 +29,7 @@
 - One covering incident links, with an affected count of 1. Two hand off. None opens an incident ticket for `GRP-IAM`.
 - An unclear removal reason still hands off.
 - The history also decides for a need Conversation recorded as a fault on a workspace.
-- **The write guard takes the count of one without the caller saying it,** for any report about a confirmed workspace, also when the caller confirmed a larger count, since colleagues do not change a number the policy fixes at one (Abdul to review). Rejected for now: the guard reading the entitlement history itself, so a wrong report of one about a shared problem with a confirmed workspace would still pass it.
+- **The write guard takes the count of one without the caller saying it,** for any report with no site about a confirmed workspace, also when the caller confirmed a larger count, since colleagues do not change a number the policy fixes at one (Abdul to review). Rejected for now: the guard reading the entitlement history itself, so a wrong report of one about a shared problem, with no site and a confirmed workspace, would still pass it. A shared problem's report names a site, so its confirmed count still stands.
 - A fault shared by two or more people is taken as lost access only when the words are about access. When the words are not about access and no count is agreed, Triage asks how many are affected first.
 - A stated deadline is written on a report too, and `access.5` cited. Section 5 says "request or note", and leaving it off would lose it.
 - Only an open incident ticket of the caller's gets a note. An open access request does not stand in for it.
@@ -43,15 +43,23 @@
 - An incident saying "members have no access" cannot be read, so the call hands off.
 - A caller who still has read-only but lost contributor is lost to Triage and held to the Critic, so the write is refused.
 
-## Self-help (after that)
+## Self-help
 
 - **The caller is verified first,** because the device record is private.
-- Code filters articles to current ones for the service, the laptop image and the model. An "Applies to" line it cannot read rules the article out.
+- Code filters articles to current ones for the service, the laptop image and the model. An "Applies to" line it cannot read on a current article hands the call off.
 - **The symptom picks among what is left,** as VOI-22 does: codes, then a comparison when either is `other`. No keyword matching, so these calls hand off until VOI-7. Two matching articles hand off.
+- **A condition line must be read in full,** in the forms the Critic reads: "all laptops.", or "laptops on the X image, models A and B only" with either condition left out. A current article with any other wording could be the one, so the call hands off. Triage keeps its own reader. The model sees only an article's title and symptom line, never its steps or comments.
+- **Access the caller is not owed hands off.** Never held, or removed by the owner, takes a new request (DESK-ACCESS-2026 sections 3 and 4), so it gets no article steps and no platform ticket. This is for a count of one: a fault others share is matched to an incident whatever access the caller has. Building that request from a fault is left out.
+- **A lost workspace with no name asks which one,** once the caller confirms a count of one. A shared fault needs no workspace. "Access" alone does not count, because a service can have it in its name.
+- **Laptop words:** every model and image named must belong to the same one laptop, and every other word must be known to be harmless or a fault ("not working", "no sound"). Lists of denying words kept missing cases, so unusual wording now hands off. "Using", "on" and "this is" count only right before the laptop's name: "I am using this one" may mean the other laptop.
+- **One answer for the same words all call.** Symptom answers are kept, so a later step cannot lose the article, and a model that goes down mid-fix changes nothing.
+- **A named workspace with an open ticket only on its service hands off:** the Critic would refuse both a note and a second ticket.
+- **Another open ticket on the same workspace or service hands off, whatever its type:** the Critic refuses a note when more than one ticket could be meant.
+- **A ticket opened after every step failed says so.** It names the article, not each step; the steps are in the step log (VOI-24 summaries).
 - **No article fits:** no steps are given, and an incident ticket is opened for the service's group.
 - One step at a time. "Fixed" at any step records a resolved ticket for `GRP-DESK`. All steps failing opens a ticket for the service's group. No answer hands off.
 - A problem only the caller has is not compared with open incidents. The affected count means people at the caller's location with the same symptom.
-- **Two laptops:** Triage asks for the device and matches the caller's words against the model and image of their own devices. Exactly one match is used. Conversation cannot do this, because only Triage may read devices. Conversation must return the words as unresolved.
+- **Two laptops:** Triage asks for the device and matches the caller's words against the model and image of their own devices. Exactly one match is used. Conversation cannot do this, because only Triage may read devices. Conversation must return the words as unresolved. The Orchestrator passes the same words to the Critic, which matches them itself (agreed by Abdul and Dheepthi), so it never takes Triage's choice on trust. A correction ("the Vale 14, no, the other one") matches nothing, in both readers.
 
 ## Existing tickets
 

@@ -104,6 +104,7 @@ async def decide(
             ports.tickets,
             ports.personal,
             ports.incidents,
+            ports.knowledge,
             llm,
         ),
         CONFIG,
@@ -185,10 +186,12 @@ async def test_decide_a_symptom_with_no_service_asks_for_the_service() -> None:
     )
 
 
-async def test_decide_a_problem_only_the_caller_has_is_left_to_a_later_ticket() -> None:
-    decision, _ = await decide(ScriptedLLM(), facts(scope=1))
+async def test_decide_a_problem_only_the_caller_has_is_not_matched_to_an_incident() -> None:
+    no_articles = small_dataset() | {"articles": {}}
 
-    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
+    decision, _ = await decide(ScriptedLLM(), facts(scope=1), no_articles)
+
+    assert isinstance(decision, Proceed) and decision.reference is None
 
 
 async def test_decide_two_matching_incidents_hands_off() -> None:
@@ -296,6 +299,12 @@ async def test_decide_with_the_comparison_failing_hands_off() -> None:
     assert isinstance(decision, HandOff) and decision.reason is HandoffReason.DEPENDENCY_DOWN
 
 
+async def test_decide_a_shared_problem_reported_for_a_colleague_is_refused() -> None:
+    decision, _ = await decide(ScriptedLLM(), facts(principal="E10003"))
+
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.NOT_AUTHORIZED
+
+
 def lost_workspace() -> dict[str, Any]:
     """Ana's grant on RES-1 was removed, and not by the owner's decision."""
     data = small_dataset()
@@ -311,6 +320,24 @@ async def test_decide_a_fault_on_a_lost_workspace_with_no_agreed_count_asks_how_
     given = facts(resource="RES-1", scope=scope, heard=heard)
 
     decision, _ = await decide(ScriptedLLM(), given, lost_workspace())
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.SCOPE)
+    )
+
+
+def unclear_workspace() -> dict[str, Any]:
+    """Ana's grant on RES-1 was removed, for a reason that does not say who decided."""
+    data = small_dataset()
+    data["entitlements"][0] |= {"removed": "2026-09-01", "removed_reason": "Cleanup."}
+    return data
+
+
+async def test_decide_a_fault_with_an_unclear_removal_and_no_count_asks_how_many() -> None:
+    """A count of two or more would make it a shared fault, so it is too early to hand off."""
+    given = facts(resource="RES-1", scope=None)
+
+    decision, _ = await decide(ScriptedLLM(), given, unclear_workspace())
 
     assert decision == NeedMore(
         need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.SCOPE)

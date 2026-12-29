@@ -23,6 +23,7 @@ from deskagent.contracts import (
     ResourceId,
     ReviewRequest,
     ServiceId,
+    Slot,
     TicketAction,
 )
 from deskagent.domain.critic.access import (
@@ -55,6 +56,11 @@ class Evidence:
     incident: Incident | None = None  # the one a report goes to
     others: tuple[Incident, ...] = ()
     migration_wave: int | None = None
+
+
+def _laptop_words(request: ReviewRequest) -> str | None:
+    words = request.unresolved
+    return words.said if words is not None and words.slot is Slot.DEVICE else None
 
 
 class EvidenceReader:
@@ -169,6 +175,7 @@ class EvidenceReader:
             article=article,
             devices=await self._ports.personal.devices(context, action.requester_id),
             tickets=await self._ports.tickets.tickets_for(context, action.requester_id),
+            said=_laptop_words(request),
         )
         codes = check_own_problem(action, need, request.steps, records, self._config)
         return Evidence(codes, service.name, article)
