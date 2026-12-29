@@ -99,8 +99,38 @@ def test_named_device_a_curly_apostrophe_or_a_leading_fault_still_picks(said: st
     assert found is not None and found.device_id == DeviceId("DEV-1")
 
 
-def test_named_device_words_about_using_another_one_pick_none() -> None:
-    assert named_device("the northbay 14 is not working and i am using this one", TWO) is None
+@pytest.mark.parametrize(
+    "said",
+    [
+        "i am using the northbay 14",
+        "i use my northbay 14",
+        "this is the northbay 14",
+        "that one is the northbay 14",
+        "im on the northbay 14",
+        "i am using the laptop with the harbor image",
+        "this is on the northbay 14",
+        "the northbay 14 is not working and i am using it",
+        "the northbay 14 is not turning on",
+    ],
+)
+def test_named_device_words_pointing_at_the_laptop_pick_it(said: str) -> None:
+    found = named_device(said, TWO)
+
+    assert found is not None and found.device_id == DeviceId("DEV-1")
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "the northbay 14 is not working and i am using this one",
+        "the northbay 14 is not working and i am on my laptop",
+        "the northbay 14 is not working and i have the one i am on",
+        "i am using my laptop the northbay 14 is not working",
+        "i am on this one the northbay 14 is not working",
+    ],
+)
+def test_named_device_words_pointing_at_no_named_laptop_pick_none(said: str) -> None:
+    assert named_device(said, TWO) is None
 
 
 def test_named_device_a_device_with_no_readable_name_is_skipped() -> None:

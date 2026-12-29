@@ -76,8 +76,38 @@ def test_laptop_named_a_curly_apostrophe_or_a_leading_fault_still_picks(said: st
     assert found is not None and found.device_id == "DEV-1"
 
 
-def test_laptop_named_words_about_using_another_one_pick_none() -> None:
-    assert laptop_named("the vale 14 is not working and i am using this one", TWO) is None
+@pytest.mark.parametrize(
+    "said",
+    [
+        "i am using the vale 14",
+        "i use my vale 14",
+        "this is the vale 14",
+        "that one is the vale 14",
+        "im on the vale 14",
+        "i am using the laptop with the harbor image",
+        "this is on the vale 14",
+        "the vale 14 is not working and i am using it",
+        "the vale 14 is not turning on",
+    ],
+)
+def test_laptop_named_words_pointing_at_the_laptop_pick_it(said: str) -> None:
+    found = laptop_named(said, TWO)
+
+    assert found is not None and found.device_id == "DEV-1"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "the vale 14 is not working and i am using this one",
+        "the vale 14 is not working and i am on my laptop",
+        "the vale 14 is not working and i have the one i am on",
+        "i am using my laptop the vale 14 is not working",
+        "i am on this one the vale 14 is not working",
+    ],
+)
+def test_laptop_named_words_pointing_at_no_named_laptop_pick_none(said: str) -> None:
+    assert laptop_named(said, TWO) is None
 
 
 def test_laptop_named_a_device_with_no_readable_name_is_skipped() -> None:

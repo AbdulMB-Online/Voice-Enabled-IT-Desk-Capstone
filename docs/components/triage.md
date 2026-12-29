@@ -74,7 +74,7 @@ DESK-TRIAGE-2026 section 5. A need naming another person is refused before anyth
 An access fault on a named workspace the caller never held, or that its owner removed, hands off before any of this: only a new request can give it (DESK-ACCESS-2026 sections 3 and 4). Words about a workspace or permissions with no workspace named (`workspace_words` with `access_words`, or `permission_words`) ask which one first.
 
 1. **An open incident ticket** of the caller's for the workspace they named, or else the service, gets a note. Two or more hand off, and so does any other open ticket of any type on the same workspace or service, because the Critic would refuse the note. A named workspace with a ticket only on its service hands off, because the Critic would refuse both a note and a second ticket.
-2. **The laptop.** The only one on record, or else the one the caller identifies. Triage asks `NeedMore(DEVICE)` and matches `unresolved` words against their own devices. A reply counts only when every word besides the laptop's name is known to be harmless or a fault. Still unclear hands off.
+2. **The laptop.** The only one on record, or else the one the caller identifies. Triage asks `NeedMore(DEVICE)` and matches `unresolved` words against their own devices. A reply counts only when every word besides the laptop's name is known to be harmless or a fault. "Using", "on" and "this is" must come right before the name, so "I am using this one" settles nothing. Still unclear hands off.
 3. **The article.** Current ones for the service whose condition line the laptop meets (`domain/triage/articles.py`), then the symptom, compared as for incidents.
 4. **One step at a time,** as `NeedMore` with a `StepWanted`. `decide` takes the answers in `tried`.
 
