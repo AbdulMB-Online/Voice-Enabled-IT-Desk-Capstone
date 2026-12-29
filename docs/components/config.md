@@ -37,8 +37,10 @@ It exits 0 when the configuration is valid and 2 with a `config error:` line whe
 | `turns_to_finish` | 3 | Turns kept for the goodbye |
 | `steps` | 60 | Steps the orchestrator takes on one call |
 | `rounds_without_progress` | 3 | Times Triage is asked the same thing |
+| `quote_seconds` | 3 | Time to read the incidents and articles a call quotes |
+| `model_summary` | false | Whether a model may rewrite the details of a call summary |
 
-Reaching one hands the call off.
+Reaching one of the counts hands the call off. `quote_seconds` does not: the quote that was not read in time is left out.
 
 ## Retries and the breaker
 
@@ -73,6 +75,10 @@ All under `database`. Without the two logins, records stay in memory. How to set
 ## Models
 
 In `models.yaml`: the models of each role, their time limits and their rests. What they do, and the variables for keys: [models](llm.md). A list, such as the models of one role, is one variable written as JSON. A role with a single model stops the app.
+
+## Voice
+
+Under `voice`, and used by a live call only: [voice](voice.md). `vendors_approved` is `false` until a person sets it. That the page is on `127.0.0.1` is not a setting.
 
 ## Logging
 

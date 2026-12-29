@@ -143,6 +143,8 @@ class CallSettings(Section):
     turns_to_finish: PositiveInt  # kept back for the ending, so a call at its limit can close
     steps: PositiveInt  # what the orchestrator asks of the agents in one call
     rounds_without_progress: PositiveInt  # the same question to Triage, having learned nothing
+    quote_seconds: PositiveFloat  # to read what is quoted, before the caller hears the ending
+    model_summary: bool  # whether a model may rewrite the details of a call summary
 
 
 class CooldownSettings(Section):
@@ -292,6 +294,67 @@ class BedrockSettings(Section):
     profile: str | None = None  # a named AWS profile, for aws_credentials
 
 
+class SpeechVendor(StrEnum):
+    DEEPGRAM = "deepgram"
+    AZURE = "azure"
+
+
+class PaceSettings(Section):
+    """How long a live call waits, in seconds."""
+
+    answer_seconds: PositiveFloat  # for the caller to begin to answer
+    step_seconds: PositiveFloat  # for them to try a step and say how it went
+    pause_seconds: PositiveFloat  # of quiet after their words, which ends what they say
+    number_pause_seconds: PositiveFloat  # the same for a number, which is said in groups
+    holding_seconds: PositiveFloat  # before the first holding phrase
+    still_holding_seconds: PositiveFloat  # between that and the second
+    first_sound_seconds: PositiveFloat  # before a vendor that makes no sound has failed
+    no_words_seconds: PositiveFloat  # after a sound from the caller, before it was only a noise
+    last_words_seconds: PositiveFloat  # for the recognizer to settle on words it began to give
+    playout_seconds: PositiveFloat  # between our last sound leaving and the caller hearing it
+    recognizer_lag_seconds: PositiveFloat  # between a word and the recognizer's first sign of it
+    longest_turn_seconds: PositiveFloat  # one side's
+    joining_seconds: PositiveInt  # for the browser to connect
+    starting_seconds: PositiveFloat  # for the voice pipeline to start
+    quiet_seconds: PositiveFloat  # for our words to stop once they are cut off
+    browser_check_seconds: PositiveFloat  # between two looks at whether the browser is there
+
+
+class DeepgramSettings(Section):
+    api_key: SecretStr | None = None
+    listen_model: Annotated[str, Field(min_length=1)]
+    voice: Annotated[str, Field(min_length=1)]
+
+
+class AzureSpeechSettings(Section):
+    api_key: SecretStr | None = None
+    region: Annotated[str, Field(pattern=r"^[a-z0-9-]+$")] | None = None
+    voice: Annotated[str, Field(min_length=1)]
+
+
+class VoiceSettings(Section):
+    """A live call. A scored run uses none of it."""
+
+    vendors: Annotated[tuple[SpeechVendor, ...], Field(min_length=2)]  # one and a fallback
+    vendors_approved: bool  # set only once a person has approved sending them a caller's voice
+    page_port: Annotated[int, Field(ge=1024, le=65535)]  # always on this computer only
+    runs_folder: Path  # each call gets a new folder in it
+    # How often a question that is cut off is asked again. At least once, for the fallback.
+    question_repeats: PositiveInt
+    most_names: Annotated[int, Field(ge=1, le=100)]  # as hints. Deepgram takes 100 at most
+    unsettled_confidence: Annotated[float, Field(ge=0, le=1)]  # in words never settled on
+    unknown_confidence: Annotated[float, Field(ge=0, le=1)]  # when a vendor gives none
+    pace: PaceSettings
+    deepgram: DeepgramSettings
+    azure: AzureSpeechSettings
+
+    @model_validator(mode="after")
+    def _the_fallback_is_another_vendor(self) -> Self:
+        if len(set(self.vendors)) != len(self.vendors):
+            raise ValueError("the same vendor must not be listed twice")
+        return self
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix=PREFIX,
@@ -309,6 +372,7 @@ class Settings(BaseSettings):
     models: ModelsSettings
     azure: AzureSettings
     bedrock: BedrockSettings
+    voice: VoiceSettings
 
     @model_validator(mode="after")
     def _every_model_can_be_reached(self) -> Self:
@@ -367,6 +431,36 @@ def load_settings(
     except (ValidationError, SettingsError) as error:
         # "from None" drops the original error, which still holds the raw values.
         raise ConfigError(str(error)) from None
+
+
+def ready_for_live_calls(settings: Settings) -> None:
+    """Raises ConfigError unless the vendors are approved and can be signed in to.
+
+    Asked only by the live command, so that nothing else needs a speech vendor.
+    """
+    voice = settings.voice
+    if settings.mode is not Mode.LIVE:
+        raise ConfigError("a live call needs --mode live")
+    if not voice.vendors_approved:
+        raise ConfigError(
+            "no speech vendor may hear a caller yet: once they are approved, set "
+            "DESK_VOICE__VENDORS_APPROVED=true"
+        )
+    needed: dict[SpeechVendor, dict[str, object]] = {
+        SpeechVendor.DEEPGRAM: {"DEEPGRAM__API_KEY": voice.deepgram.api_key},
+        SpeechVendor.AZURE: {
+            "AZURE__API_KEY": voice.azure.api_key,
+            "AZURE__REGION": voice.azure.region,
+        },
+    }
+    missing = [
+        f"{PREFIX}VOICE__{name}"
+        for vendor in voice.vendors
+        for name, value in needed[vendor].items()
+        if value is None
+    ]
+    if missing:
+        raise ConfigError(f"a live call needs {', '.join(missing)}")
 
 
 def accepted_variables(settings_type: type[Settings] = Settings) -> list[str]:

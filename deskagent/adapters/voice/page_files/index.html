@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Alder Quay service desk</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/page.css" />
+    <script src="/page.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <h1>Alder Quay service desk</h1>
+      <p id="status" role="status">Join to start the call. Your browser will ask for the microphone.</p>
+      <p id="notice" role="alert" hidden></p>
+      <form id="keypad" hidden>
+        <label for="digits">You can type the number instead of saying it</label>
+        <div class="row">
+          <input id="digits" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12"
+                 autocomplete="off" required />
+          <button type="submit">Send</button>
+        </div>
+      </form>
+      <div class="row">
+        <button id="join" type="button">Join the call</button>
+        <button id="leave" type="button" class="leave" hidden>Hang up</button>
+      </div>
+      <p class="small">
+        This is a practice desk with made-up people. What you say goes to a speech service to be
+        turned into text, and is not recorded here. Never say a password or a one-time code.
+      </p>
+      <audio id="desk" autoplay></audio>
+    </main>
+  </body>
+</html>

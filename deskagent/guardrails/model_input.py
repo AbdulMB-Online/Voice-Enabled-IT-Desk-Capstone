@@ -86,6 +86,7 @@ _WORD = re.compile(r"""(?s)([("'\u201c\u2018]*)(.*?)([.,;:=?)"'\u201d\u2019]*)""
 _QUOTES = MappingProxyType({'"': '"', "'": "'", "\u201c": "\u201d", "\u2018": "\u2019"})
 _INNER_SIGN = re.compile(r"[!@#$%^&*_+~]")
 _CAPITAL_INSIDE = re.compile(r"[a-z][A-Z]")
+_RECORD_ID = re.compile(r"[A-Z]{1,5}(?:-[A-Z0-9]+)+")
 
 
 class SecretNotIsolated(Exception):
@@ -146,6 +147,32 @@ def screen_model_input(text: str) -> str:
         space + word.lead + word.core + word.tail
         for space, word in zip(spaces, hidden, strict=True)
         if word is not None
+    )
+
+
+def safe_to_quote(record: str) -> bool:
+    """Whether any line of a record may be said again word for word. Stricter than the screen
+    above: a value can stand on another line from the word that names it, so a record that names
+    a credential anywhere and holds anything shaped like a value is not quoted at all.
+    """
+    try:
+        if screen_model_input(record) != record:
+            return False
+    except SecretNotIsolated:
+        return False
+    words = [_parsed(piece) for piece in record.split()]
+    named = any(_names_a_credential(words, place) for place in range(len(words)))
+    return not (named and any(map(_shaped_like_a_value, words)))
+
+
+def _shaped_like_a_value(word: _Word) -> bool:
+    """Letters mixed with digits or signs: "Falcon88!", but not "2026" or "KB-8381"."""
+    mixed = word.has_digit or _INNER_SIGN.search(word.core) is not None
+    return (
+        len(word.core) >= 4
+        and mixed
+        and any(map(str.isalpha, word.core))
+        and not _RECORD_ID.fullmatch(word.core)
     )
 
 

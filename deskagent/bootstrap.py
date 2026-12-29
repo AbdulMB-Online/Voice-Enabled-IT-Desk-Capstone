@@ -4,7 +4,7 @@ import logging
 import sys
 import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +25,15 @@ from deskagent.adapters.files import (
 )
 from deskagent.adapters.files.atomic import replace_text
 from deskagent.adapters.files.run_records import read_run
+from deskagent.adapters.live import (
+    LiveCaller,
+    LiveWords,
+    OneCall,
+    Pace,
+    UnknownCall,
+    live_ports,
+    read_places,
+)
 from deskagent.adapters.llm.opening import (
     ModelCheck,
     ModelsNotReady,
@@ -36,6 +45,7 @@ from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
 from deskagent.adapters.postgres import DatabaseNotReady, init_database, open_stores
 from deskagent.adapters.redaction import make_redactor
+from deskagent.agents.citation_config import load_citation_wording
 from deskagent.agents.conversation import Understood
 from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.critic import Critic
@@ -43,9 +53,19 @@ from deskagent.agents.critic_config import load_critic_config
 from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.spoken_config import Spoken, load_spoken
+from deskagent.agents.summary import SummaryWriter, load_summary_config
 from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
-from deskagent.contracts import Agent, CallId, ModelRole, ModelTrace, QueueId, RunInfo
+from deskagent.contracts import (
+    Agent,
+    CallContext,
+    CallId,
+    ModelRole,
+    ModelTrace,
+    QueueId,
+    RequestContext,
+    RunInfo,
+)
 from deskagent.domain.conversation.config import ConversationSettings
 from deskagent.domain.critic.config import CriticConfig
 from deskagent.domain.triage.config import TriageConfig
@@ -66,6 +86,7 @@ from deskagent.orchestration.openings import read_openings
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport, refuse_worked_service
 from deskagent.orchestration.recovery import InterruptedCalls
+from deskagent.orchestration.summaries import SummaryDrafter
 from deskagent.orchestration.team import AgentTeam, CallAgents, CallSetup
 from deskagent.policy.book import PolicyBook
 from deskagent.policy.files import load_rule_file
@@ -77,10 +98,17 @@ from deskagent.ports import (
     ServicePorts,
     StorePorts,
     StoreUnavailable,
+    VoiceLine,
     WriteJournal,
 )
 from deskagent.resilience.service import ServiceResilience
-from deskagent.settings import Settings, secret_values
+from deskagent.settings import (
+    CallSettings,
+    ConfigError,
+    Settings,
+    ready_for_live_calls,
+    secret_values,
+)
 
 __all__ = [
     "Backing",
@@ -88,14 +116,18 @@ __all__ = [
     "DeskTeam",
     "ModelCheck",
     "ModelsNotReady",
+    "OpenVoice",
     "OpeningsRead",
+    "UnknownCall",
     "Worked",
     "bootstrap",
+    "browser_voice",
     "check_models",
     "init_database",
     "make_runner",
     "open_backing",
     "read_call_openings",
+    "work_live_call",
     "work_queue",
 ]
 
@@ -262,29 +294,147 @@ async def work_queue(
                 await _add_missed_before(backing, reopen_run(folder, info))
             else:
                 await refuse_worked_service(backing.service.queue, settings.calls.at_once)
-            models = ModelReport(backing.stores.traces, backing.clock)
-            async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
-                team = DeskTeam(
-                    load_triage_config(), load_settings(), load_spoken(), load_critic_config(), llm
+            async with _open_team(settings, backing, record_to) as (team, models, summaries):
+                kept, report = await _work_calls(
+                    settings, backing, team, folder, summaries, recover=recover
                 )
-                kept = (reopen_run if recover else create_run)(folder, info)
-                kept.write_history(backing.persistence.history(finished=False))
-                if backing.trace_file is not None:
-                    backing.trace_file.start(kept.traces)
-                if backing.missed is not None:
-                    backing.missed.file.start(kept.missed_history)
-                runner = await make_runner(settings, backing, team, kept)
-                report = await runner.run(recover=recover)
-            # The result first: nothing about the history may cost a run its submission.
-            kept.write_model_use(models.use.as_dict())
-            submission = kept.write_submission(report.entries)
-            if backing.missed is not None:
-                await _add_missed_after(backing.missed, backing.persistence)
-                await _export_traces(backing, kept)
-        history = backing.persistence.history(finished=True)
-        kept.write_history(history)
-        to_check = len(await kept.unconfirmed.all())
-        return Worked(report, submission, models.use, history, to_check)
+            submission = await _keep_results(backing, kept, report, models)
+        return await _end(backing, kept, report, submission, models)
+
+
+OpenVoice = Callable[[Settings], AbstractAsyncContextManager[VoiceLine]]
+
+
+async def work_live_call(
+    settings: Settings, call_id: CallId, folder: Path, open_voice: OpenVoice
+) -> Worked:
+    """Works one call with a person on the line, in a new run folder.
+
+    The line is opened last, so nobody is asked to join a call that cannot be worked. Raises
+    UnknownCall, and what `work_queue` raises.
+    """
+    with run_lock(folder, create=True):
+        async with open_backing(settings) as backing:
+            backing = _with_one_call(backing, call_id)
+            await refuse_worked_service(backing.service.queue, settings.calls.at_once)
+            async with (
+                _open_team(settings, backing) as (team, models, summaries),
+                open_voice(settings) as voice,
+            ):
+                live, caller = live_backing(settings, backing, voice)
+                context = CallContext(call_id=call_id, client=Agent.CONVERSATION)
+                await read_places(live.service.catalog, RequestContext(client=Agent.CONVERSATION))
+                try:
+                    kept, report = await _work_calls(
+                        settings, live, team, folder, summaries, recover=False
+                    )
+                finally:
+                    await caller.leave(context)
+            submission = await _keep_results(backing, kept, report, models)
+        return await _end(backing, kept, report, submission, models)
+
+
+@asynccontextmanager
+async def browser_voice(
+    settings: Settings, invite: Callable[[str], None]
+) -> AsyncIterator[VoiceLine]:
+    """A person at the microphone of a browser page on this computer, once they have joined.
+
+    `invite` is given the address of the page.
+    """
+    ready_for_live_calls(settings)
+    try:
+        from deskagent.adapters.voice.browser import open_line  # optional, and large
+    except ImportError:
+        raise ConfigError("the voice packages are not installed: uv sync --group voice") from None
+    async with open_line(settings.voice, load_spoken().live.speech_lost, invite) as line:
+        yield line
+
+
+def _with_one_call(backing: Backing, call_id: CallId) -> Backing:
+    queue = OneCall(backing.service.queue, call_id)
+    return replace(backing, service=replace(backing.service, queue=queue))
+
+
+def live_backing(
+    settings: Settings, backing: Backing, voice: VoiceLine
+) -> tuple[Backing, LiveCaller]:
+    """The same backing, with a person in place of the service's own caller."""
+    spoken, pace = load_spoken(), settings.voice.pace
+    service, caller = live_ports(
+        backing.service,
+        voice,
+        backing.tracer,
+        SystemTimer(),
+        LiveWords(
+            greeting=spoken.live.greeting,
+            app_offer=spoken.app_offer,
+            app_replies=load_settings().app_reply_words,
+            holding=spoken.live.holding,
+            still_holding=spoken.live.still_holding,
+        ),
+        Pace(
+            answer=pace.answer_seconds,
+            step=pace.step_seconds,
+            holding=pace.holding_seconds,
+            still_holding=pace.still_holding_seconds,
+            repeats=settings.voice.question_repeats,
+        ),
+    )
+    return replace(backing, service=service), caller
+
+
+@asynccontextmanager
+async def _open_team(
+    settings: Settings, backing: Backing, record_to: Path | None = None
+) -> AsyncIterator[tuple[DeskTeam, ModelReport, SummaryDrafter | None]]:
+    models = ModelReport(backing.stores.traces, backing.clock)
+    async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
+        team = DeskTeam(
+            load_triage_config(), load_settings(), load_spoken(), load_critic_config(), llm
+        )
+        yield team, models, summary_drafter(settings.calls, llm)
+
+
+async def _work_calls(
+    settings: Settings,
+    backing: Backing,
+    team: AgentTeam,
+    folder: Path,
+    summaries: SummaryDrafter | None,
+    *,
+    recover: bool,
+) -> tuple[RunFolder, RunReport]:
+    kept = (reopen_run if recover else create_run)(folder, _info(settings))
+    kept.write_history(backing.persistence.history(finished=False))
+    if backing.trace_file is not None:
+        backing.trace_file.start(kept.traces)
+    if backing.missed is not None:
+        backing.missed.file.start(kept.missed_history)
+    runner = await make_runner(settings, backing, team, kept, summaries)
+    return kept, await runner.run(recover=recover)
+
+
+async def _keep_results(
+    backing: Backing, kept: RunFolder, report: RunReport, models: ModelReport
+) -> Path:
+    """The result first: nothing about the history may cost a run its submission."""
+    kept.write_model_use(models.use.as_dict())
+    submission = kept.write_submission(report.entries)
+    if backing.missed is not None:
+        await _add_missed_after(backing.missed, backing.persistence)
+        await _export_traces(backing, kept)
+    return submission
+
+
+async def _end(
+    backing: Backing, kept: RunFolder, report: RunReport, submission: Path, models: ModelReport
+) -> Worked:
+    """Once the stores are closed, so what was lost while closing them counts too."""
+    history = backing.persistence.history(finished=True)
+    kept.write_history(history)
+    to_check = len(await kept.unconfirmed.all())
+    return Worked(report, submission, models.use, history, to_check)
 
 
 def _history_to_go_on_with(settings: Settings, folder: Path) -> RunHistory:
@@ -399,8 +549,17 @@ def _gateway(backing: Backing, journal: WriteJournal) -> GuardGateway:
     )
 
 
+def summary_drafter(calls: CallSettings, llm: LLMPort) -> SummaryDrafter | None:
+    """None keeps every call summary as code wrote it."""
+    return SummaryWriter(llm, load_summary_config()) if calls.model_summary else None
+
+
 async def make_runner(
-    settings: Settings, backing: Backing, team: AgentTeam, kept: RunFolder
+    settings: Settings,
+    backing: Backing,
+    team: AgentTeam,
+    kept: RunFolder,
+    summaries: SummaryDrafter | None = None,
 ) -> QueueRunner:
     service, stores = backing.service, backing.stores
     rules = load_rule_file()
@@ -422,6 +581,9 @@ async def make_runner(
         book_for=book_for,
         settings=settings.calls,
         outage=backing.resilience.outage,
+        wording=load_citation_wording(),
+        summaries=summaries,
+        timer=SystemTimer(),
     )
     interrupted = InterruptedCalls(
         gateway=gateway,

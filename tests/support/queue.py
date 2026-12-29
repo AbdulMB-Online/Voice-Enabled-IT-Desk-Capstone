@@ -8,6 +8,7 @@ from deskagent.adapters.clock import FixedClock
 from deskagent.adapters.fake import FakeDesk, fake_ports
 from deskagent.adapters.files import create_run, reopen_run
 from deskagent.adapters.memory import MemoryStores
+from deskagent.agents.citation_config import load_citation_wording
 from deskagent.agents.plugged_in import PluggedInTicket
 from deskagent.contracts import Agent, CallId, EmployeeId, QueueId
 from deskagent.graph.overlay import Overlays
@@ -39,7 +40,7 @@ from support.loader import load_world
 from support.resilience import Heard, no_wait
 from support.service import resilience_for, service_settings
 from support.stores import INFO
-from support.timing import ManualTimer
+from support.timing import ManualTimer, StoppedTimer
 from support.world import SCRIPTS, small_dataset
 
 CALLS = tuple(CallId(call) for call in SCRIPTS)
@@ -109,6 +110,8 @@ class QueueTest:
                 book_for=real_book,
                 settings=settings,
                 outage=self.resilience.outage,
+                wording=load_citation_wording(),
+                timer=StoppedTimer(),
             ),
             interrupted=InterruptedCalls(
                 gateway=gateway,

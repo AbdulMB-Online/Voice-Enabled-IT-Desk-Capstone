@@ -16,6 +16,11 @@ class Checkpoints(Protocol):
         """Before the call is closed. Raises StoreConflict to replace a different result."""
         ...
 
+    async def redraft(self, call_id: CallId, note: str) -> None:
+        """Replaces the summary of a settled call, and nothing else. Raises StoreConflict for a
+        call with no result."""
+        ...
+
     async def close(self, call_id: CallId) -> None:
         """Raises StoreConflict for a call with no result."""
         ...

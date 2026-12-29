@@ -7,26 +7,33 @@ import logging
 import shutil
 import sys
 from collections.abc import Sequence
+from datetime import datetime
+from functools import partial
 from pathlib import Path
+from uuid import uuid4
 
 from deskagent.bootstrap import (
     DatabaseNotReady,
     DeskTeam,
     ModelsNotReady,
+    UnknownCall,
     bootstrap,
+    browser_voice,
     check_models,
     init_database,
     read_call_openings,
     watch_dashboard,
+    work_live_call,
     work_queue,
     write_dashboard,
 )
+from deskagent.contracts import CallId
 from deskagent.observability.dashboard.config import DashboardConfigError
 from deskagent.observability.model_report import ModelUse
 from deskagent.observability.persistence_report import RunHistory
 from deskagent.orchestration.queue_runner import QueueAlreadyWorked
 from deskagent.ports import PortError, RunFolderError
-from deskagent.settings import ConfigError, Settings, load_settings
+from deskagent.settings import ConfigError, Settings, load_settings, ready_for_live_calls
 
 UNCONFIRMED = "unconfirmed_handoffs.json"  # in the run folder
 DASHBOARD = "dashboard.html"  # in the run folder
@@ -49,6 +56,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     bootstrap(settings, stream=sys.stderr)
     if arguments.command == "run":
         return _run(settings, arguments)
+    if arguments.command == "live":
+        return _live(settings, CallId(arguments.call))
     if arguments.command == "check-models":
         return _check_models(settings)
     if arguments.command == "read-openings":
@@ -81,7 +90,9 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
         "--recordings", type=Path, required=True, help="replay from here, and record here if live"
     )
     openings.add_argument("--out", type=Path, required=True, help="write what was read here")
-    for command in (check, models, run, database, openings):
+    live = commands.add_parser("live", help="answer one call yourself, at your microphone")
+    live.add_argument("call", metavar="CALL-ID", help="such as CALL-B033")
+    for command in (check, models, run, database, openings, live):
         command.add_argument("--mode", help="offline, live or deployed (or set DESK_MODE)")
         command.add_argument("--service-url", help="the desk service (or set DESK_SERVICE__URL)")
     run.add_argument(
@@ -187,21 +198,61 @@ def _init_db(settings: Settings) -> int:
     return 0
 
 
+def _live(settings: Settings, call_id: CallId) -> int:
+    """Always a new folder, so a live call never touches what another run kept."""
+    folder = settings.voice.runs_folder / f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:6]}"
+    try:
+        ready_for_live_calls(settings)
+        worked = asyncio.run(
+            work_live_call(settings, call_id, folder, partial(browser_voice, invite=_invite))
+        )
+    except QueueAlreadyWorked:  # its own words are about recovering a run, which a live call isn't
+        return _nothing_worked(QueueAlreadyWorked(_TAKEN))
+    except _NOTHING_WORKED as error:
+        return _nothing_worked(error)
+    except KeyboardInterrupt:
+        print("stopped: the call was not finished, and cannot be taken up again", file=sys.stderr)
+        return EXIT_STOPPED
+    print(f"result: {worked.submission}")
+    print(f"unfinished: {len(worked.report.unfinished)}")
+    _print_to_check(worked.unconfirmed, str(folder / UNCONFIRMED))
+    _print_model_use(worked.models)
+    _print_history(worked.history)
+    return EXIT_UNFINISHED if worked.report.unfinished else 0
+
+
+_TAKEN = "this call was already started: choose another, or reset the state of the service"
+
+
+def _invite(address: str) -> None:
+    print(f"open {address} in a browser on this computer to take the call", flush=True)
+
+
+_NOTHING_WORKED = (
+    ConfigError,
+    DatabaseNotReady,
+    ModelsNotReady,
+    PortError,
+    QueueAlreadyWorked,
+    RunFolderError,
+    UnknownCall,
+)
+
+
+def _nothing_worked(error: Exception) -> int:
+    kind = {ConfigError: "config", DatabaseNotReady: "database"}.get(type(error), "run")
+    print(f"{kind} error: {error}", file=sys.stderr)
+    return EXIT_BAD_CONFIG
+
+
 def _run(settings: Settings, arguments: argparse.Namespace) -> int:
     folder, out = arguments.run_dir, arguments.out
     try:
         worked = asyncio.run(
             work_queue(settings, folder, recover=arguments.recover, record_to=arguments.record_to)
         )
-    except ConfigError as error:
-        print(f"config error: {error}", file=sys.stderr)
-        return EXIT_BAD_CONFIG
-    except DatabaseNotReady as error:
-        print(f"database error: {error}", file=sys.stderr)
-        return EXIT_BAD_CONFIG
-    except (RunFolderError, QueueAlreadyWorked, ModelsNotReady, PortError) as error:
-        print(f"run error: {error}", file=sys.stderr)
-        return EXIT_BAD_CONFIG
+    except _NOTHING_WORKED as error:
+        return _nothing_worked(error)
     except KeyboardInterrupt:
         print("stopped: use --recover with the same --run-dir to finish the run", file=sys.stderr)
         return EXIT_STOPPED
@@ -212,12 +263,15 @@ def _run(settings: Settings, arguments: argparse.Namespace) -> int:
     print(f"calls: {len(report.entries)}")
     print(f"handed off after an interruption: {len(report.interrupted)}")
     print(f"unfinished: {len(report.unfinished)}")
-    to_check = worked.unconfirmed
-    print(f"handoffs to check: {f'{to_check}, listed in {UNCONFIRMED}' if to_check else 'none'}")
+    _print_to_check(worked.unconfirmed, UNCONFIRMED)
     print(f"stand-ins: {', '.join(sorted(DeskTeam.stand_ins)) or 'none'}")
     _print_model_use(worked.models)
     _print_history(worked.history)
     return EXIT_UNFINISHED if report.unfinished or not copied else 0
+
+
+def _print_to_check(handoffs: int, listed_in: str) -> None:
+    print(f"handoffs to check: {f'{handoffs}, listed in {listed_in}' if handoffs else 'none'}")
 
 
 def _print_model_use(use: ModelUse) -> None:

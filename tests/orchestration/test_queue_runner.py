@@ -293,7 +293,7 @@ async def test_recovery_an_uncertain_handoff_is_not_sent_again(tmp_path: Path) -
     class DyingHandoffs:
         """Recorded by the service, and then we die before hearing so."""
 
-        async def hand_off(self, *args: object) -> None:
+        async def hand_off(self, *args: object, **kwargs: object) -> None:
             await real.hand_off(*args)
             raise Crash
 

@@ -71,6 +71,9 @@ _ALLOWED: Mapping[Agent, frozenset[Operation]] = MappingProxyType(
         ),
         Agent.ORCHESTRATOR: frozenset(
             {
+                # Public records, read back to quote what decided a call.
+                Operation.READ_REFERENCE,
+                Operation.READ_INCIDENTS,
                 Operation.READ_CALL_STATUS,
                 Operation.START_CALL,
                 Operation.SPEAK,

@@ -19,6 +19,8 @@ from deskagent.contracts import (
     HandOff,
     IdentityResult,
     Proceed,
+    RedactedText,
+    ResolutionStep,
     ReviewRequest,
     SendResult,
     TriageRequest,
@@ -63,7 +65,11 @@ class TriageAgent(Protocol):
 
 class TicketAgent(Protocol):
     def propose(
-        self, decision: Proceed, facts: CallFacts, refused_for: tuple[CriticCode, ...] = ()
+        self,
+        decision: Proceed,
+        facts: CallFacts,
+        refused_for: tuple[CriticCode, ...] = (),
+        steps: tuple[ResolutionStep, ...] = (),
     ) -> WriteProposal | None:
         """None when the decision writes nothing. A refused proposal is never sent again, so
         after a refusal the same action needs different words."""
@@ -71,7 +77,9 @@ class TicketAgent(Protocol):
 
     async def send(self, facts: CallFacts, proposal: WriteProposal) -> SendResult: ...
 
-    async def hand_off(self, decision: HandOff) -> HandedOff: ...
+    async def hand_off(
+        self, decision: HandOff, summary: RedactedText | None = None
+    ) -> HandedOff: ...
 
 
 class CriticAgent(Protocol):

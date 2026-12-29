@@ -14,6 +14,7 @@
 | `IncidentReader`, `IncidentWriter` | Incidents and reports | `incidents`, `incident_writes` |
 | `HandoffWriter` | Handoffs | `handoffs` |
 | `CallerChannel` | Start a call, take a turn, and say whether the caller has spoken since | `caller` |
+| `VoiceLine` | On a live call only: say this, and tell me what the caller did ([voice](voice.md)) | used by the live `caller` |
 | `CallQueue` | The calls waiting, and a call's status | `queue` |
 | `LLMPort` | A model reply in a shape you give ([models](llm.md)) | passed on its own |
 | `Clock` | The time | passed on its own |
@@ -29,7 +30,7 @@ The stores are grouped in `StorePorts`:
 
 A run keeps them in memory, or in PostgreSQL when it is given a database: [database](database.md). It reads `catalog` and `knowledge` through the graph, so a record is asked for once.
 
-`Checkpoints` holds each call's result, so a run can be finished after a crash. It and the journal are kept in memory for tests, and in the run folder (`adapters/files/`) for a real run. The interfaces of the agents themselves are in `ports/agents.py`: see [orchestrator](orchestrator.md).
+`Checkpoints` holds each call's result, so a run can be finished after a crash. `redraft` replaces only the summary of a kept result. It and the journal are kept in memory for tests, and in the run folder (`adapters/files/`) for a real run. The interfaces of the agents themselves are in `ports/agents.py`: see [orchestrator](orchestrator.md).
 
 ## Using them
 

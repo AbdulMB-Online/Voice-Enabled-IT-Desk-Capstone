@@ -54,6 +54,10 @@ Records stay in memory unless you set up the optional database: [docs/components
 
 This asks no model and needs no keys. To use real models, see [docs/components/llm.md](docs/components/llm.md).
 
+## Take a call yourself
+
+`python -m deskagent.cli live CALL-B033` opens a page where you speak to the desk. It waits for the speech vendors to be approved: [docs/components/voice.md](docs/components/voice.md).
+
 ## Run the service
 
 The tools need Python 3.10 or later and use only the standard library. Your solution can use any stack.

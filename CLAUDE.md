@@ -171,6 +171,8 @@ uv run python -m deskagent.cli init-db --mode offline --service-url URL    # mak
 uv run python -m deskagent.cli dashboard --run-dir RUN_FOLDER [--checker-report FILE] [--watch]   # one page about a run (docs/components/dashboard.md)
 uv run python -m deskagent.cli check-models --mode live --service-url URL   # one tiny paid request per model
 uv run python -m harness run --mode live [--record evals/recordings]        # paid; use the 40-call sample first
+uv run python -m deskagent.cli live CALL-B033 --mode live --service-url URL  # one call with a person at a microphone; refuses until the speech vendors are approved (docs/components/voice.md)
+uv sync --no-group voice                                                    # leaves out the voice packages, which are large
 uv run python -m harness openings --mode offline|live --model first|backup  # one model on every call's opening (docs/components/llm.md)
 ```
 

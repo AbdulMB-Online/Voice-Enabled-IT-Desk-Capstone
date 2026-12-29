@@ -1,7 +1,7 @@
 from pydantic import TypeAdapter
 
 from deskagent.adapters.files.atomic import CallFiles
-from deskagent.adapters.memory.checkpoints import begun, closed, settled
+from deskagent.adapters.memory.checkpoints import begun, closed, redrafted, settled
 from deskagent.contracts import CallCheckpoint, CallId, SubmissionEntry
 
 _SHAPE = TypeAdapter(CallCheckpoint)
@@ -16,6 +16,9 @@ class FileCheckpoints:
 
     async def settle(self, call_id: CallId, entry: SubmissionEntry) -> None:
         self._keep(settled(self._held(call_id), entry))
+
+    async def redraft(self, call_id: CallId, note: str) -> None:
+        self._keep(redrafted(self._held(call_id), note))
 
     async def close(self, call_id: CallId) -> None:
         self._keep(closed(self._held(call_id)))

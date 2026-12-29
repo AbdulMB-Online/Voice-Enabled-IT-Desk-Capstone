@@ -36,6 +36,8 @@ from deskagent.contracts import (
     QueueId,
     Rebuild,
     Receipt,
+    RedactedText,
+    ResolutionStep,
     ReviewRequest,
     RuleRef,
     Slot,
@@ -205,15 +207,19 @@ class ScriptedTicket:
         self._answers = list(answers)
 
     def propose(
-        self, decision: Proceed, facts: CallFacts, refused_for: tuple[CriticCode, ...] = ()
+        self,
+        decision: Proceed,
+        facts: CallFacts,
+        refused_for: tuple[CriticCode, ...] = (),
+        steps: tuple[ResolutionStep, ...] = (),
     ) -> WriteProposal | None:
-        return self._real.propose(decision, facts, refused_for)
+        return self._real.propose(decision, facts, refused_for, steps)
 
     async def send(self, facts: CallFacts, proposal: WriteProposal) -> Answer:
         return self._answers.pop(0)
 
-    async def hand_off(self, decision: HandOff) -> HandedOff:
-        return await self._real.hand_off(decision)
+    async def hand_off(self, decision: HandOff, summary: RedactedText | None = None) -> HandedOff:
+        return await self._real.hand_off(decision, summary)
 
 
 class ScriptedTeam:

@@ -311,3 +311,15 @@ _Avoid_: **Blocked action**, which never happened
 **Turn time**:
 On a simulated call, how long the desk works between the caller's reply and its own next turn.
 _Avoid_: **Reply time**, which is what a caller on a live call waits
+
+**Record text**:
+What the desk writes into the service on a ticket, note, incident, report or handoff.
+_Avoid_: note, summary
+
+**Call summary**:
+The account of a whole call in its submission entry, for a desk analyst to read.
+_Avoid_: note, which is something added to a ticket
+
+**Citation**:
+An exact quotation from a policy, article or incident that a decision rested on, with what it shows.
+_Avoid_: reference, which is a ticket or incident number

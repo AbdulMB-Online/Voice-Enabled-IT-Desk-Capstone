@@ -39,6 +39,7 @@ from deskagent.contracts import (
     Proceed,
     QueueId,
     Rebuild,
+    RedactedText,
     ResolutionStep,
     ReviewRequest,
     Slot,
@@ -68,7 +69,9 @@ from deskagent.domain.call.report import (
 )
 from deskagent.domain.conversation.filling import in_doubt, revised
 from deskagent.domain.critic.codes import ABOUT_THE_TEXT
+from deskagent.domain.ticket.text import Background, handoff_detail
 from deskagent.graph.overlay import CallOverlay
+from deskagent.guardrails.handoff_texts import HANDOFF_TEXTS
 from deskagent.orchestration.handoffs import Handoffs
 from deskagent.orchestration.limits import CallBudget, LimitedLine
 from deskagent.orchestration.step_log import StepLog
@@ -150,6 +153,17 @@ class OpenCall:
     case_types: dict[int, CaseType] = field(default_factory=dict)  # as Triage last saw each need
     by_need: dict[int, NeedResult] = field(default_factory=dict)
     of_the_call: list[NeedResult] = field(default_factory=list)  # tied to no one need
+    # Where the steps tried for each need are in the step log.
+    logged: dict[int, frozenset[int]] = field(default_factory=dict)
+
+    def steps_for(self, number: int | None) -> tuple[ResolutionStep, ...]:
+        """The log without what was tried for other needs, which may be from the same article."""
+        mine = self.logged.get(number, frozenset()) if number is not None else frozenset()
+        return tuple(
+            step
+            for step in self.log.steps
+            if step.detail.kind is not StepKind.INSTRUCT or step.seq in mine
+        )
 
     @property
     def results(self) -> tuple[tuple[int | None, NeedResult], ...]:
@@ -171,23 +185,38 @@ class OpenCall:
             return result
         return replace(result, next_owner=result.handed_to)
 
+    def handoff_text(self, reason: HandoffReason, numbers: tuple[int, ...]) -> RedactedText | None:
+        """The fixed sentence with what was established, or None to send it alone. The gateway
+        screens it, and sends the fixed one if it cannot go."""
+        needs = self.facts.needs if self.facts is not None else ()
+        parts = [
+            Background(need=need, steps=self.steps_for(need.number), others=needs)
+            for need in needs
+            if need.number in numbers
+        ]
+        added = handoff_detail(reason, parts)
+        return RedactedText(f"{HANDOFF_TEXTS[reason]}{added}") if added else None
+
     async def give_up(self, reason: HandoffReason, need_number: int | None = None) -> None:
         """Hands off one need, or everything still open. No agent has to be working."""
         if reason is HandoffReason.SUSPECTED_COMPROMISE:
             sent = await self.handoffs.direct(self.security, reason, CaseType.SECURITY)
             self.of_the_call.append(
-                handed_over(sent, CaseType.SECURITY, Outcome.SECURITY_ESCALATION)
+                handed_over(sent, reason, CaseType.SECURITY, Outcome.SECURITY_ESCALATION)
             )
             return
-        numbers = self._still_open() if need_number is None else (need_number,)
+        numbers = self.still_open() if need_number is None else (need_number,)
         case_type = self._case_type(numbers[0]) if numbers else CaseType.SERVICE_REQUEST
-        sent = await self.handoffs.direct(self.follow_up, reason, case_type)
+        summary = self.handoff_text(reason, numbers)
+        unsent = summary is not None and self.handoffs.holds(self.follow_up)
+        sent = await self.handoffs.direct(self.follow_up, reason, case_type, summary)
         for number in numbers:
-            self.by_need[number] = handed_over(sent, self._case_type(number))
+            result = handed_over(sent, reason, self._case_type(number))
+            self.by_need[number] = replace(result, unsent=unsent)
         if not self.results:  # nothing the caller said became a need
-            self.of_the_call.append(handed_over(sent, CaseType.SERVICE_REQUEST))
+            self.of_the_call.append(handed_over(sent, reason, CaseType.SERVICE_REQUEST))
 
-    def _still_open(self) -> tuple[int, ...]:
+    def still_open(self) -> tuple[int, ...]:
         needs = self.facts.needs if self.facts is not None else ()
         return tuple(need.number for need in needs if need.number not in self.by_need)
 
@@ -208,7 +237,6 @@ class _NeedProgress:
     refused_for: tuple[CriticCode, ...] = ()
     unresolved: Unresolved | None = None
     tried: tuple[StepTried, ...] = ()
-    logged: frozenset[int] = frozenset()  # where those steps are in the step log
 
     def facts_changed(self) -> None:
         self.declined = False
@@ -412,7 +440,8 @@ class CallWork:
             evidence=(goal.article_id,),
             result=StepResult.OK if answered else StepResult.UNKNOWN,
         )
-        progress.logged |= {self._call.log.steps[-1].seq}
+        logged = self._call.logged.get(need.number, frozenset())
+        self._call.logged[need.number] = logged | {self._call.log.steps[-1].seq}
 
     async def _pursue(self, goal: Goal) -> GoalResult:
         """The new facts are recorded first, which cancels anything decided on the old ones."""
@@ -500,7 +529,9 @@ class CallWork:
 
     async def _review_and_send(self, need: Need, decision: Proceed) -> None:
         refused_for = self._progress_of(need).refused_for
-        proposal = self._agents.ticket.propose(decision, self._facts, refused_for)
+        proposal = self._agents.ticket.propose(
+            decision, self._facts, refused_for, self._call.steps_for(need.number)
+        )
         if proposal is None or proposal.action != decision.write:
             raise UnusableAnswer
         sent = await self._send_if_approved(need, decision, proposal)
@@ -512,7 +543,7 @@ class CallWork:
             await self._write_done(need, decision, sent)
         elif isinstance(sent, HandedOff):
             kept = await self._call.handoffs.made(sent, decision.case_type)
-            self._settle(need, handed_over(kept, decision.case_type))
+            self._settle(need, handed_over(kept, sent.reason, decision.case_type))
 
     async def _send_if_approved(
         self, need: Need, decision: Proceed, proposal: WriteProposal
@@ -542,7 +573,7 @@ class CallWork:
                 proposal=proposal,
                 decision=decision,
                 facts=self._facts,
-                steps=self._steps_for(need),
+                steps=self._call.steps_for(need.number),
                 unresolved=self._progress_of(need).unresolved,
             )
         )
@@ -568,15 +599,6 @@ class CallWork:
             await self._give_up_on(need, HandoffReason.CRITIC_REFUSED)
         return False
 
-    def _steps_for(self, need: Need) -> tuple[ResolutionStep, ...]:
-        """The log without what was tried for other needs, which may be from the same article."""
-        logged = self._progress_of(need).logged
-        return tuple(
-            step
-            for step in self._call.log.steps
-            if step.detail.kind is not StepKind.INSTRUCT or step.seq in logged
-        )
-
     async def _write_done(self, need: Need, decision: Proceed, sent: Written) -> None:
         self._written[sent.receipt.action_fingerprint] = sent
         kind = WriteKind(sent.receipt.kind)
@@ -594,8 +616,11 @@ class CallWork:
     async def _hand_off(self, need: Need | None, decision: HandOff) -> None:
         security = is_compromise(decision)
         self._call.concern = self._call.concern or security  # until the handoff is made
-        sent = await self._call.handoffs.through(self._agents.ticket, decision)
-        result = from_handoff(decision, sent)
+        numbers = self._call.still_open() if need is None else (need.number,)
+        summary = self._call.handoff_text(decision.reason, numbers)
+        unsent = summary is not None and self._call.handoffs.holds(decision.queue)
+        sent = await self._call.handoffs.through(self._agents.ticket, decision, summary)
+        result = replace(from_handoff(decision, sent), unsent=unsent)
         if need is None or security:
             self._call.of_the_call.append(result)
             self._call.concern, self._over = False, True
@@ -604,10 +629,13 @@ class CallWork:
 
     async def _pass_on(self, need: Need, settled: NeedResult) -> None:
         """The record is written, and one call writes it once, so a person adds the change."""
+        reason = HandoffReason.CANNOT_DECIDE
+        summary = self._call.handoff_text(reason, (need.number,))
+        unsent = summary is not None and self._call.handoffs.holds(self._call.follow_up)
         sent = await self._call.handoffs.direct(
-            self._call.follow_up, HandoffReason.CANNOT_DECIDE, settled.case_type
+            self._call.follow_up, reason, settled.case_type, summary
         )
-        self._settle(need, replace(settled, handed_to=sent.queue))
+        self._settle(need, replace(settled, handed_to=sent.queue, unsent=unsent))
 
     async def _give_up_on(self, need: Need, reason: HandoffReason) -> None:
         await self._call.give_up(reason, need.number)

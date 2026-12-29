@@ -164,7 +164,7 @@ async def crash_after_sending(test: QueueTest) -> None:
     whole = test.service
 
     class Dying:
-        async def hand_off(self, *args: object) -> None:
+        async def hand_off(self, *args: object, **kwargs: object) -> None:
             await whole.handoffs.hand_off(*args)
             raise Crash
 

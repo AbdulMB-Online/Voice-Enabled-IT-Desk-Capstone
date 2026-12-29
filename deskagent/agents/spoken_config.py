@@ -90,6 +90,17 @@ class Endings(Contract):
     route_specialist: AboutReference
 
 
+class Live(Contract):
+    """Said only on a live call, and by the voice line rather than by an agent (VOI-12)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
+
+    greeting: Prompt
+    holding: Prompt
+    still_holding: Prompt
+    speech_lost: Prompt  # the words of the saved clip
+
+
 class Spoken(Contract):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
@@ -111,6 +122,7 @@ class Spoken(Contract):
     not_passed_on: Prompt
     next_owner: Annotated[Text, _with_blanks("owner")]
     ticket_status: Mapping[str, Annotated[Text, _with_blanks("ticket", "owner")]]
+    live: Live
 
     @model_validator(mode="after")
     def _short_enough(self) -> Self:

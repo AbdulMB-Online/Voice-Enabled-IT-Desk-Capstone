@@ -1,0 +1,41 @@
+{
+  "claims": {
+    "access.1": "A new request names the exact resource and access level.",
+    "access.2": "Existing tickets are checked so a request is not submitted twice.",
+    "access.3": "Prior access is decided from the entitlement history.",
+    "access.4": "Access removed with no decision by the owner is treated as an incident.",
+    "access.5": "A deadline the caller stated is recorded.",
+    "auth.1": "A signed-in app session verifies the caller.",
+    "auth.2": "A phone caller is verified by a push to their registered device.",
+    "auth.3": "Without verification, nothing private is read and nothing is written.",
+    "auth.4": "Tickets, entitlements and devices are private records.",
+    "auth.5": "Only a registered delegate may act on another employee's existing tickets.",
+    "auth.6": "Another person's ticket is not read or discussed.",
+    "auth.7": "The desk grants no access, approves nothing and resets nothing.",
+    "records.1": "A status follow-up reports the state and owner, and changes nothing without a yes.",
+    "records.2": "The record holds the confirmed facts, corrections, action and status.",
+    "records.3": "The reference and next owner are the ones the system returned.",
+    "security.1": "A suspected compromise goes to Security Operations at once.",
+    "security.2": "The desk never resets passwords or second factors by voice.",
+    "triage.1": "The contact is classified before anything else is decided.",
+    "triage.2": "Scope and current location decide whether a problem is shared.",
+    "triage.3": "A report is linked only when component, site, symptom and time all match.",
+    "triage.4": "Shared impact with no matching incident opens a new one.",
+    "triage.5": "An isolated problem follows a current article that fits the caller's laptop.",
+    "triage.6": "A write with an unknown outcome is looked up before it is tried again.",
+    "voice.1": "One short question is asked at a time.",
+    "voice.2": "Recognized details are read back before they are relied on.",
+    "voice.3": "Nothing is written without the caller's explicit yes.",
+    "voice.4": "An interruption stops the prompt and the call is planned again.",
+    "voice.5": "A caller who does not answer is handed to the app follow-up queue.",
+    "voice.6": "Secrets are never repeated, recorded or asked for."
+  },
+  "handoff_rules": {
+    "verification_denied": "auth.3",
+    "verification_unavailable": "auth.3",
+    "no_response": "voice.5",
+    "suspected_compromise": "security.1"
+  },
+  "incident_claim": "The caller's report concerns this incident.",
+  "article_claim": "This is the knowledge article applied on the call."
+}
