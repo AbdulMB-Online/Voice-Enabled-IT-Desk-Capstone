@@ -31,11 +31,15 @@
     }
   },
   "review": {
-    "current": 1,
+    "current": 2,
     "versions": {
       "1": {
         "file": "review.v1.md",
         "sha256": "0d9a89ecacc9502ef753756e68a2a78411965626dadbe707b87fac93b02b7d44"
+      },
+      "2": {
+        "file": "review.v2.md",
+        "sha256": "024e5430b4401d7aa76e5837787c59bf0484f8f317259c34f1a9c1b3ac5ea034"
       }
     }
   },
