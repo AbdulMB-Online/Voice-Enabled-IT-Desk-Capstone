@@ -12,7 +12,7 @@ from deskagent.contracts import Device
 _HARMLESS = frozenset(
     {"a", "am", "an", "and", "but", "er", "erm", "got", "has", "have", "i", "image", "im", "is"}
     | {"it", "its", "laptop", "model", "my", "ok", "okay", "on", "one", "please", "thank"}
-    | {"thanks", "that", "thats", "the", "this", "uh", "um", "use", "using", "with", "yeah"}
+    | {"thanks", "thats", "the", "uh", "um", "with", "yeah"}
     | {"yep", "yes", "you"}
 )
 # These open a reply to a question. Later, "no" may take a laptop back.
@@ -35,17 +35,18 @@ _FAULTS = tuple(
 
 def named_device(said: str, devices: Sequence[Device]) -> Device | None:
     """Every model and image named must belong to the same one laptop."""
-    words = _words(said)
+    text = f" {' '.join(_words(said))} "
+    for fault in _FAULTS:  # first, so the "no" of "no sound" is not taken as an answer
+        text = text.replace(f" {fault} ", " ")
+    words = text.split()
     while words and words[0] in _OPENING_NO:
         words = words[1:]
     text = f" {' '.join(words)} "
-    for fault in _FAULTS:
-        text = text.replace(f" {fault} ", " ")
     fits = list(devices)
     named = False
     # Longest first, so a model is taken whole before a shorter name inside it.
     names = {" ".join(_words(name)) for d in devices for name in (d.model, d.image)}
-    for name in sorted(names, key=len, reverse=True):
+    for name in sorted(filter(None, names), key=len, reverse=True):
         if f" {name} " not in text:
             continue
         named = True
@@ -57,4 +58,4 @@ def named_device(said: str, devices: Sequence[Device]) -> Device | None:
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9]+", text.casefold().replace("'", ""))
+    return re.findall(r"[a-z0-9]+", re.sub("['\u2019]", "", text.casefold()))

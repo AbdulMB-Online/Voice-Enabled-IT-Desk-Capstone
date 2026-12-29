@@ -67,3 +67,20 @@ def test_laptop_named_model_and_image_of_one_of_two_alike_pick_it() -> None:
 
 def test_laptop_named_a_model_both_have_picks_none() -> None:
     assert laptop_named("the vale 14", SAME_MODEL) is None
+
+
+@pytest.mark.parametrize("said", ["it\u2019s the vale 14", "no sound on the vale 14"])
+def test_laptop_named_a_curly_apostrophe_or_a_leading_fault_still_picks(said: str) -> None:
+    found = laptop_named(said, TWO)
+
+    assert found is not None and found.device_id == "DEV-1"
+
+
+def test_laptop_named_words_about_using_another_one_pick_none() -> None:
+    assert laptop_named("the vale 14 is not working and i am using this one", TWO) is None
+
+
+def test_laptop_named_a_device_with_no_readable_name_is_skipped() -> None:
+    found = laptop_named("its the vale 14", (laptop("Harbor", "-", "DEV-3"), *TWO))
+
+    assert found is not None and found.device_id == "DEV-1"

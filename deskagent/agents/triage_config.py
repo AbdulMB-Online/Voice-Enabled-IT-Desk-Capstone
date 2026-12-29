@@ -75,6 +75,8 @@ class _File(Contract):
     owner_decision_markers: frozenset[str] = Field(min_length=1)
     status_words: frozenset[str]
     access_words: frozenset[str]
+    workspace_words: frozenset[str] = Field(min_length=1)
+    permission_words: frozenset[str] = Field(min_length=1)
     access_group: str
     iam_group: str
     desk_group: str
@@ -110,6 +112,8 @@ def load_triage_config(path: Path = DEFAULT_FILE) -> TriageConfig:
         owner_decision_markers=frozenset(m.lower() for m in file.owner_decision_markers),
         status_words=frozenset(word.lower() for word in file.status_words),
         access_words=frozenset(word.lower() for word in file.access_words),
+        workspace_words=frozenset(word.lower() for word in file.workspace_words),
+        permission_words=frozenset(word.lower() for word in file.permission_words),
         access_group=GroupId(file.access_group),
         iam_group=GroupId(file.iam_group),
         desk_group=GroupId(file.desk_group),

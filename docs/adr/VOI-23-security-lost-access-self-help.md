@@ -49,6 +49,8 @@
 - Code filters articles to current ones for the service, the laptop image and the model. An "Applies to" line it cannot read on a current article hands the call off.
 - **The symptom picks among what is left,** as VOI-22 does: codes, then a comparison when either is `other`. No keyword matching, so these calls hand off until VOI-7. Two matching articles hand off.
 - **A condition line must be read in full,** in the forms the Critic reads: "all laptops.", or "laptops on the X image, models A and B only" with either condition left out. A current article with any other wording could be the one, so the call hands off. Triage keeps its own reader. The model sees only an article's title and symptom line, never its steps or comments.
+- **Access the caller is not owed hands off.** Never held, or removed by the owner, takes a new request (DESK-ACCESS-2026 sections 3 and 4), so it gets no article steps and no platform ticket. Building that request from a fault is left out.
+- **A lost workspace with no name asks which one.** "Access" alone does not count, because a service can have it in its name.
 - **Laptop words:** every model and image named must belong to the same one laptop, and every other word must be known to be harmless or a fault ("not working", "no sound"). Lists of denying words kept missing cases, so unusual wording now hands off.
 - **One answer for the same words all call.** Symptom answers are kept, so a later step cannot lose the article, and a model that goes down mid-fix changes nothing.
 - **A named workspace with an open ticket only on its service hands off:** the Critic would refuse both a note and a second ticket.

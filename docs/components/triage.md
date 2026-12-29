@@ -71,6 +71,8 @@ A range, "and later", words after a number where punctuation or the end is expec
 
 DESK-TRIAGE-2026 section 5. A need naming another person is refused before anything is read, as on every incident path. It needs a service, a symptom and a count of one, and reads the caller's own tickets and devices.
 
+An access fault on a named workspace the caller never held, or that its owner removed, hands off before any of this: only a new request can give it (DESK-ACCESS-2026 sections 3 and 4). Words about a workspace or permissions with no workspace named (`workspace_words` with `access_words`, or `permission_words`) ask which one first.
+
 1. **An open incident ticket** of the caller's for the workspace they named, or else the service, gets a note. Two or more hand off, and so does any other open ticket of any type on the same workspace or service, because the Critic would refuse the note. A named workspace with a ticket only on its service hands off, because the Critic would refuse both a note and a second ticket.
 2. **The laptop.** The only one on record, or else the one the caller identifies. Triage asks `NeedMore(DEVICE)` and matches `unresolved` words against their own devices. A reply counts only when every word besides the laptop's name is known to be harmless or a fault. Still unclear hands off.
 3. **The article.** Current ones for the service whose condition line the laptop meets (`domain/triage/articles.py`), then the symptom, compared as for incidents.

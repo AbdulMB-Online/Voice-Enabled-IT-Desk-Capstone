@@ -12,7 +12,7 @@ from deskagent.contracts import Device
 _FILLERS = frozenset(
     {"a", "am", "an", "and", "but", "er", "erm", "got", "has", "have", "i", "image", "im", "is"}
     | {"it", "its", "laptop", "model", "my", "ok", "okay", "on", "one", "please", "thank"}
-    | {"thanks", "that", "thats", "the", "this", "uh", "um", "use", "using", "with", "yeah"}
+    | {"thanks", "thats", "the", "uh", "um", "with", "yeah"}
     | {"yep", "yes", "you"}
 )
 # A fault says "not" or "no" and rules no laptop out.
@@ -28,11 +28,13 @@ _OPENING_NO = re.compile(r"^(?: (?:no|nope)(?= ))+")
 
 def laptop_named(said: str, devices: Sequence[Device]) -> Device | None:
     """The one laptop that has every model and image in the words."""
-    words = _FAULT.sub("", _OPENING_NO.sub("", _spaced(said))).split()
+    # Faults first, so the "no" of "no sound" is not taken as an answer.
+    words = _OPENING_NO.sub("", _FAULT.sub("", _spaced(said))).split()
     names = [
         (_spaced(name).split(), device)
         for device in devices
         for name in (device.model, device.image)
+        if _spaced(name).split()  # an empty one would match everywhere and never move on
     ]
     meant: list[set[str]] = []
     at = 0
@@ -51,4 +53,5 @@ def laptop_named(said: str, devices: Sequence[Device]) -> Device | None:
 
 
 def _spaced(text: str) -> str:
-    return f" {' '.join(re.findall(r'[a-z0-9]+', text.casefold().replace(chr(39), '')))} "
+    plain = re.sub("['\u2019]", "", text.casefold())
+    return f" {' '.join(re.findall(r'[a-z0-9]+', plain))} "

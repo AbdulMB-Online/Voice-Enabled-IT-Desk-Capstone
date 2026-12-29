@@ -90,3 +90,20 @@ def test_named_device_model_and_image_of_one_of_two_alike_pick_it() -> None:
 
 def test_named_device_a_model_both_have_picks_none() -> None:
     assert named_device("the northbay 14", SAME_MODEL) is None
+
+
+@pytest.mark.parametrize("said", ["it\u2019s the northbay 14", "no sound on the northbay 14"])
+def test_named_device_a_curly_apostrophe_or_a_leading_fault_still_picks(said: str) -> None:
+    found = named_device(said, TWO)
+
+    assert found is not None and found.device_id == DeviceId("DEV-1")
+
+
+def test_named_device_words_about_using_another_one_pick_none() -> None:
+    assert named_device("the northbay 14 is not working and i am using this one", TWO) is None
+
+
+def test_named_device_a_device_with_no_readable_name_is_skipped() -> None:
+    found = named_device("its the northbay 14", (device("DEV-3", "-", "Harbor"), *TWO))
+
+    assert found is not None and found.device_id == DeviceId("DEV-1")

@@ -429,6 +429,17 @@ class Triage:
     def _about_access(self, need: Need) -> bool:
         return any(mentions(said, self._config.access_words) for said in _said(need))
 
+    def _lost_an_unnamed_workspace(self, need: Need) -> bool:
+        """ "Access" alone is not enough: a service can have it in its name."""
+        return any(
+            mentions(said, self._config.permission_words)
+            or (
+                mentions(said, self._config.workspace_words)
+                and mentions(said, self._config.access_words)
+            )
+            for said in _said(need)
+        )
+
     async def _lost_fault(
         self,
         context: CallContext,
@@ -465,9 +476,14 @@ class Triage:
         )
         if refused is not None:
             return refused
+        if need.resource is None and self._lost_an_unnamed_workspace(need):
+            return _ask(*marks, Slot.RESOURCE)  # its history decides what this is
         if need.resource is not None and self._may_be_lost_access(need):
             entitlements = await self._ports.personal.entitlements(context, caller)
             history = self._history(entitlements, need.resource.value)
+            not_owed = history in (History.NEVER_HELD, History.OWNER_REMOVED)
+            if not_owed and self._about_access(need):  # only a new request can give it
+                return cannot_decide(book, CaseType.INCIDENT, *marks)
             if history in (History.LOST, History.UNCLEAR):
                 counted = need.scope is not None and need.scope.confirmed
                 if not counted and not self._about_access(need):  # it may be a shared fault

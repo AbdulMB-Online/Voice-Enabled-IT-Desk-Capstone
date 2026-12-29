@@ -8,6 +8,8 @@
   ],
   "status_words": ["status", "check", "update", "follow", "followup", "progress", "chase"],
   "access_words": ["access", "permission", "permissions", "join", "into"],
+  "workspace_words": ["workspace", "workspaces"],
+  "permission_words": ["permission", "permissions"],
   "access_group": "GRP-ACCESS",
   "iam_group": "GRP-IAM",
   "desk_group": "GRP-DESK",

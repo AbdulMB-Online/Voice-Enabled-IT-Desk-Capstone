@@ -399,3 +399,60 @@ async def test_self_help_an_open_request_beside_the_ticket_hands_off(
     decision = await decide(data, given)
 
     assert reason(decision) is HandoffReason.CANNOT_DECIDE
+
+
+def saying(statement: str, *, resource: str | None = None) -> CallFacts:
+    given = facts()
+    need = given.needs[0].model_dump(mode="json") | {"statement": statement}
+    need["symptom"] = need["symptom"] | {"value": statement}
+    if resource is not None:
+        need["resource"] = {"value": resource, "status": "confirmed", "turn": 1}
+    return CallFacts.model_validate(given.model_dump(mode="json") | {"needs": [need]})
+
+
+def held_until_removed(reason: str | None) -> dict[str, Any]:
+    """Ana's grant on RES-1: never held, or else removed for this reason."""
+    data = world()
+    if reason is None:
+        data["entitlements"] = []
+    else:
+        data["entitlements"][0] |= {"removed": "2026-08-01", "removed_reason": reason}
+    return data
+
+
+@pytest.mark.parametrize(
+    "removal", [None, "removed by the workspace owner"], ids=["never-held", "owner-removed"]
+)
+async def test_self_help_no_access_the_caller_is_not_owed_hands_off(removal: str | None) -> None:
+    """DESK-ACCESS-2026 sections 3 and 4: that takes a new request, not a fix."""
+    given = saying("I cannot get into the workspace, no access", resource="RES-1")
+
+    decision = await decide(held_until_removed(removal), given)
+
+    assert reason(decision) is HandoffReason.CANNOT_DECIDE
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "I lost my access to a workspace",
+        "I cannot get into the workspace",
+        "my permissions have gone",
+    ],
+)
+async def test_self_help_lost_access_to_an_unnamed_workspace_asks_which(statement: str) -> None:
+    decision = await decide(world(), saying(statement))
+
+    assert isinstance(decision, NeedMore) and decision.wanted == DetailWanted(slot=Slot.RESOURCE)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    ["the access gateway keeps dropping", "the workspace will not save"],
+)
+async def test_self_help_words_that_name_no_lost_workspace_ask_for_none(statement: str) -> None:
+    decision = await decide(world(), saying(statement))
+
+    assert not (
+        isinstance(decision, NeedMore) and decision.wanted == DetailWanted(slot=Slot.RESOURCE)
+    )

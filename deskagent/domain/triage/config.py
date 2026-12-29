@@ -13,6 +13,8 @@ class TriageConfig:
     owner_decision_markers: frozenset[str]  # wording that says the owner removed the access
     status_words: frozenset[str]  # words that make a workspace-only need a status check
     access_words: frozenset[str]  # words that make it a request again, whatever else it says
+    workspace_words: frozenset[str]  # with an access word, a workspace the caller cannot use
+    permission_words: frozenset[str]  # access to a workspace, whether it is named or not
     access_group: GroupId  # owns a new access request until it is fulfilled
     iam_group: GroupId  # owns an incident ticket for access lost with no owner decision
     desk_group: GroupId  # owns a problem resolved on the call
