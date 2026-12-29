@@ -23,8 +23,8 @@ from deskagent.ports import (
     WriteJournal,
 )
 
-_INFO, _CALLS, _JOURNAL, _SUBMISSION = "run.json", "calls", "journal", "submissions.json"
-_MODELS, _HISTORY, _TRACES = "models.json", "history.json", "traces.jsonl"
+INFO, CALLS, _JOURNAL, _SUBMISSION = "run.json", "calls", "journal", "submissions.json"
+_MODELS, HISTORY, TRACES = "models.json", "history.json", "traces.jsonl"
 _MISSED = "missed_history.jsonl"  # there while the database misses something
 _UNCONFIRMED = "unconfirmed_handoffs.json"  # there once a handoff was not confirmed
 
@@ -48,7 +48,7 @@ class RunFolder:
 
     @property
     def traces(self) -> Path:
-        return self.submission.with_name(_TRACES)
+        return self.submission.with_name(TRACES)
 
     @property
     def missed_history(self) -> Path:
@@ -56,7 +56,7 @@ class RunFolder:
 
     def write_history(self, history: RunHistory) -> None:
         """Written at the start too, so a run that was cut short is known to be one."""
-        self._write(self.submission.with_name(_HISTORY), history.model_dump(mode="json"))
+        self._write(self.submission.with_name(HISTORY), history.model_dump(mode="json"))
 
     def write_submission(self, entries: Sequence[SubmissionEntry]) -> Path:
         self._write(self.submission, [entry.model_dump(mode="json") for entry in entries])
@@ -81,9 +81,9 @@ def create_run(folder: Path, info: RunInfo) -> RunFolder:
             raise RunFolderError(
                 "the run folder is not empty: use a new one, or --recover to finish that run"
             )
-        (folder / _CALLS).mkdir()
+        (folder / CALLS).mkdir()
         (folder / _JOURNAL).mkdir()
-        replace_text(folder / _INFO, info.model_dump_json(indent=1) + "\n")
+        replace_text(folder / INFO, info.model_dump_json(indent=1) + "\n")
     except OSError:
         raise RunFolderError("the run folder cannot be written") from None
     return _open(folder)
@@ -91,7 +91,7 @@ def create_run(folder: Path, info: RunInfo) -> RunFolder:
 
 def reopen_run(folder: Path, info: RunInfo) -> RunFolder:
     try:
-        held = RunInfo.model_validate_json((folder / _INFO).read_text(encoding="utf-8"))
+        held = RunInfo.model_validate_json((folder / INFO).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValidationError):
         raise RunFolderError("the run folder holds no run to recover") from None
     if held != info:
@@ -103,17 +103,17 @@ def reopen_run(folder: Path, info: RunInfo) -> RunFolder:
 
 def held_history(folder: Path) -> RunHistory:
     """What a run to recover had kept of its history, and the ID its records belong to."""
-    if (folder / _INFO).exists() and not (folder / _HISTORY).exists():
+    if (folder / INFO).exists() and not (folder / HISTORY).exists():
         return _BEFORE_HISTORIES.model_copy(update={"run_id": uuid4().hex})
     try:
-        return RunHistory.model_validate_json((folder / _HISTORY).read_text(encoding="utf-8"))
+        return RunHistory.model_validate_json((folder / HISTORY).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValidationError):
         raise RunFolderError("the run folder holds no run to recover") from None
 
 
 def _open(folder: Path) -> RunFolder:
     return RunFolder(
-        checkpoints=FileCheckpoints(CallFiles(folder / _CALLS)),
+        checkpoints=FileCheckpoints(CallFiles(folder / CALLS)),
         journal=FileJournal(CallFiles(folder / _JOURNAL)),
         unconfirmed=FileUnconfirmed(folder / _UNCONFIRMED),
         submission=folder / _SUBMISSION,

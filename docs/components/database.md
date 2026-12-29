@@ -25,7 +25,7 @@ The passwords are set when the database is first made. Changing `.env` later doe
 |---|---|---|
 | `deskagent_admin` | Everything | `init-db`, and deleting old runs |
 | `deskagent_app` | Read and save the graph and call records. Add traces, but not read them | Runs |
-| `deskagent_reader` | Read runs, call records and traces | The export, and the dashboard (VOI-18) |
+| `deskagent_reader` | Read runs, call records and traces | The export. The dashboard reads the run folder instead ([VOI-18](../adr/VOI-18-dashboard.md)) |
 
 ## The run folder
 
@@ -36,6 +36,7 @@ The passwords are set when the database is first made. Changing `.env` later doe
 | `history.json` | The run ID, where the records are, what could not be kept, and what `--recover` can still add |
 | `missed_history.jsonl` | What the database missed, one entry to a line. It is there only until the database holds every entry |
 | `unconfirmed_handoffs.json` | Handoffs a person must check. See [orchestrator](orchestrator.md#handoffs-to-check) |
+| `dashboard.html` | A page about the run, once someone or the harness makes it. See [dashboard](dashboard.md) |
 
 A run also prints `history: complete`, or what is missing. An incomplete history does not change the exit code.
 

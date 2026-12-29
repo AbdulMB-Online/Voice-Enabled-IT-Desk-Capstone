@@ -23,6 +23,8 @@ from deskagent.adapters.files import (
     run_lock,
     write_traces,
 )
+from deskagent.adapters.files.atomic import replace_text
+from deskagent.adapters.files.run_records import read_run
 from deskagent.adapters.llm.opening import (
     ModelCheck,
     ModelsNotReady,
@@ -51,6 +53,9 @@ from deskagent.graph.overlay import Overlays
 from deskagent.graph.read_through import read_through
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.guardrails.injection_config import load_injection_signs
+from deskagent.observability.dashboard.config import load_dashboard_config
+from deskagent.observability.dashboard.page import render
+from deskagent.observability.dashboard.summary import summarise
 from deskagent.observability.json_logging import configure_logging
 from deskagent.observability.model_report import ModelReport, ModelUse
 from deskagent.observability.persistence_report import PersistenceReport, RunHistory
@@ -361,6 +366,25 @@ async def read_call_openings(settings: Settings, place: int, recordings: Path) -
             if isinstance(event.detail, ModelTrace) and event.detail.model is not None
         ]
     return OpeningsRead(calls, models.use, sum(each > allowed for each in took))
+
+
+def write_dashboard(
+    folder: Path, page: Path, checker_report: Path | None = None, *, watched: bool = False
+) -> bool:
+    """Whether the run is finished. Raises RunFolderError for no run, and OSError."""
+    run = read_run(folder, checker_report=checker_report)
+    config = load_dashboard_config()
+    finished = run.history is not None and run.history.finished
+    reload_seconds = config.watch_seconds if watched and not finished else None
+    replace_text(page, render(summarise(run, config), reload_seconds=reload_seconds))
+    return finished
+
+
+async def watch_dashboard(folder: Path, page: Path, checker_report: Path | None = None) -> None:
+    """Until the run ends. A run that was cut short never does, so then it is stopped by hand."""
+    timer = SystemTimer()
+    while not write_dashboard(folder, page, checker_report, watched=True):
+        await timer.sleep(load_dashboard_config().watch_seconds)
 
 
 def _gateway(backing: Backing, journal: WriteJournal) -> GuardGateway:

@@ -120,7 +120,7 @@ async def open_one_model(
     """
     prompts = PromptBook.load()
     chosen = settings.models.roles.of(role).models[place]
-    name = _name(settings, chosen.provider, chosen.model)
+    name = model_name(settings, chosen.provider, chosen.model)
     held = dict(load_recordings(folder, model=name))
     replay = RecordedLLM(RequestBook(prompts), held, report)
     if settings.mode is Mode.OFFLINE:
@@ -193,12 +193,12 @@ async def _connected(
                 unattended=settings.mode is Mode.DEPLOYED,
             )
             for model in on_bedrock:
-                name = _name(settings, Provider.BEDROCK, model)
+                name = model_name(settings, Provider.BEDROCK, model)
                 models[Provider.BEDROCK, model] = _Model(name, BedrockProvider(client, model))
         yield models
 
 
-def _name(settings: Settings, provider: Provider, model: str) -> str:
+def model_name(settings: Settings, provider: Provider, model: str) -> str:
     """What logs, traces and recordings call it."""
     if provider is Provider.AZURE:
         model = settings.azure.deployment(model).model
@@ -212,7 +212,7 @@ def _on_azure(http: httpx2.AsyncClient, settings: Settings, size: str) -> _Model
         raise ConfigError("no Azure endpoint or key")  # the settings already refuse this
     client = azure_client(http, str(endpoint), key)
     provider = AzureProvider(client, azure.deployment(size).deployment)
-    return _Model(_name(settings, Provider.AZURE, size), provider)
+    return _Model(model_name(settings, Provider.AZURE, size), provider)
 
 
 async def _check(settings: Settings, models: _Models, prompts: PromptBook) -> ModelCheck:

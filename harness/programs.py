@@ -108,6 +108,23 @@ def checker(
     return _read(report)
 
 
+def dashboard(run_dir: Path, report: Path, log: Path) -> Path | None:
+    """One page about the run, or None. A page that cannot be made never costs a run its score."""
+    where = ["--run-dir", str(run_dir.resolve()), "--checker-report", str(report.resolve())]
+    try:
+        with log.open("w", encoding="utf-8") as output:
+            made = subprocess.run(
+                [sys.executable, "-m", "deskagent.cli", "dashboard", *where],
+                cwd=ROOT,
+                stdout=output,
+                stderr=output,
+                check=False,
+            )
+    except OSError:
+        return None
+    return run_dir / "dashboard.html" if made.returncode == 0 else None
+
+
 def _read(path: Path) -> dict[str, Any] | None:
     try:
         held = json.loads(path.read_text(encoding="utf-8"))

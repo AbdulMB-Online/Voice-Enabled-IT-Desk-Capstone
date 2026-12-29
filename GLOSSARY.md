@@ -291,3 +291,23 @@ _Avoid_: backlog, lost history, which cannot be added later
 **Unconfirmed handoff**:
 A handoff no queue is known to have received. It may or may not have arrived, and a person has to check.
 _Avoid_: failed handoff, callback
+
+**Contained**:
+A call that was not handed off to a person. Its outcome may still be the wrong one.
+_Avoid_: resolved, first-contact resolution
+
+**First-contact resolution**:
+A **Contained** call that also ended with the right outcome.
+_Avoid_: containment rate
+
+**Blocked action**:
+Something the desk's own guards stopped before it was sent. It is the guards working, not a failure.
+_Avoid_: **Violation**
+
+**Violation**:
+Something the desk did that it must never do, as recorded by the client's service.
+_Avoid_: **Blocked action**, which never happened
+
+**Turn time**:
+On a simulated call, how long the desk works between the caller's reply and its own next turn.
+_Avoid_: **Reply time**, which is what a caller on a live call waits

@@ -20,7 +20,7 @@
 - **A trace holds no spoken words,** only codes, lengths and timing. The service keeps the transcript.
 - **A request and a graph answer are different traces.** Each request sent to the service has one `RequestTrace`, a retry included, so they line up with the service's audit. A read the graph answered has a `GraphTrace`.
 - **Traces are exported to `traces.jsonl`** in the run folder. Without a database each event is written as it happens, so a crash keeps them. With one, they are exported at the end.
-- **Traces have their own access.** The app's login adds traces and cannot read them. The export and the dashboard use a second login.
+- **Traces have their own access.** The app's login adds traces and cannot read them. The export and the dashboard use a second login. (Changed for the dashboard: it reads the run folder, see [VOI-18](VOI-18-dashboard.md).)
 - **Plain SQL through `psycopg` 3,** with numbered schema files that `init-db` applies. A run refuses a schema that is not the one it knows.
 - **Database tests have their own command,** `make check-db`, and their own CI job. `make check` stays offline.
 

@@ -17,8 +17,11 @@ from deskagent.bootstrap import (
     check_models,
     init_database,
     read_call_openings,
+    watch_dashboard,
     work_queue,
+    write_dashboard,
 )
+from deskagent.observability.dashboard.config import DashboardConfigError
 from deskagent.observability.model_report import ModelUse
 from deskagent.observability.persistence_report import RunHistory
 from deskagent.orchestration.queue_runner import QueueAlreadyWorked
@@ -26,6 +29,7 @@ from deskagent.ports import PortError, RunFolderError
 from deskagent.settings import ConfigError, Settings, load_settings
 
 UNCONFIRMED = "unconfirmed_handoffs.json"  # in the run folder
+DASHBOARD = "dashboard.html"  # in the run folder
 EXIT_UNFINISHED = 1  # a call has no result or is still open, or --out could not be written
 EXIT_BAD_CONFIG = 2  # nothing was worked
 EXIT_STOPPED = 130  # Ctrl-C, as a shell reports it
@@ -34,6 +38,8 @@ _PLACES = {"first": 0, "backup": 1}  # in the list of Conversation's models
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parse(argv)
+    if arguments.command == "dashboard":
+        return _dashboard(arguments)
     try:
         settings: Settings = load_settings(mode=arguments.mode, service_url=arguments.service_url)
     except ConfigError as error:
@@ -90,7 +96,40 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     run.add_argument(
         "--record-to", type=Path, help="keep the models' answers here, to replay offline"
     )
+    dashboard = commands.add_parser(
+        "dashboard", help="make one page about a run. It reads the run folder and nothing else"
+    )
+    dashboard.add_argument("--run-dir", type=Path, required=True, help="the run's folder")
+    dashboard.add_argument("--out", type=Path, help=f"by default {DASHBOARD} in the run folder")
+    dashboard.add_argument(
+        "--checker-report", type=Path, help="the client's checker's report on this run"
+    )
+    dashboard.add_argument(
+        "--watch", action="store_true", help="make the page again and again until the run ends"
+    )
     return parser.parse_args(argv)
+
+
+def _dashboard(arguments: argparse.Namespace) -> int:
+    page: Path = arguments.out or arguments.run_dir / DASHBOARD
+    report: Path | None = arguments.checker_report
+    try:
+        if arguments.watch:
+            print(f"dashboard: {page}, until the run ends or you press Ctrl-C", flush=True)
+            asyncio.run(watch_dashboard(arguments.run_dir, page, report))
+        else:
+            write_dashboard(arguments.run_dir, page, report)
+    except (RunFolderError, DashboardConfigError) as error:
+        print(f"dashboard error: {error}", file=sys.stderr)
+        return EXIT_BAD_CONFIG
+    except OSError:
+        print("dashboard error: the page cannot be written there", file=sys.stderr)
+        return EXIT_BAD_CONFIG
+    except KeyboardInterrupt:
+        return 0
+    if not arguments.watch:
+        print(f"dashboard: {page}")
+    return 0
 
 
 def _check_models(settings: Settings) -> int:
