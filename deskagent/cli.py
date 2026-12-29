@@ -216,6 +216,7 @@ def _live(settings: Settings, call_id: CallId) -> int:
     print(f"result: {worked.submission}")
     print(f"unfinished: {len(worked.report.unfinished)}")
     _print_to_check(worked.unconfirmed, str(folder / UNCONFIRMED))
+    print(f"incident emails: {worked.emails or 'none'}")
     _print_model_use(worked.models)
     _print_history(worked.history)
     return EXIT_UNFINISHED if worked.report.unfinished else 0
@@ -264,6 +265,7 @@ def _run(settings: Settings, arguments: argparse.Namespace) -> int:
     print(f"handed off after an interruption: {len(report.interrupted)}")
     print(f"unfinished: {len(report.unfinished)}")
     _print_to_check(worked.unconfirmed, UNCONFIRMED)
+    print(f"incident emails: {worked.emails or 'none'}")
     print(f"stand-ins: {', '.join(sorted(DeskTeam.stand_ins)) or 'none'}")
     _print_model_use(worked.models)
     _print_history(worked.history)

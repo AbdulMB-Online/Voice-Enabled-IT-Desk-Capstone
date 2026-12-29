@@ -12,11 +12,13 @@ from pydantic import ValidationError
 from deskagent.adapters.files.atomic import CallFiles, replace_text
 from deskagent.adapters.files.checkpoints import FileCheckpoints
 from deskagent.adapters.files.journal import FileJournal
+from deskagent.adapters.files.outbox import FileOutbox
 from deskagent.adapters.files.unconfirmed import FileUnconfirmed
 from deskagent.contracts import RunInfo, SubmissionEntry
 from deskagent.observability.persistence_report import RunHistory
 from deskagent.ports import (
     Checkpoints,
+    Outbox,
     RunFolderError,
     StoreUnavailable,
     UnconfirmedHandoffs,
@@ -27,6 +29,8 @@ INFO, CALLS, _JOURNAL, _SUBMISSION = "run.json", "calls", "journal", "submission
 _MODELS, HISTORY, TRACES = "models.json", "history.json", "traces.jsonl"
 _MISSED = "missed_history.jsonl"  # there while the database misses something
 _UNCONFIRMED = "unconfirmed_handoffs.json"  # there once a handoff was not confirmed
+_OUTBOX = "incident_emails.json"  # there once an incident was opened
+_BANNER = "incident_banner.json"  # there once an incident could not be emailed
 
 # A run from before VOI-9. Its results and its journal are whole, so it can still be recovered.
 _BEFORE_HISTORIES = RunHistory(
@@ -44,6 +48,7 @@ class RunFolder:
     checkpoints: Checkpoints
     journal: WriteJournal
     unconfirmed: UnconfirmedHandoffs
+    outbox: Outbox
     submission: Path
 
     @property
@@ -53,6 +58,10 @@ class RunFolder:
     @property
     def missed_history(self) -> Path:
         return self.submission.with_name(_MISSED)
+
+    @property
+    def banner(self) -> Path:
+        return self.submission.with_name(_BANNER)
 
     def write_history(self, history: RunHistory) -> None:
         """Written at the start too, so a run that was cut short is known to be one."""
@@ -116,5 +125,6 @@ def _open(folder: Path) -> RunFolder:
         checkpoints=FileCheckpoints(CallFiles(folder / CALLS)),
         journal=FileJournal(CallFiles(folder / _JOURNAL)),
         unconfirmed=FileUnconfirmed(folder / _UNCONFIRMED),
+        outbox=FileOutbox(folder / _OUTBOX),
         submission=folder / _SUBMISSION,
     )

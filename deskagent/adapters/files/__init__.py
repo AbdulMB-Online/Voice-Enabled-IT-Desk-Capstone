@@ -1,11 +1,13 @@
 """The run folder: checkpoints, write journal, traces and submission, kept through a crash."""
 
+from deskagent.adapters.files.banner import FileBanner
 from deskagent.adapters.files.lock import run_lock
 from deskagent.adapters.files.missed_history import MissedHistoryFile
 from deskagent.adapters.files.run_folder import RunFolder, create_run, held_history, reopen_run
 from deskagent.adapters.files.trace_file import TraceFile, write_traces
 
 __all__ = [
+    "FileBanner",
     "MissedHistoryFile",
     "RunFolder",
     "TraceFile",

@@ -61,11 +61,11 @@ Each path is in the code that uses the dependency. Each has a test that works wh
 | PostgreSQL | No private read or write. What was missed is [saved and added later](database.md#when-the-database-stops-answering) | `guardrails/gateway.py`, `adapters/postgres/` | `tests/database/test_database_down.py`, `test_database_run.py` |
 | Summary models | The template summary stands | `agents/summary.py` | `tests/orchestration/test_call_citations.py` |
 | Speech, on a live call | The other vendor takes over and the question is asked again. With none left, a saved clip plays and the call goes to `Q-APP-FOLLOWUP`: [voice](voice.md#when-speech-fails) | `adapters/voice/`, `adapters/live/` | `tests/voice/test_live_whole_calls.py`, `test_speech_faults.py` |
-| ClickSend | Not built yet: VOI-17 | | On the ticket that builds it |
+| ClickSend | A banner file and one text message to the person on call. The email stays in the outbox, and no call is affected: [notifier](notifier.md) | `notifier/delivery.py`, `adapters/messages/` | `test_incident_email_runs.py`, `tests/notifier/test_incident_emails.py` |
 
 `test_dependency_down.py` is in `tests/component/`. To add a dependency to it, add a `Row`.
 
-## For your adapter (VOI-17)
+## For your own adapter
 
 - Turn the library's own retries off, and build a `Breaker` with your dependency's name. The name goes into traces, so it must be a short lowercase name and never an address.
 - Wrap each request in `breaker.send(context, kind, work)`, with any retries inside `work`, so that it counts once. Raise a `TransportFailure` for "no usable answer" and nothing else, or the breaker will count refusals.

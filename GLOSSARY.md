@@ -323,3 +323,14 @@ _Avoid_: note, which is something added to a ticket
 **Citation**:
 An exact quotation from a policy, article or incident that a decision rested on, with what it shows.
 _Avoid_: reference, which is a ticket or incident number
+**Incident email**:
+The one message a site gets about a new incident that this desk opened. It never names the caller.
+_Avoid_: broadcast, alert
+
+**Outbox**:
+The list of **Incident emails** of a run and what became of each, kept so that a crash loses none and sends none twice.
+_Avoid_: queue, which is where calls and handoffs wait
+
+**Banner**:
+The notice about an incident that is shown when its email could not be sent.
+_Avoid_: alert

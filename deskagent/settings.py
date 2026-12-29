@@ -32,7 +32,7 @@ from pydantic_settings import (
     SettingsError,
 )
 
-from deskagent.contracts import ModelRole
+from deskagent.contracts import ModelRole, SiteId
 from deskagent.contracts.traces import Dependency
 
 CONFIG_DIR = Path(__file__).parent / "config"
@@ -355,6 +355,34 @@ class VoiceSettings(Section):
         return self
 
 
+class ClickSendSettings(Section):
+    """The vendor that sends the emails and the text messages."""
+
+    endpoint: Endpoint
+    username: SecretStr | None = None
+    api_key: SecretStr | None = None
+    sender_id: PositiveInt | None = None  # ClickSend's number for the address we send from
+    connect_timeout_seconds: PositiveFloat
+    read_timeout_seconds: PositiveFloat
+    history_pages: PositiveInt  # read at most, when looking for an email that may have left
+
+
+class NotifierSettings(Section):
+    """The email about a new incident. It never delays a call or changes its result."""
+
+    real_messages: bool  # off: a stand-in takes them, and nobody is sent anything
+    fewest_affected: PositiveInt  # an incident with fewer people gets no email
+    tries_before_fallback: PositiveInt  # then the banner and a text message, and still trying
+    finish_seconds: PositiveFloat  # for what is left when the calls are done
+    look_after_seconds: PositiveFloat  # before the sent history is believed about a lost answer
+    backoff: BackoffSettings
+    breaker: BreakerRules
+    site_addresses: dict[SiteId, SecretStr] = {}  # one mailing list for each site
+    test_address: SecretStr | None = None  # for any site without a list of its own
+    on_call_phone: SecretStr | None = None
+    clicksend: ClickSendSettings
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix=PREFIX,
@@ -373,6 +401,7 @@ class Settings(BaseSettings):
     azure: AzureSettings
     bedrock: BedrockSettings
     voice: VoiceSettings
+    notifier: NotifierSettings
 
     @model_validator(mode="after")
     def _every_model_can_be_reached(self) -> Self:
@@ -390,6 +419,25 @@ class Settings(BaseSettings):
         by_key = self.bedrock.sign_in is BedrockSignIn.API_KEY
         if on_bedrock and by_key and self.bedrock.api_key is None:
             raise ValueError("no Bedrock key: set DESK_BEDROCK__API_KEY")
+        return self
+
+    @model_validator(mode="after")
+    def _real_messages_can_be_sent(self) -> Self:
+        notifier, clicksend = self.notifier, self.notifier.clicksend
+        if not notifier.real_messages:
+            return self
+        if self.mode is Mode.OFFLINE:
+            raise ValueError("an offline run never sends a real message: use another mode")
+        needed = {
+            "TEST_ADDRESS": notifier.test_address or notifier.site_addresses,
+            "ON_CALL_PHONE": notifier.on_call_phone,
+            "CLICKSEND__USERNAME": clicksend.username,
+            "CLICKSEND__API_KEY": clicksend.api_key,
+            "CLICKSEND__SENDER_ID": clicksend.sender_id,
+        }
+        missing = [f"{PREFIX}NOTIFIER__{name}" for name, value in needed.items() if not value]
+        if missing:
+            raise ValueError(f"real messages need {', '.join(missing)}")
         return self
 
     @classmethod

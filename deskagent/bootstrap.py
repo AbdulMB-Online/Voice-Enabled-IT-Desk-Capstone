@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from types import TracebackType
 from typing import TextIO
@@ -14,6 +15,7 @@ from typing import TextIO
 from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import SystemChance, SystemClock, SystemTimer
 from deskagent.adapters.files import (
+    FileBanner,
     MissedHistoryFile,
     RunFolder,
     TraceFile,
@@ -42,6 +44,7 @@ from deskagent.adapters.llm.opening import (
     open_one_model,
 )
 from deskagent.adapters.memory import MemoryStores
+from deskagent.adapters.messages import open_messages
 from deskagent.adapters.mock_service import service_ports
 from deskagent.adapters.postgres import DatabaseNotReady, init_database, open_stores
 from deskagent.adapters.redaction import make_redactor
@@ -73,6 +76,10 @@ from deskagent.graph.overlay import Overlays
 from deskagent.graph.read_through import read_through
 from deskagent.guardrails.gateway import GuardGateway
 from deskagent.guardrails.injection_config import load_injection_signs
+from deskagent.notifier.names import names_of
+from deskagent.notifier.notifier import Notifier
+from deskagent.notifier.report import EmailReport
+from deskagent.notifier.wording import load_incident_wording
 from deskagent.observability.dashboard.config import load_dashboard_config
 from deskagent.observability.dashboard.page import render
 from deskagent.observability.dashboard.summary import summarise
@@ -93,7 +100,9 @@ from deskagent.policy.files import load_rule_file
 from deskagent.policy.loader import load_snapshot
 from deskagent.ports import (
     Clock,
+    IncidentListener,
     LLMPort,
+    MessageSender,
     RunFolderError,
     ServicePorts,
     StorePorts,
@@ -101,6 +110,7 @@ from deskagent.ports import (
     VoiceLine,
     WriteJournal,
 )
+from deskagent.resilience.breaker import Breaker
 from deskagent.resilience.service import ServiceResilience
 from deskagent.settings import (
     CallSettings,
@@ -132,6 +142,7 @@ __all__ = [
 ]
 
 SERVICE = "service"  # the mock service's name in logs and traces, never its address
+CLICKSEND = "clicksend"
 
 
 _CANNOT_ADD_MISSED = (
@@ -164,6 +175,7 @@ class Backing:
     persistence: PersistenceReport
     trace_file: TraceFile | None  # None when a database keeps the traces until the export
     missed: Missed | None  # None without a database
+    notifier: Notifier
 
 
 @dataclass(frozen=True)
@@ -175,6 +187,7 @@ class Worked:
     models: ModelUse
     history: RunHistory
     unconfirmed: int = 0  # handoffs a person must check, listed in the run folder
+    emails: EmailReport | None = None  # about new incidents
 
 
 @asynccontextmanager
@@ -195,18 +208,49 @@ async def open_backing(
         resilience = ServiceResilience.build(
             SERVICE, settings.service, SystemTimer(), SystemChance(), listener
         )
-        async with service_ports(settings.service, resilience, tracer) as service:
-            yield Backing(
-                service=read_through(service, stores.graph, stores.graph_writes, tracer),
-                resilience=resilience,
-                stores=stores,
-                clock=clock,
-                listener=listener,
-                tracer=tracer,
-                persistence=persistence,
-                trace_file=trace_file,
-                missed=missed,
-            )
+        async with (
+            service_ports(settings.service, resilience, tracer) as service,
+            open_messages(settings.notifier) as sender,
+        ):
+            reads = read_through(service, stores.graph, stores.graph_writes, tracer)
+            notifier = _notifier(settings, sender, reads, listener, clock, persistence.run_id)
+            try:
+                yield Backing(
+                    service=reads,
+                    resilience=resilience,
+                    stores=stores,
+                    clock=clock,
+                    listener=listener,
+                    tracer=tracer,
+                    persistence=persistence,
+                    trace_file=trace_file,
+                    missed=missed,
+                    notifier=notifier,
+                )
+            finally:
+                await notifier.stop()
+
+
+def _notifier(
+    settings: Settings,
+    sender: MessageSender,
+    service: ServicePorts,
+    listener: ResilienceReport,
+    clock: Clock,
+    run_id: str,
+) -> Notifier:
+    timer = SystemTimer()
+    return Notifier(
+        settings=settings.notifier,
+        sender=sender,
+        names_of=partial(names_of, service.catalog),
+        wording=load_incident_wording(),
+        breaker=Breaker(CLICKSEND, settings.notifier.breaker, timer, listener),
+        timer=timer,
+        chance=SystemChance(),
+        clock=clock,
+        run_id=run_id,
+    )
 
 
 @asynccontextmanager
@@ -421,6 +465,7 @@ async def _keep_results(
     """The result first: nothing about the history may cost a run its submission."""
     kept.write_model_use(models.use.as_dict())
     submission = kept.write_submission(report.entries)
+    await backing.notifier.finish()
     if backing.missed is not None:
         await _add_missed_after(backing.missed, backing.persistence)
         await _export_traces(backing, kept)
@@ -428,13 +473,18 @@ async def _keep_results(
 
 
 async def _end(
-    backing: Backing, kept: RunFolder, report: RunReport, submission: Path, models: ModelReport
+    backing: Backing,
+    kept: RunFolder,
+    report: RunReport,
+    submission: Path,
+    models: ModelReport,
 ) -> Worked:
     """Once the stores are closed, so what was lost while closing them counts too."""
     history = backing.persistence.history(finished=True)
     kept.write_history(history)
     to_check = len(await kept.unconfirmed.all())
-    return Worked(report, submission, models.use, history, to_check)
+    emails = EmailReport.of(await kept.outbox.all(), real=backing.notifier.real)
+    return Worked(report, submission, models.use, history, to_check, emails)
 
 
 def _history_to_go_on_with(settings: Settings, folder: Path) -> RunHistory:
@@ -537,7 +587,9 @@ async def watch_dashboard(folder: Path, page: Path, checker_report: Path | None 
         await timer.sleep(load_dashboard_config().watch_seconds)
 
 
-def _gateway(backing: Backing, journal: WriteJournal) -> GuardGateway:
+def _gateway(
+    backing: Backing, journal: WriteJournal, incidents: IncidentListener | None = None
+) -> GuardGateway:
     return GuardGateway(
         backing.service,
         journal=journal,
@@ -546,6 +598,7 @@ def _gateway(backing: Backing, journal: WriteJournal) -> GuardGateway:
         screen_events=screen_events,
         resend=backing.resilience.resend,
         injection=load_injection_signs(),
+        incidents=incidents,
     )
 
 
@@ -568,7 +621,8 @@ async def make_runner(
     def book_for(started_at: datetime) -> PolicyBook:
         return PolicyBook.for_call(snapshot, rules, started_at)
 
-    gateway = _gateway(backing, kept.journal)
+    await backing.notifier.start(kept.outbox, FileBanner(kept.banner))
+    gateway = _gateway(backing, kept.journal, backing.notifier)
     review = HandoffReview(kept.unconfirmed)
     orchestrator = Orchestrator(
         gateway=gateway,
