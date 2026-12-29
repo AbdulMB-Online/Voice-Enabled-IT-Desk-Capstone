@@ -43,6 +43,9 @@ class ServiceCaller:
         )
         return reaction.events
 
+    def has_spoken(self, context: CallContext) -> bool:
+        return False  # the scripted caller only ever answers a turn
+
 
 class ServiceCallQueue:
     def __init__(self, client: ServiceClient) -> None:

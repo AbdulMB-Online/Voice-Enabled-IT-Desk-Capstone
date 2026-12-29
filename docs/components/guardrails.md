@@ -41,13 +41,14 @@ When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReas
 
 - Call `identity.verify`. The gateway counts the pushes. A second is allowed only after `IdentityUnavailable`, for the same employee, and the gateway waits a moment before sending it.
 - A push that never left (`ServiceUnreachable`) uses no attempt. After `CircuitOpen`, do not send it again.
+- `Blocked(CALLER_SPOKE)` means the caller said something after agreeing to their number. No push left and no attempt was used. Let it through: the orchestrator has the number read back again ([VOI-12](../adr/VOI-12-live-voice.md)).
 - After `VerificationOutcomeUnknown`, call `status.status()`. If it names the employee you asked about, they are verified.
 - Do not write your own delegate check. Read the ticket and handle `Blocked`.
 
 ## For Conversation (VOI-13, VOI-14)
 
 - Caller text arrives as `HeardSpeech` and `HeardKeypad`, with credentials replaced by `[withheld]`.
-- Check a keyed employee number with `may_read_back` too, before returning it. Identity is asked only once (VOI-15).
+- Check a keyed employee number with `may_read_back` too, before returning it. Identity does not ask for it again (VOI-15).
 - Before saying a heard number back, call `may_read_back`. If it says no, ask again or offer the keypad, in the same words whatever the cause. A ticket needs a verified caller first.
 - `say(turn, plain="...")` speaks the plain words if the first are blocked. Name the template the words came from, so its own numbers pass.
 - To ask about a write, pass it as `about`. Silence, a hang-up or an interruption cannot be a yes, so ask again.
@@ -65,6 +66,7 @@ When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReas
 - `write` needs both approvals and uses them up.
 - After `WriteOutcomeUnknown`, look the record up, then call `found` with its reference or `not_found`. Only `not_found` lets the write be sent again. `found` holds even when the journal is down.
 - A no that arrives before the write leaves stops it.
+- So does anything the caller says after their yes, with `Blocked(CALLER_SPOKE)`. The yes is gone and nothing was written. The orchestrator asks them again, and what they said is heard first ([VOI-12](../adr/VOI-12-live-voice.md)). A handoff is not stopped.
 - `Blocked(CANNOT_KEEP_RECORDS)` means the desk's own [database](database.md) is not answering, so private reads and record writes wait. It says nothing about the caller: hand off as `DEPENDENCY_DOWN`.
 - `Blocked(ALREADY_SENT)` means this record already had a write of this kind on this call.
 - A block for `unknown_number` or `suspected_secret` allows one rebuild, which the Critic must review again. After a second block, hand off.

@@ -112,6 +112,7 @@ class BlockReason(StrEnum):
     NOT_CONFIRMED = "not_confirmed"
     NOT_REVIEWED = "not_reviewed"
     CRITIC_REFUSED = "critic_refused"
+    CALLER_SPOKE = "caller_spoke"  # after their yes, so it may have been to take it back
     STALE_FACTS = "stale_facts"
     UNKNOWN_NUMBER = "unknown_number"
     SUSPECTED_SECRET = "suspected_secret"

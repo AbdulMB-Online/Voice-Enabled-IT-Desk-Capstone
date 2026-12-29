@@ -92,3 +92,11 @@ async def test_turn_after_the_call_is_closed_is_refused(harness: Harness) -> Non
 
     with pytest.raises(CallNotActive):
         await harness.ports.caller.turn(ctx, INFORM)
+
+
+async def test_a_caller_with_nothing_more_to_say_has_not_spoken(harness: Harness) -> None:
+    ctx = await harness.start("CALL-PUSH")
+    harness.will_answer("CALL-PUSH")
+    await harness.ports.caller.turn(ctx, INFORM)
+
+    assert harness.ports.caller.has_spoken(ctx) is False

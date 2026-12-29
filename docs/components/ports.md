@@ -13,7 +13,7 @@
 | `PersonalRecordsReader` | Entitlements and devices | `personal` |
 | `IncidentReader`, `IncidentWriter` | Incidents and reports | `incidents`, `incident_writes` |
 | `HandoffWriter` | Handoffs | `handoffs` |
-| `CallerChannel` | Start a call, take a turn | `caller` |
+| `CallerChannel` | Start a call, take a turn, and say whether the caller has spoken since | `caller` |
 | `CallQueue` | The calls waiting, and a call's status | `queue` |
 | `LLMPort` | A model reply in a shape you give ([models](llm.md)) | passed on its own |
 | `Clock` | The time | passed on its own |
@@ -35,6 +35,7 @@ A run keeps them in memory, or in PostgreSQL when it is given a database: [datab
 
 - Every method is `async` and takes a context first: `CallContext(call_id=..., client=Agent.TRIAGE)`, or `RequestContext(client=...)` for reference records outside a call.
 - Ask only for the readers you need. Only Ticket takes a writer.
+- `caller.has_spoken(context)` is the exception: it is not `async`, because it asks no outside system. Only the guard gateway calls it. The simulator always answers no. A channel that answers yes gives what was said back from the next turn, as an interruption, and still speaks a closing turn.
 - Failures are exceptions under `PortError`. `WriteOutcomeUnknown` means look the record up before any retry.
 - `catalog.dependencies(service)` gives every component a service relies on, through any number of others. `missing` names the parts that have no record: treat the answer as incomplete, and hand off.
 - **These ports check nothing.** Agents get checked ones from the guard gateway: [guardrails](guardrails.md). Do not give an agent `ServicePorts`.
@@ -79,7 +80,7 @@ caller.answers(CallId("CALL-B011"), CallerReply(events=(NoInputEvent(),), expect
 ports = fake_ports(desk, caller)
 ```
 
-The model answers only what was expected, in order, and checks the role, prompt name, reply shape and, if given, the data. The caller takes one listed reply per turn, including the closing one. `agrees=True` on a reply means the caller says yes to the proposed write. Anything unexpected raises an `AssertionError`, not a `PortError`, so an agent cannot recover from it. `llm.unused` and `caller.unused(call_id)` show what was never used.
+The model answers only what was expected, in order, and checks the role, prompt name, reply shape and, if given, the data. The caller takes one listed reply per turn, including the closing one. `caller.speaks_late(call_id, event)` makes the caller say something while nobody is asking. `agrees=True` on a reply means the caller says yes to the proposed write. Anything unexpected raises an `AssertionError`, not a `PortError`, so an agent cannot recover from it. `llm.unused` and `caller.unused(call_id)` show what was never used.
 
 Pass caller text to a model only after the secret filter. A `SecretStr` field in the data reaches the model as asterisks.
 

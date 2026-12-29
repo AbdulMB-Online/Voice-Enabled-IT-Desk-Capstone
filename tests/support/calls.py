@@ -19,6 +19,7 @@ from deskagent.contracts import (
     CallerEvent,
     CallFacts,
     CallInfo,
+    CloseTurn,
     ConfirmActionTurn,
     CriticCode,
     Decision,
@@ -67,6 +68,8 @@ class WillingCaller(FakeCaller):
     hangs_up_after: int | None = None
 
     async def turn(self, context: CallContext, turn: AgentTurn) -> tuple[CallerEvent, ...]:
+        if self.has_spoken(context) and not isinstance(turn, CloseTurn):
+            return await super().turn(context, turn)  # what they said late is the reply
         asked = isinstance(turn, ConfirmActionTurn)
         events: tuple[CallerEvent, ...] = (speech("yes" if self.agrees else "no"),)
         if self.hangs_up_after is not None and len(self.turns) >= self.hangs_up_after:

@@ -22,6 +22,8 @@
 
 **Rejected:** an authority method on Identity (a second copy of the rule, and a contract change); a separate announcement turn (a contract and orchestrator change for one sentence); exponential backoff (there is only one retry); waits and read retries inside Identity (they would stack on those of VOI-6); the orchestrator asking for an unknown number again (Conversation has to check a heard number anyway, so one check covers both).
 
+**Changed by [VOI-12](VOI-12-live-voice.md):** on a live call, Identity can be asked again. That happens only when the caller spoke before a push could leave and has agreed to their number again. Identity keeps its count for the whole call, so there are still two attempts at most.
+
 **Consequences**
 
 - A caller who corrects their number after an outage is handed off, because the gateway allows the second attempt only for the same employee (VOI-5).

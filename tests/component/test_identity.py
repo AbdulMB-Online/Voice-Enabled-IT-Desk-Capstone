@@ -6,13 +6,14 @@ import pytest
 from support.broken_service import broken_service, hang_up, in_turn
 from support.broken_service import reply as reply_with
 from support.call_agents import detail, the_facts
-from support.gateway import GuardedWorld
+from support.gateway import GuardedWorld, speech
 from support.service import connected
 from support.world import ANA, CLEO
 
 from deskagent.agents.identity import Identity
 from deskagent.contracts import (
     Agent,
+    BlockReason,
     CallContext,
     CallFacts,
     CallStatus,
@@ -24,12 +25,14 @@ from deskagent.contracts import (
     EmployeeNumber,
     IdentityMethod,
     IdentityResult,
+    InformTurn,
     PushResult,
     Verification,
     VerificationReply,
 )
 from deskagent.ports import (
     AttemptLimitReached,
+    Blocked,
     CallNotActive,
     CircuitOpen,
     IdentityUnavailable,
@@ -91,6 +94,7 @@ class Check:
         self.pushes = ScriptedPushes(*answers)
         self.world.service = replace(self.world.service, identity=self.pushes)
         self.world.connect()
+        self._identity: Identity | None = None
 
     def directory_fails(self) -> list[EmployeeNumber]:
         """Every read fails. Gives the numbers looked up."""
@@ -123,8 +127,9 @@ class Check:
 
     async def identify(self, given: CallFacts | None = None) -> IdentityResult:
         call_facts = (given or facts()).model_copy(update={"call_id": self.world.call_id})
-        identity = Identity(self.world.ports(Agent.IDENTITY))
-        return await identity.identify(call_facts)
+        if self._identity is None:  # one per call. A test may have changed the world by now
+            self._identity = Identity(self.world.ports(Agent.IDENTITY))
+        return await self._identity.identify(call_facts)
 
 
 @pytest.mark.parametrize(
@@ -296,3 +301,36 @@ async def test_identity_breaks_no_rule_of_the_service(call: str) -> None:
     await identity.identify(facts().model_copy(update={"call_id": world.call_id}))
 
     assert world.desk.violations == []
+
+
+# The caller speaks before a push leaves, so the number is read back again (VOI-12)
+
+
+async def spoken_over_the_second_push(*answers: VerificationReply | Exception) -> Check:
+    """One push met an outage, and the caller spoke in the wait before the next."""
+    check = Check(IdentityUnavailable(), *answers)
+    await check.world.started()
+
+    async def speak(_: float) -> None:
+        check.world.caller.speaks_late(check.world.call_id, speech("wait", barge_in=True))
+
+    check.world.timer.on_wait = speak
+    with pytest.raises(Blocked, match=BlockReason.CALLER_SPOKE.value):
+        await check.identify()
+    check.world.timer.on_wait = None
+    await check.world.ports(Agent.CONVERSATION).line.say(InformTurn(say="Of course."))
+    return check
+
+
+async def test_identity_asked_again_after_speech_counts_the_push_already_made() -> None:
+    check = await spoken_over_the_second_push(APPROVED)
+
+    assert await check.identify() == verified(2)
+
+
+async def test_identity_asked_again_after_speech_never_sends_a_third_push() -> None:
+    check = await spoken_over_the_second_push(IdentityUnavailable())
+
+    result = await check.identify()
+
+    assert (result, len(check.pushes.sent)) == (failed(Verification.UNAVAILABLE, 2), 2)

@@ -409,3 +409,45 @@ def test_writes_never_outnumber_the_times_the_caller_agreed(steps: list[str]) ->
             continue
 
     assert written <= agreed
+
+
+# Speech after a yes
+
+
+def test_speech_after_a_yes_withdraws_it() -> None:
+    ledger = approved_ledger()
+
+    ledger.caller_spoke()
+
+    assert refusal(lambda: ledger.reserve(proposal())) is BlockReason.NOT_CONFIRMED
+
+
+def test_speech_after_a_write_is_reserved_stops_it() -> None:
+    ledger = approved_ledger()
+    ledger.reserve(proposal())
+
+    ledger.caller_spoke()
+
+    assert refusal(lambda: ledger.still_reserved(proposal())) is BlockReason.CALLER_SPOKE
+
+
+def test_releasing_a_write_stopped_by_speech_does_not_bring_the_yes_back() -> None:
+    ledger = approved_ledger()
+    ledger.reserve(proposal())
+    ledger.caller_spoke()
+
+    ledger.release(proposal())
+
+    assert refusal(lambda: ledger.reserve(proposal())) is BlockReason.NOT_CONFIRMED
+
+
+def test_speech_does_not_hide_that_the_caller_said_no() -> None:
+    ledger = approved_ledger()
+    ledger.reserve(proposal())
+    ledger.record_confirmation(
+        Confirmation(action_fingerprint=NOTE.fingerprint, facts_revision=1, agreed=False, turn=1)
+    )
+
+    ledger.caller_spoke()
+
+    assert refusal(lambda: ledger.still_reserved(proposal())) is BlockReason.NOT_CONFIRMED

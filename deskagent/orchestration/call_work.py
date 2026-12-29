@@ -66,6 +66,7 @@ from deskagent.domain.call.report import (
     handed_over,
     is_compromise,
 )
+from deskagent.domain.conversation.filling import in_doubt, revised
 from deskagent.domain.critic.codes import ABOUT_THE_TEXT
 from deskagent.graph.overlay import CallOverlay
 from deskagent.orchestration.handoffs import Handoffs
@@ -121,6 +122,10 @@ def reason_for(error: PortError) -> HandoffReason:
         isinstance(error, Blocked) and error.reason is BlockReason.CANNOT_KEEP_RECORDS
     )
     return HandoffReason.DEPENDENCY_DOWN if down else HandoffReason.CANNOT_DECIDE
+
+
+def _caller_spoke(error: PortError) -> bool:
+    return isinstance(error, Blocked) and error.reason is BlockReason.CALLER_SPOKE
 
 
 @dataclass
@@ -360,7 +365,11 @@ class CallWork:
             await self._give_up_on(need, HandoffReason.CANNOT_DECIDE)
 
     async def _identify(self, need: Need) -> None:
-        """Identity is asked once. It makes its own second attempt when the policy allows one."""
+        """Identity is asked once. It makes its own second attempt when the policy allows one.
+
+        It is asked again only if the caller spoke before a push could leave. Their number is then
+        read back again, and what they said is the first thing heard.
+        """
         if self._call.identity is not None:
             raise UnusableAnswer
         number: Detail[EmployeeNumber] | None = self._facts.employee_number
@@ -370,7 +379,11 @@ class CallWork:
         self._call.budget.step()
         try:
             identity = await self._agents.identity.identify(self._facts)
-        except PortError:
+        except PortError as error:
+            if _caller_spoke(error):  # that push never left, and the gateway counts any before it
+                doubted = in_doubt(self._facts, Slot.EMPLOYEE_ID, need_number=None)
+                await self._record(self._facts, revised(self._facts, doubted))
+                return
             # A push may have gone out, so no later need may cause another one.
             self._call.identity = IdentityResult(verification=Verification.UNAVAILABLE, attempts=0)
             raise
@@ -503,12 +516,18 @@ class CallWork:
     async def _send_if_approved(
         self, need: Need, decision: Proceed, proposal: WriteProposal
     ) -> Written | Rebuild | HandedOff | None:
-        """None when the Critic refused."""
+        """None when the Critic refused, or when the caller spoke after their yes. They are then
+        asked again, and what they said is the first thing heard."""
         if not await self._approved(need, decision, proposal):
             return None
         self._call.budget.step()
         try:
             return await self._agents.ticket.send(self._facts, proposal)
+        except Blocked as blocked:
+            if not _caller_spoke(blocked):
+                raise
+            self._agreed = None
+            return None
         finally:
             self._call.overlay.records_changed()
 

@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from support.book import real_book
 from support.faults import Faulty
-from support.gateway import NOTE, STARTED, GuardedWorld, blocked
+from support.gateway import NOTE, STARTED, GuardedWorld, blocked, speech
 
 from deskagent.agents.ticket import (
     HandedOff,
@@ -16,6 +16,7 @@ from deskagent.agents.ticket import (
     Written,
 )
 from deskagent.contracts import (
+    AccessLevel,
     Agent,
     BlockReason,
     CallContext,
@@ -28,6 +29,7 @@ from deskagent.contracts import (
     HandoffReason,
     IncidentAction,
     IncidentRef,
+    InformTurn,
     NoteAction,
     Outcome,
     Proceed,
@@ -614,3 +616,74 @@ async def test_send_offers_plain_text_for_a_lost_access_report_with_no_stated_co
     await world.review(proposal)
 
     assert isinstance(await send(world, facts, proposal), Rebuild)
+
+
+# The caller spoke before the second send, so the write is agreed and sent again (VOI-12)
+
+
+class SpokenOver:
+    """The first send of a write failed, and the caller spoke in the wait before the second."""
+
+    def __init__(self, world: GuardedWorld) -> None:
+        self.world = world
+        self.ticket = agent(world)  # one per call
+
+    async def send(self, action: ConfirmableWrite, text: str) -> object:
+        facts, proposal = await ready(self.world, action, text)
+        context = self.world.context(Agent.TICKET)
+        return await self.ticket.send(context, facts, proposal, real_book(STARTED))
+
+    async def first(self, action: ConfirmableWrite = NOTE, text: str = NOTE_TEXT) -> None:
+        async def speak(_: float) -> None:
+            self.world.caller.speaks_late(self.world.call_id, speech("wait", barge_in=True))
+
+        self.world.timer.on_wait = speak
+        assert await blocked(self.send(action, text)) is BlockReason.CALLER_SPOKE
+        self.world.timer.on_wait = None
+        await self.world.ports(Agent.CONVERSATION).line.say(InformTurn(say="Of course."))
+
+
+@pytest.mark.parametrize("failure", [ServiceUnreachable(), WriteOutcomeUnknown()])
+async def test_a_write_agreed_again_is_never_sent_a_third_time(failure: Exception) -> None:
+    world, port = await signed_in(add_note=[failure] * 3)
+    call = SpokenOver(world)
+    await call.first()
+
+    result = await call.send(NOTE, NOTE_TEXT)
+
+    assert (port.calls, handed(result)) == (["add_note"] * 2, HandoffReason.DEPENDENCY_DOWN)
+
+
+@pytest.mark.parametrize("failure", [ServiceUnreachable(), WriteOutcomeUnknown()])
+async def test_a_write_agreed_again_still_has_its_second_send(failure: Exception) -> None:
+    world, port = await signed_in(add_note=[failure])
+    call = SpokenOver(world)
+    await call.first()
+
+    result = await call.send(NOTE, NOTE_TEXT)
+
+    assert (len(port.calls), made(world), reference(result)) == (2, 1, "IT-1001")
+
+
+async def test_a_corrected_write_to_the_same_record_shares_its_two_sends() -> None:
+    world, port = await signed_in(create_ticket=[ServiceUnreachable()] * 3)
+    await read_parties(world)
+    call = SpokenOver(world)
+    await call.first(REQUEST, record_text(REQUEST, None))
+    corrected = REQUEST.model_copy(update={"access_level": AccessLevel.READ_ONLY})
+
+    await call.send(corrected, record_text(corrected, None))
+
+    assert port.calls == ["create_ticket"] * 2
+
+
+async def test_a_write_that_turns_up_late_is_not_recorded_twice() -> None:
+    """It timed out and was not there at first. The service recorded it while the caller spoke."""
+    world, port = await signed_in(add_note=[WriteOutcomeUnknown()])
+    call = SpokenOver(world)
+    await call.first()
+    world.desk.commit(world.context(Agent.TICKET), NOTE, RedactedText(NOTE_TEXT))
+
+    result = await call.send(NOTE, NOTE_TEXT)
+
+    assert (len(port.calls), made(world), handed(result)) == (1, 1, HandoffReason.DEPENDENCY_DOWN)

@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from deskagent.contracts import ResilienceEvent, ResilienceTrace, TraceEvent
+from deskagent.contracts import ReplyTimeTrace, ResilienceEvent, ResilienceTrace, TraceEvent
 
 DETAILS: dict[str, dict[str, Any]] = {
     "turn": {
@@ -35,6 +35,7 @@ DETAILS: dict[str, dict[str, Any]] = {
     },
     "guard": {"kind": "guard", "guard": "confirmation", "reason": "no_consent"},
     "resilience": {"kind": "resilience", "dependency": "service", "event": "retry", "attempt": 2},
+    "reply_time": {"kind": "reply_time", "reply_ms": 2400, "holding_ms": 1000},
     "step": {
         "kind": "step",
         "step": {
@@ -150,3 +151,17 @@ def test_resilience_trace_needs_no_call() -> None:
     )
 
     assert event.call_id is None
+
+
+def test_reply_time_trace_needs_no_holding_phrase() -> None:
+    assert trace({"kind": "reply_time", "reply_ms": 600}).detail == ReplyTimeTrace(reply_ms=600)
+
+
+@pytest.mark.parametrize(
+    "times",
+    [{"reply_ms": -1}, {"holding_ms": -1}, {"reply_ms": 900, "holding_ms": 1000}],
+    ids=["negative", "negative holding phrase", "holding phrase after the reply"],
+)
+def test_reply_time_trace_refuses_times_that_cannot_be(times: dict[str, int]) -> None:
+    with pytest.raises(ValidationError):
+        trace({**DETAILS["reply_time"], **times})

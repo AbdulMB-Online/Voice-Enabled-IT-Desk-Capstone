@@ -96,6 +96,19 @@ def confirmed(facts: CallFacts, slot: Slot, *, need_number: int | None) -> CallF
     return _replaced(facts, slot, agreed, need_number)
 
 
+def in_doubt(facts: CallFacts, slot: Slot, *, need_number: int | None) -> CallFacts:
+    """The caller spoke after agreeing to it, so it is only heard until they agree again.
+
+    Unlike the other changes here, this may be done to an agreed employee number. The gateway
+    still allows no push to a second person once one has gone out.
+    """
+    detail = detail_of(facts, slot, need_number=need_number)
+    if detail is None:
+        raise LookupError("there is no such detail to doubt")
+    heard = detail.model_copy(update={"status": DetailStatus.HEARD})
+    return _replaced(facts, slot, heard, need_number)
+
+
 def cleared(facts: CallFacts, slot: Slot, *, need_number: int | None) -> CallFacts:
     """Without a detail of one need. The caller says there is none, or that it is wrong."""
     if slot is Slot.EMPLOYEE_ID and has_agreed(facts, slot, need_number=None):
