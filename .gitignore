@@ -5,6 +5,7 @@ __pycache__/
 *.pyc
 .env
 .env.*
+!.env.example
 Reference Docs/
 
 # Kept local, not shared through the repo

@@ -57,7 +57,7 @@ A prompt holds instructions only. A blank such as `{text}` stops the app.
 
 ## Setting up the clouds
 
-Set these for `live` or `deployed`. The app does not read a `.env` file, so export them. Offline needs none.
+Set these for `live` or `deployed`. Offline needs none. The app does not read a `.env` file by itself: copy `.env.example` to `.env`, fill it in, and put `--env-file .env` after `uv run`.
 
 | Variable | What it is |
 |---|---|
