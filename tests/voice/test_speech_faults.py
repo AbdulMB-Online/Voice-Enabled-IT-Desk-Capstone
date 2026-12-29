@@ -1,18 +1,18 @@
 """A real Pipecat pipeline over speech services that break. No network and no vendor (VOI-12)."""
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 from pydantic import SecretStr
-from support.speech import CLIP, SpeechTest
+from support.speech import CLIP, LIMITS, UNKNOWN, SpeechTest
 
-from deskagent.adapters.voice.words import UNKNOWN_CONFIDENCE
 from deskagent.contracts import CallerEvent, Hypothesis, NoInputEvent, Slot, SpeechEvent
 from deskagent.ports import SpeechLost, SpeechSwitched
 
 
 def sure(text: str) -> SpeechEvent:
-    words = Hypothesis(text=SecretStr(text), confidence=UNKNOWN_CONFIDENCE)
+    words = Hypothesis(text=SecretStr(text), confidence=UNKNOWN)
     return SpeechEvent(barge_in=False, nbest=(words,))
 
 
@@ -260,10 +260,9 @@ async def test_pipeline_that_stops_by_itself_is_lost_speech() -> None:
             await call.line.ask(QUESTION, patience=2)
 
 
-async def test_pipeline_that_does_not_start_is_lost_speech(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("deskagent.adapters.voice.line.STARTING_SECONDS", 0)
+async def test_pipeline_that_does_not_start_is_lost_speech() -> None:
     with pytest.raises(SpeechLost):
-        async with SpeechTest().running():
+        async with SpeechTest(limits=replace(LIMITS, starting=0)).running():
             pass
 
 

@@ -2,7 +2,9 @@
 
 import pytest
 
-from deskagent.adapters.voice.words import UNKNOWN_CONFIDENCE, confidence_in, plain
+from deskagent.adapters.voice.words import confidence_in, plain
+
+UNKNOWN = 0.8
 
 
 @pytest.mark.parametrize(
@@ -27,11 +29,11 @@ def test_plain_words_have_no_capitals_or_punctuation(transcript: str, expected: 
     [
         ({"words": [{"confidence": 0.5}, {"confidence": 1}]}, 0.75),
         ({"words": [{"confidence": 1.7}]}, 1.0),
-        ({"words": []}, UNKNOWN_CONFIDENCE),
-        ({"words": ["odd", {}]}, UNKNOWN_CONFIDENCE),
-        (None, UNKNOWN_CONFIDENCE),
-        (object(), UNKNOWN_CONFIDENCE),
+        ({"words": []}, UNKNOWN),
+        ({"words": ["odd", {}]}, UNKNOWN),
+        (None, UNKNOWN),
+        (object(), UNKNOWN),
     ],
 )
 def test_confidence_is_the_average_over_the_words(result: object, expected: float) -> None:
-    assert confidence_in(result) == expected
+    assert confidence_in(result, UNKNOWN) == expected

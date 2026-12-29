@@ -58,6 +58,9 @@ voice:
   vendors_approved: false
   page_port: 8790
   runs_folder: .state/live
+  most_names: 80
+  unsettled_confidence: 0.3
+  unknown_confidence: 0.8
   pace:
     answer_seconds: 8
     step_seconds: 40
@@ -71,6 +74,10 @@ voice:
     playout_seconds: 0.15
     recognizer_lag_seconds: 0.5
     longest_turn_seconds: 60
+    joining_seconds: 15
+    starting_seconds: 20
+    quiet_seconds: 1
+    browser_check_seconds: 0.5
   deepgram:
     listen_model: flux-general-en
     voice: aura-2-thalia-en

@@ -23,8 +23,6 @@ from deskagent.contracts import (
 )
 from deskagent.ports import Heard, SpeechLost, SpeechSwitched
 
-UNFINISHED_CONFIDENCE = 0.3  # for words the recognizer never settled on
-
 
 class Mouth(Protocol):
     async def say(self, words: str) -> None:
@@ -70,12 +68,12 @@ class _Speech:
     def has_words(self) -> bool:
         return bool(self.words or self.coming)
 
-    def event(self, *, late: bool) -> SpeechEvent:
+    def event(self, *, late: bool, unsettled_confidence: float) -> SpeechEvent:
         """Words the recognizer never settled on make it an interruption, whatever the rest is.
         Nothing takes one for a yes, neither the agents nor the gateway."""
         words = list(self.words)
         if self.coming:
-            unsure = Hypothesis(text=SecretStr(self.coming), confidence=UNFINISHED_CONFIDENCE)
+            unsure = Hypothesis(text=SecretStr(self.coming), confidence=unsettled_confidence)
             words.append(unsure)
         text = " ".join(each.text.get_secret_value() for each in words)
         sure = min(each.confidence for each in words)
@@ -87,8 +85,10 @@ class _Speech:
 class Floor:
     """One per call. Everything runs on one event loop, whose clock it uses."""
 
-    def __init__(self, mouth: Mouth, pace: FloorPace) -> None:
+    def __init__(self, mouth: Mouth, pace: FloorPace, unsettled_confidence: float) -> None:
+        """The confidence is for words the recognizer never settled on."""
         self._mouth = mouth
+        self._unsettled_confidence = unsettled_confidence
         self._pace = pace
         self._changed = asyncio.Event()
         self._speech: _Speech | None = None
@@ -134,7 +134,7 @@ class Floor:
         """Not `settled` when the recognizer gave up on them, and only passes on its last guess."""
         if text.strip():
             speech = self._talked(self._pace.recognizer_lag)
-            sure = confidence if settled else UNFINISHED_CONFIDENCE
+            sure = confidence if settled else self._unsettled_confidence
             speech.words.append(Hypothesis(text=SecretStr(text), confidence=sure))
             speech.coming = None
             speech.cut_off = speech.cut_off or not settled
@@ -320,7 +320,7 @@ class Floor:
         if self._digits is not None and self._keypad is not None:
             events.append(KeypadEvent(slot=self._keypad, digits=SecretStr(self._digits)))
         elif speech is not None:
-            events.append(speech.event(late=late))
+            events.append(speech.event(late=late, unsettled_confidence=self._unsettled_confidence))
         if self._gone:
             events.append(HangupEvent())
         return Heard(

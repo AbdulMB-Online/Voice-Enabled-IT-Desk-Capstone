@@ -14,7 +14,6 @@ from deskagent.settings import ConfigError
 
 LOOPBACK = "127.0.0.1"  # not a setting, so no setting can open the page to others
 FILES = Path(__file__).with_name("page_files")
-JOINING_SECONDS = 15
 LARGEST_OFFER = 64 * 1024  # bytes
 _PAGES = {
     "/": ("index.html", "text/html"),
@@ -45,7 +44,8 @@ class _Offer(BaseModel):
 class Page:
     """Lets one person join."""
 
-    def __init__(self, port: int) -> None:
+    def __init__(self, port: int, joining_seconds: int) -> None:
+        self._joining_seconds = joining_seconds
         self.address = f"http://{LOOPBACK}:{port}"
         self.listens_on: list[str] = []
         self.joined: asyncio.Future[SmallWebRTCConnection] = (
@@ -89,7 +89,9 @@ class Page:
             raise web.HTTPBadRequest from None
         if self._joining is not None:
             raise web.HTTPConflict
-        connection = self._joining = SmallWebRTCConnection(connection_timeout_secs=JOINING_SECONDS)
+        connection = self._joining = SmallWebRTCConnection(
+            connection_timeout_secs=self._joining_seconds
+        )
         self._watch(connection)
         try:
             await connection.initialize(offer.sdp, offer.type)
@@ -119,9 +121,9 @@ class Page:
 
 
 @asynccontextmanager
-async def open_page(port: int) -> AsyncIterator[Page]:
+async def open_page(port: int, joining_seconds: int) -> AsyncIterator[Page]:
     """Raises ConfigError when the port is taken."""
-    page = Page(port)
+    page = Page(port, joining_seconds)
     runner = web.AppRunner(page.app(), access_log=None, shutdown_timeout=1)
     await runner.setup()
     try:

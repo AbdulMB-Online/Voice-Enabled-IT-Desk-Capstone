@@ -312,6 +312,10 @@ class PaceSettings(Section):
     playout_seconds: PositiveFloat  # between our last sound leaving and the caller hearing it
     recognizer_lag_seconds: PositiveFloat  # between a word and the recognizer's first sign of it
     longest_turn_seconds: PositiveFloat  # one side's
+    joining_seconds: PositiveInt  # for the browser to connect
+    starting_seconds: PositiveFloat  # for the voice pipeline to start
+    quiet_seconds: PositiveFloat  # for our words to stop once they are cut off
+    browser_check_seconds: PositiveFloat  # between two looks at whether the browser is there
 
 
 class DeepgramSettings(Section):
@@ -333,6 +337,9 @@ class VoiceSettings(Section):
     vendors_approved: bool  # set only once a person has approved sending them a caller's voice
     page_port: Annotated[int, Field(ge=1024, le=65535)]  # always on this computer only
     runs_folder: Path  # each call gets a new folder in it
+    most_names: Annotated[int, Field(ge=1, le=100)]  # as hints. Deepgram takes 100 at most
+    unsettled_confidence: Annotated[float, Field(ge=0, le=1)]  # in words never settled on
+    unknown_confidence: Annotated[float, Field(ge=0, le=1)]  # when a vendor gives none
     pace: PaceSettings
     deepgram: DeepgramSettings
     azure: AzureSpeechSettings

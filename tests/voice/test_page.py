@@ -17,7 +17,7 @@ pytestmark = pytest.mark.usefixtures("only_this_computer")
 
 @pytest.fixture
 async def page() -> AsyncIterator[Page]:
-    async with open_page(free_port()) as opened:
+    async with open_page(free_port(), 15) as opened:
         yield opened
 
 
@@ -95,7 +95,7 @@ async def test_port_that_is_taken_is_a_config_error() -> None:
         other.bind(("127.0.0.1", 0))
         other.listen()
         with pytest.raises(ConfigError, match="DESK_VOICE__PAGE_PORT"):
-            async with open_page(other.getsockname()[1]):
+            async with open_page(other.getsockname()[1], 15):
                 pass
 
 

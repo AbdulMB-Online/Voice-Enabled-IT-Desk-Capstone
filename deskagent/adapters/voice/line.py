@@ -51,20 +51,27 @@ from deskagent.ports import Heard, SpeechLost
 _logger = logging.getLogger(__name__)
 
 HEARD_BY_US, HEARD_BY_VENDOR = "us", "vendor"
-MOST_NAMES = 80  # Deepgram takes 100 hints at most
-STARTING_SECONDS = 20.0
-QUIET_SECONDS = 1.0
 
 Show = Callable[[Mapping[str, object]], None]
+
+
+@dataclass(frozen=True)
+class LineLimits:
+    starting: float  # seconds for the pipeline to start
+    quiet: float  # seconds for our words to stop once they are cut off
+    names: int  # that a recognizer is given as hints
+    unsettled_confidence: float  # in words the recognizer never settled on
+    unknown_confidence: float  # when a vendor gives none
 
 
 class _Ear(FrameProcessor):
     """After the recognizer. Tells the floor what the caller does, and passes none of it on."""
 
-    def __init__(self, floor: Floor, recognizer_lag: float) -> None:
+    def __init__(self, floor: Floor, recognizer_lag: float, unknown_confidence: float) -> None:
         super().__init__()
         self._floor = floor
         self._lag = recognizer_lag
+        self._unknown_confidence = unknown_confidence
 
     async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
         await super().process_frame(frame, direction)
@@ -81,7 +88,7 @@ class _Ear(FrameProcessor):
             case InterimTranscriptionFrame():
                 floor.words_coming(plain(frame.text))
             case TranscriptionFrame():
-                sure = confidence_in(frame.result)
+                sure = confidence_in(frame.result, self._unknown_confidence)
                 floor.words_heard(plain(frame.text), sure, settled=frame.finalized)
             case InputAudioRawFrame():
                 pass
@@ -167,11 +174,13 @@ class PipecatLine:
         vendors: Sequence[Vendor],
         listener: VADAnalyzer,
         pace: FloorPace,
+        limits: LineLimits,
         clip: Clip,
         show: Show,
     ) -> None:
         quiet_libraries()
-        self.floor = Floor(self, pace)
+        self.floor = Floor(self, pace, limits.unsettled_confidence)
+        self._limits = limits
         self._vendors = tuple(vendors)
         self._clip = clip
         self._show = show
@@ -181,7 +190,7 @@ class PipecatLine:
         self._speaking = ServiceSwitcher([each.speak for each in vendors], SwitchOnError)
         for switcher in (self._listening, self._speaking):
             self._watch(switcher)
-        self._ear = _Ear(self.floor, pace.recognizer_lag)
+        self._ear = _Ear(self.floor, pace.recognizer_lag, limits.unknown_confidence)
         self._speaker = _Speaker(self.floor)
         parts = [
             source,
@@ -217,7 +226,7 @@ class PipecatLine:
         work.add_done_callback(lambda _: self._stopped())
         try:
             try:
-                async with asyncio.timeout(STARTING_SECONDS):
+                async with asyncio.timeout(self._limits.starting):
                     await started.wait()
             except TimeoutError:
                 raise SpeechLost from None
@@ -263,7 +272,7 @@ class PipecatLine:
         fresh = [name for name in dict.fromkeys(names) if name not in self._names]
         if not fresh:
             return
-        self._names = [*fresh, *self._names][:MOST_NAMES]
+        self._names = [*fresh, *self._names][: self._limits.names]
         for vendor in self._vendors:
             if vendor.hints is not None:
                 hints = vendor.hints(self._names)
@@ -283,7 +292,7 @@ class PipecatLine:
             echo = _Echo()
             await self._ear.push_frame(echo)
             with suppress(TimeoutError):  # the pipeline has stopped, which the floor hears of
-                async with asyncio.timeout(QUIET_SECONDS):
+                async with asyncio.timeout(self._limits.quiet):
                     await echo.back.wait()
 
     async def failed(self) -> None:

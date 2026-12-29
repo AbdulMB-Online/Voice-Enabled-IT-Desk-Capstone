@@ -25,7 +25,7 @@ It needs `--mode live`, the model keys ([models](llm.md)), and these:
 | `DESK_VOICE__DEEPGRAM__API_KEY` | |
 | `DESK_VOICE__AZURE__API_KEY`, `DESK_VOICE__AZURE__REGION` | The fallback. A call does not start without it |
 
-The other settings are under `voice` in `base.yaml`: the order of the vendors, their models and voices, the page's port, and every wait in seconds.
+The other settings are under `voice` in `base.yaml`: the order of the vendors, their models and voices, the page's port, how sure unclear words count as, and every wait in seconds.
 
 The packages are optional and large. `uv sync` installs them; `uv sync --no-group voice` leaves them out, and a scored run works without them.
 

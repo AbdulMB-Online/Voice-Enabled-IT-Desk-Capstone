@@ -28,7 +28,7 @@ from pipecat.transports.base_transport import TransportParams
 
 from deskagent.adapters.voice.clip import Clip
 from deskagent.adapters.voice.floor import FloorPace
-from deskagent.adapters.voice.line import PipecatLine
+from deskagent.adapters.voice.line import LineLimits, PipecatLine
 from deskagent.adapters.voice.vendors import Vendor
 
 RATE = 16000
@@ -45,6 +45,10 @@ PACE = FloorPace(
     playout=0.02,
     recognizer_lag=0.05,
     longest=5,
+)
+UNKNOWN = 0.8
+LIMITS = LineLimits(
+    starting=20, quiet=1, names=80, unsettled_confidence=0.3, unknown_confidence=UNKNOWN
 )
 
 
@@ -206,6 +210,7 @@ class SpeechTest:
         backup: tuple[str, ...] = (),
         voice: str | None = None,
         backup_voice: str | None = None,
+        limits: LineLimits = LIMITS,
     ) -> None:
         self.shown: list[dict[str, Any]] = []
         self.breaking: list[asyncio.Future[None]] = []  # kept, or they may be dropped
@@ -222,6 +227,7 @@ class SpeechTest:
             ],
             AnySound(),
             PACE,
+            limits,
             CLIP,
             lambda message: self.shown.append(dict(message)),
         )

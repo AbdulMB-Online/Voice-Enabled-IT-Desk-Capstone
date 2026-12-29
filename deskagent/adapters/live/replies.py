@@ -17,6 +17,7 @@ def is_a_yes(events: Iterable[CallerEvent], question: str = "") -> bool:
     speech = _speech(events)
     if len(speech) != len(events) or interrupted(events):
         return False
+    # Raw words in the type of screened ones, which `consent` takes. Only its verdict leaves here.
     said = [
         [HeardText(text=RedactedText(text), confidence=confidence) for text, confidence in guesses]
         for guesses in speech

@@ -7,7 +7,7 @@ import pytest
 from pydantic import SecretStr
 from support.virtual_time import run
 
-from deskagent.adapters.voice.floor import UNFINISHED_CONFIDENCE, Floor, FloorPace
+from deskagent.adapters.voice.floor import Floor, FloorPace
 from deskagent.contracts import (
     CallerEvent,
     HangupEvent,
@@ -29,6 +29,7 @@ PACE = FloorPace(
     recognizer_lag=0.5,
     longest=60,
 )
+UNSETTLED = 0.3
 VAD = "vad"
 QUESTION = "Shall I do that?"
 SECONDS = 2.0  # that our words take to say, after a tenth of a second
@@ -39,7 +40,7 @@ class Call:
     """A caller who does things at set times, and a mouth that speaks for two seconds."""
 
     def __init__(self) -> None:
-        self.floor = Floor(self, PACE)
+        self.floor = Floor(self, PACE, UNSETTLED)
         self.said: list[str] = []
         self.stops = 0
         self.failures = 0
@@ -170,7 +171,7 @@ def test_words_the_recognizer_never_settles_on_cannot_be_a_yes(settled: str | No
         call.at(3.65, lambda: call.floor.words_coming("go ahead"))
 
     words = "yes go ahead" if settled else "go ahead"
-    assert ask(unfinished)[0].events == said(words, over=True, confidence=UNFINISHED_CONFIDENCE)
+    assert ask(unfinished)[0].events == said(words, over=True, confidence=UNSETTLED)
 
 
 def test_clean_yes_after_words_that_were_cut_off_is_not_a_yes() -> None:
@@ -183,7 +184,7 @@ def test_clean_yes_after_words_that_were_cut_off_is_not_a_yes() -> None:
 
     heard, _ = ask(cut_off)
 
-    assert heard.events == said("i dont yes", over=True, confidence=UNFINISHED_CONFIDENCE)
+    assert heard.events == said("i dont yes", over=True, confidence=UNSETTLED)
 
 
 def test_words_only_the_recognizer_noticed_are_an_answer() -> None:
