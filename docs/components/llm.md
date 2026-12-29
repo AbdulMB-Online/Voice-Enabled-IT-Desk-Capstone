@@ -85,7 +85,7 @@ uv run python -m harness run --mode live --data .state/sample --labels .state/sa
 
 Offline runs answer from `evals/recordings`. A recording is found by a hash of the prompt, the reply's shape and the screened question, so it stops matching when any of them changes. The question is not kept. The model is not checked: an ordinary offline run uses every recording directly in that folder, whichever model answered, and the later line wins. Only the [openings command](#one-model-on-the-openings) keeps to one model. An answer that may hold a secret is not recorded.
 
-With no recording, a run goes on as if no model answered and counts it. See `not_recorded` in `summary.json`, and `models.json` in the run folder. Nothing is recorded yet.
+With no recording, a run goes on as if no model answered and counts it. See `not_recorded` in `summary.json`, and `models.json` in the run folder. So far only the openings are recorded, with the first Conversation model.
 
 ## One model on the openings
 
@@ -125,7 +125,8 @@ Then set `DESK_MODELS__ROLES__CRITIC__DEADLINE_SECONDS` and `..._FALLBACK_RESERV
 
 ## Limits
 
-- No live request has been made yet. The adapters are tested only against local stand-ins for both clouds.
+- Only the first Conversation model has answered real questions. The Triage and Critic models on Azure passed one tiny check each, and Bedrock has not been tried.
+- **The first Conversation model is usually too slow for its limit.** Of 353 timed openings, sent four at a time, 26% were answered within its 2.5 seconds, 84% within 4 and 95% within 5.
 - The time limits are first guesses. Time kept for a backup is taken from the first model: the Critic's first one is stopped after 3 seconds.
 - An unusual way of writing a secret into an incident can pass the screen, such as "password is correct horse", where an ordinary word follows "is" with no quotes. So can one split between two fields. This is accepted ([VOI-7](../adr/VOI-7-llm-adapter.md)): do not add a pattern for each new wording.
 - The check at startup shows that a key works now, not that it will last the run.
