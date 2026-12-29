@@ -7,7 +7,7 @@
 **Decision**
 
 - **Only the openings are worked.** One command starts each call on a scratch service, reads its opening through the guard and Conversation, and stops there. The question is the one the app asks, so a recording always fits.
-- **Each model is asked on its own,** never as a backup for the other. The first model's answers go in `evals/recordings`, which offline runs replay. The backup's go in `evals/recordings/backup`, which only its own test reads. An answer in the folder from any other model is ignored.
+- **Each model is asked on its own,** never as a backup for the other. The first model's answers go in `evals/recordings`, which offline runs replay. The backup's go in `evals/recordings/backup`, which only its own test reads. This command ignores an answer in the folder from any other model. An ordinary offline run does not check the model.
 - **A slow answer is kept, and counted.** Recording allows more time than a call does, and reports how many answers would have come too late. Failed requests and calls that could not start are counted too, so an outage does not look like a bad model.
 - **What an opening should give is worked out from the call script.** A recorded value that the script does not accept is wrong. A value that was said and not recorded is missed. The number of needs is checked. When a name was misheard, code cannot tell whether it was said, so the call is listed to check by eye. Symptoms have no single right wording, so only their presence is checked.
 - **CI pins the exact misses.** A new one fails the test, and so does a listed one that now passes.

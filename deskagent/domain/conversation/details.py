@@ -94,7 +94,10 @@ _SPARED = re.compile(
     r"\b(?:fine|ok|okay|unaffected|not|arent|isnt|dont|doesnt|havent|hasnt|never|maybe|might"
     r"|possibly|think|except|but|or)\b"
 )
-_FINE_BEFORE = re.compile(r"\b(?:fine|unaffected)\b")
+_FINE_BEFORE = re.compile(
+    r"\b(?:fine|unaffected|works|(?:ok|okay|good) for|no (?:problems?|issues?|trouble))\b"
+    r"|(?<!\bnot )(?<!\bisnt )(?<!\bstopped )\bworking\b"
+)
 _PEOPLE = r"\d+ (?:others?|more|colleagues?|coworkers?|people|persons?|users?|staff)\b"
 _MAYBE_MORE = re.compile(
     rf"\bof us (?:and|plus) (?:\w+ ){{0,3}}{_PEOPLE}|\b{_PEOPLE} (?:and|plus) (?:\w+ )?\d+ of us\b"
@@ -237,8 +240,9 @@ def affected_count(text: str) -> int | None:
         return _group(figures, int(everyone[0]))
     if len(numbers) > 1 or numbers[0] == 0 or alone:
         return None
-    if _OTHERS.search(figures):
-        if _OTHERS_ARE_FINE.search(figures):
+    others = _OTHERS.search(figures)
+    if others is not None:
+        if _OTHERS_ARE_FINE.search(figures) or _FINE_BEFORE.search(figures[: others.start()]):
             return None
         return numbers[0] + 1 if _CALLER.search(figures) else None
     stated = _EVERYONE.search(figures) or _ONLY_A_NUMBER.fullmatch(figures)

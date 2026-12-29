@@ -83,7 +83,7 @@ uv run python evals/policy_set/make_sample.py       # 40 calls in .state/sample
 uv run python -m harness run --mode live --data .state/sample --labels .state/sample/labels.json --record evals/recordings
 ```
 
-Offline runs answer from `evals/recordings`. A recording is found by a hash of the prompt, the reply's shape and the screened question, so it stops matching when any of them changes. The question is not kept. An answer that may hold a secret is not recorded.
+Offline runs answer from `evals/recordings`. A recording is found by a hash of the prompt, the reply's shape and the screened question, so it stops matching when any of them changes. The question is not kept. The model is not checked: an ordinary offline run uses every recording directly in that folder, whichever model answered, and the later line wins. Only the [openings command](#one-model-on-the-openings) keeps to one model. An answer that may hold a secret is not recorded.
 
 With no recording, a run goes on as if no model answered and counts it. See `not_recorded` in `summary.json`, and `models.json` in the run folder. Nothing is recorded yet.
 
@@ -95,7 +95,7 @@ uv run python -m harness openings --mode live --model first --yes    # sends the
 uv run python -m harness openings --mode offline --model first       # scores what is recorded, free
 ```
 
-`--model backup` does the same for the backup, which must pass on its own. Each call is started on a scratch service, its opening is read, and nothing else happens. If a run stops halfway, start it again: only what is missing is asked. An answer recorded from another model is never used. Settings are under `models.recording`.
+`--model backup` does the same for the backup, which must pass on its own. Each call is started on a scratch service, its opening is read, and nothing else happens. If a run stops halfway, start it again: only what is missing is asked. This command never uses an answer recorded from another model. Settings are under `models.recording`.
 
 | Model | Recorded in |
 |---|---|

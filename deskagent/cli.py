@@ -112,26 +112,28 @@ def _read_openings(settings: Settings, arguments: argparse.Namespace) -> int:
     place = _PLACES[arguments.model]
     try:
         read = asyncio.run(read_call_openings(settings, place, arguments.recordings))
-        calls = {
-            call: None
-            if understood is None
-            else {"facts": understood.facts.model_dump(mode="json")}
-            for call, understood in read.calls.items()
-        }
-        held = {"calls": calls, "models": read.models.as_dict(), "late": read.late}
-        arguments.out.write_text(json.dumps(held, indent=1) + "\n", encoding="utf-8")
     except ConfigError as error:
         print(f"config error: {error}", file=sys.stderr)
         return EXIT_BAD_CONFIG
     except (QueueAlreadyWorked, ModelsNotReady, PortError) as error:
         print(f"run error: {error}", file=sys.stderr)
         return EXIT_BAD_CONFIG
-    except OSError:
-        print("run error: --out cannot be written", file=sys.stderr)
+    except OSError as error:
+        print(f"run error: the openings were not read: {type(error).__name__}", file=sys.stderr)
         return EXIT_BAD_CONFIG
     except KeyboardInterrupt:
         print("stopped: run it again to go on with what is not recorded yet", file=sys.stderr)
         return EXIT_STOPPED
+    calls = {
+        call: None if understood is None else {"facts": understood.facts.model_dump(mode="json")}
+        for call, understood in read.calls.items()
+    }
+    held = {"calls": calls, "models": read.models.as_dict(), "late": read.late}
+    try:
+        arguments.out.write_text(json.dumps(held, indent=1) + "\n", encoding="utf-8")
+    except OSError:
+        print("run error: --out cannot be written", file=sys.stderr)
+        return EXIT_BAD_CONFIG
     _print_model_use(read.models)
     return EXIT_UNFINISHED if None in calls.values() else 0
 

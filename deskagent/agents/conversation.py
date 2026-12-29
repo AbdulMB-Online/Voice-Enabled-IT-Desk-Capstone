@@ -53,7 +53,6 @@ from deskagent.domain.conversation.said import (
 )
 from deskagent.ports import AgentPorts, LLMPort, ModelRefused, ModelUnavailable, ReplyDidNotFit
 
-# Words of a request. A statement with one is kept, even if it also holds the answer.
 # Said of any trouble, so they do not tell one problem from another.
 _ANY_TROUBLE = frozenset(
     {"keeps", "keep", "getting", "wont", "will", "cannot", "cant", "stopped", "working", "work"}
@@ -63,6 +62,9 @@ _ANY_TROUBLE = frozenset(
 _DEVICE = frozenset({"laptop", "computer", "machine", "pc", "desktop"})
 _SOMETHING_ELSE = frozenset({"access", "service", "workspace"})  # filler, except in a problem
 _SAME_LETTERS = 4  # "freezes" and "freezing"
+_BROKEN = frozenset({"broken", "down"})
+_CIRCUMSTANCE = frozenset({"when", "whenever", "while", "if", "after"})
+# Words of a request. A statement with one is kept, even if it also holds the answer.
 _ASKING = frozenset(
     {"also", "want", "wanted", "need", "help", "request", "ticket", "status", "update", "problem"}
     | {"issue", "access", "cant", "broken", "down"}
@@ -331,22 +333,23 @@ class Conversation:
         phrase = dict(words.details()).get(asked)
         answer = set(pieces(phrase)) if phrase else set(read.used if read else ())
         said = set(pieces(first.statement))
-        spoken = f" {' '.join(pieces(first.statement))} "
-        trouble = any(f" {sign} " in spoken for sign in self._settings.trouble_signs)
-        if (trouble or {"broken", "down"} & said) and self._is_told_again(facts, first, answer):
+        trouble = _until_trouble(pieces(first.statement), self._settings.trouble_signs)
+        if (trouble or _BROKEN & said) and self._is_told_again(facts, first, answer):
             return True
         if trouble:
             return False
         return not first.details() and answer <= said and not _ASKING & (said - answer)
 
     def _is_told_again(self, facts: CallFacts, need: NeedWords, answer: set[str]) -> bool:
-        """Whether it tells of a problem we have, in no word that could mean another one."""
-        if not facts.needs or not {slot for slot, _ in need.details()} <= {Slot.SYMPTOM}:
+        """Whether all it tells of is trouble we have. In doubt it is new, so nothing is lost."""
+        if not {slot for slot, _ in need.details()} <= {Slot.SYMPTOM}:
             return False
+        signs = self._settings.trouble_signs | _BROKEN
+        told = [word for word in pieces(need.statement) if word not in answer]
         ordinary = (self._settings.reply_words - _SOMETHING_ELSE) | _ANY_TROUBLE
-        telling = set(pieces(need.statement)) - answer - ordinary
-        known = {word[:_SAME_LETTERS] for each in facts.needs for word in pieces(each.statement)}
-        return all(word[:_SAME_LETTERS] in known for word in (telling - _DEVICE) or telling)
+        return _same_trouble(
+            told, [pieces(each.statement) for each in facts.needs], signs, ordinary
+        )
 
     async def _completed(
         self, context: CallContext, facts: CallFacts, reading: Reading, need_number: int | None
@@ -495,6 +498,48 @@ class Conversation:
         for each, value in reading.values:
             facts = put(facts, each, value, turn=turn, need_number=need_number)
         return facts
+
+
+def _until_trouble(said: Sequence[str], signs: Collection[str]) -> Sequence[str]:
+    """What has the trouble, and the trouble: "my laptop keeps freezing", without "in mail"."""
+    text = f" {' '.join(said)} "
+    ends = [text.rfind(f" {sign} ") + len(sign) + 1 for sign in signs if f" {sign} " in text]
+    return text[: max(ends)].split() if ends else ()
+
+
+def _telling(said: Sequence[str], ordinary: Collection[str]) -> set[str]:
+    """The words that tell one problem from another, by how they start."""
+    return {word[:_SAME_LETTERS] for word in said if word not in ordinary}
+
+
+def _same_trouble(
+    said: Sequence[str],
+    needs: Sequence[Sequence[str]],
+    signs: Collection[str],
+    ordinary: Collection[str],
+) -> bool:
+    """Whether a need we have is the same trouble with the same thing."""
+    device = _telling(sorted(_DEVICE), ())
+    troubles = _telling(" ".join(signs).split(), ())
+    telling = _telling(said, ordinary)
+    if not telling:  # "it is down" can only mean a problem if we know of nothing else
+        return bool(needs) and all(
+            _until_trouble(need, signs) and "access" not in need for need in needs
+        )
+    about = _telling(_until_trouble(said, signs), ordinary)
+    for need in needs:
+        main = _until_trouble(need, signs)
+        known = _telling(main, ordinary)
+        if not main or _CIRCUMSTANCE & set(main):
+            continue
+        if not telling & device <= known and known - troubles:
+            continue  # it has the same trouble, but with something else
+        if telling <= device:
+            if telling <= known <= device | troubles:
+                return True
+        elif telling - device <= _telling(need, ordinary) and about - device <= known:
+            return True
+    return False
 
 
 def _closest_name(readings: Mapping[Slot, Reading]) -> dict[Slot, Reading]:

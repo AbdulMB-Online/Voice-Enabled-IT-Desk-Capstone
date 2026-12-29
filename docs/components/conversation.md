@@ -162,7 +162,7 @@ Each of these stays because the caller is asked again or hears a read-back, unle
 - "No, I never had this before" is read as never having worked: "this" may be the fault or the access.
 - Six build-set names are misheard as another real one, or two buildings are said: workspaces in B043, B224, B287, B319 and B343, and the building in B186. The read-back puts them right.
 - Comparing a very long symptom takes up to 0.8 s and holds up other calls meanwhile. `maximum_detail_words` limits it.
-- A known problem mentioned again without its workspace or service ("it's still freezing") becomes a new need, unless it is said along with a location in words we already have for it. One new word ("the screen is broken") keeps it as a new need.
+- A known problem mentioned again without its workspace or service ("it's still freezing") becomes a new need, unless it is said along with a location and is clearly the same trouble with the same thing. A known request, a word only mentioned in passing ("when I open mail") or one new word ("the screen is broken") keeps it as a new need.
 - "As soon as possible" and "tomorrow" are not clock times, so the caller is asked again.
 - A name search stops after `maximum_searches` lookups for one reply (40). Build-set answers need 16 at most.
 - Extra details inside a symptom, or a head count beside a deadline, are not picked up, so the caller is asked again.
