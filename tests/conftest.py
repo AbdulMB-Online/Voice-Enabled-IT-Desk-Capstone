@@ -58,6 +58,7 @@ voice:
   vendors_approved: false
   page_port: 8790
   runs_folder: .state/live
+  question_repeats: 2
   most_names: 80
   unsettled_confidence: 0.3
   unknown_confidence: 0.8

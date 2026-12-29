@@ -52,7 +52,7 @@ from deskagent.ports import (
 
 APP_REPLIES = frozenset({"yes", "no", "thank", "you", "im", "still", "here", "hello", "app"})
 WORDS = LiveWords("Service desk.", "Use the app?", APP_REPLIES, "One moment.", "Still checking.")
-PACE = Pace(answer=8, step=40, holding=1, still_holding=6)
+PACE = Pace(answer=8, step=40, holding=1, still_holding=6, repeats=2)
 YES, NO = speech("yes go ahead"), speech("no thank you")
 OVER_US = speech("hang on", barge_in=True)
 ASK = AskTurn(say="Which workspace is it?", slot=Slot.RESOURCE)
@@ -384,6 +384,32 @@ async def test_only_telling_the_caller_something_does_not_settle_a_switch() -> N
     await call.turn(InformTurn(say="One thing first."))
 
     assert call.caller.has_spoken(call.context)
+
+
+async def test_question_cut_off_again_and_again_is_lost_speech() -> None:
+    call = await LiveCall(*[SpeechSwitched()] * 5, script=(NO,)).started()
+
+    with pytest.raises(SpeechLost):
+        await call.turn(ASK)
+
+    assert (len(call.voice.asked), call.voice.apologies) == (3, 1)
+
+
+async def test_write_question_cut_off_for_good_is_not_sent_to_the_service_again() -> None:
+    call = await LiveCall(*[SpeechSwitched()] * 5, script=(YES,) * 5).started()
+
+    with pytest.raises(SpeechLost):
+        await call.turn(WRITE)
+
+    assert len(call.scripted.turns) == 3
+
+
+async def test_each_question_may_be_cut_off_as_often_as_the_first() -> None:
+    twice = (SpeechSwitched(), SpeechSwitched(), said(YES))
+    call = await LiveCall(*twice, *twice, script=(NO, NO)).started()
+    await call.turn(ASK)
+
+    assert await call.turn(ASK) == (YES,)
 
 
 # No vendor is left

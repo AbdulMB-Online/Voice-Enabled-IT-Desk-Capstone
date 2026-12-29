@@ -360,6 +360,7 @@ def live_backing(
             step=pace.step_seconds,
             holding=pace.holding_seconds,
             still_holding=pace.still_holding_seconds,
+            repeats=settings.voice.question_repeats,
         ),
     )
     return replace(backing, service=service), caller

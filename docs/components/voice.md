@@ -25,7 +25,7 @@ It needs `--mode live`, the model keys ([models](llm.md)), and these:
 | `DESK_VOICE__DEEPGRAM__API_KEY` | |
 | `DESK_VOICE__AZURE__API_KEY`, `DESK_VOICE__AZURE__REGION` | The fallback. A call does not start without it |
 
-The other settings are under `voice` in `base.yaml`: the order of the vendors, their models and voices, the page's port, how sure unclear words count as, and every wait in seconds.
+The other settings are under `voice` in `base.yaml`: the order of the vendors, their models and voices, the page's port, how often a cut-off question is asked again, how sure unclear words count as, and every wait in seconds.
 
 The packages are optional and large. `uv sync` installs them; `uv sync --no-group voice` leaves them out, and a scored run works without them.
 
@@ -55,6 +55,7 @@ browser page ── adapters/voice/ ── VoiceLine ── adapters/live/ ─�
 | Down | What happens |
 |---|---|
 | A vendor, during a question | `SpeechSwitched`. The question is asked again from its first word, and nothing said to the cut-off one counts |
+| A vendor that keeps dropping and coming back | A question is asked again `question_repeats` times (two). Cut off once more, speech counts as lost |
 | A vendor, between a yes and its write | `has_spoken` is true, so the gateway stops the write and the question is asked again |
 | Every vendor | `has_spoken` is true at once, so no write or push leaves. The next question raises `SpeechLost`. What was being said stops, the saved clip plays, the page shows its words, and the call is handed to `Q-APP-FOLLOWUP` with `dependency_down` |
 | The browser | A hang-up, noticed within about four seconds even without a goodbye. No write or push leaves after it |

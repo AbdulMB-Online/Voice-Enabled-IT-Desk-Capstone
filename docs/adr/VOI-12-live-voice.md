@@ -73,6 +73,7 @@
 - **A session closes only a call that it started itself.** Another session may have taken the call while this one waited for its person to join.
 - **Words the recognizer never settled on cannot be a yes.** That includes words a vendor passes on when its connection closes mid-sentence, even if a clear "yes" follows. The reply counts as an interruption, which neither the agents nor the gateway take for one. The details in it may still be used, and are read back.
 - **A caller who never says a word, or who takes the app when it is offered, is handed off with `no_response`** before the agents start. One who only answers the offer ("no, I'm still here") is greeted once more.
+- **A question that is cut off is asked again twice at most.** A vendor that drops and comes back in every sentence never counts as failed, so the question would start over for ever. Two repeats cover a new recognizer and a new voice in one question. After that speech counts as lost, and the call is handed off.
 - **The clip was made on our own computer** from a public-domain voice, so no vendor was used for it.
 
 **Rejected**

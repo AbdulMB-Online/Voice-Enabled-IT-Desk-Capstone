@@ -76,6 +76,11 @@ def test_voice_settings_without_a_second_vendor_are_refused(load: Load, vendors:
         load(DESK_VOICE__VENDORS=vendors)
 
 
+def test_voice_settings_that_leave_the_fallback_no_question_are_refused(load: Load) -> None:
+    with pytest.raises(ConfigError):
+        load(DESK_VOICE__QUESTION_REPEATS="0")
+
+
 def test_voice_settings_need_nothing_for_a_scored_run(config_dir: Callable[..., Path]) -> None:
     settings = load_settings(config_dir=config_dir(), mode="offline", service_url=URL)
 

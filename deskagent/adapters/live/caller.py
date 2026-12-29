@@ -50,12 +50,13 @@ class LiveWords:
 
 @dataclass(frozen=True)
 class Pace:
-    """Seconds."""
+    """In seconds, except for the repeats."""
 
     answer: float  # for the caller to begin to answer
     step: float  # for them to try a step and say how it went
     holding: float  # before the first holding phrase
     still_holding: float  # between that and the second
+    repeats: int  # of one question that keeps being cut off, before speech counts as lost
 
 
 class LiveCaller:
@@ -129,17 +130,12 @@ class LiveCaller:
         self, context: CallContext, words: str, turn: AgentTurn | None, patience: float | None
     ) -> Heard:
         held_at = await self._holding.end()
-        while True:
-            try:
-                heard = await self._voice.ask(words, patience=patience, keypad=_keypad_for(turn))
-                break
-            except SpeechSwitched:
-                if isinstance(turn, ConfirmActionTurn):  # a new question needs both yeses again
-                    await self._tell_the_service(context, turn)
-            except SpeechLost:
-                self._lost = True
-                await self._voice.apologise()
-                raise
+        try:
+            heard = await self._ask_until_whole(context, words, turn, patience)
+        except SpeechLost:
+            self._lost = True
+            await self._voice.apologise()
+            raise
         if patience is not None:
             self._switches = self._voice.switches
         await self._trace_the_wait(context, heard, held_at)
@@ -147,6 +143,21 @@ class LiveCaller:
         if not any(isinstance(event, HangupEvent) for event in heard.events):
             self._holding.begin()
         return heard
+
+    async def _ask_until_whole(
+        self, context: CallContext, words: str, turn: AgentTurn | None, patience: float | None
+    ) -> Heard:
+        """A vendor that keeps dropping and coming back never runs out, so the repeats must."""
+        keypad = _keypad_for(turn)
+        for _ in range(self._pace.repeats):
+            with suppress(SpeechSwitched):
+                return await self._voice.ask(words, patience=patience, keypad=keypad)
+            if isinstance(turn, ConfirmActionTurn):  # a new question needs both yeses again
+                await self._tell_the_service(context, turn)
+        try:
+            return await self._voice.ask(words, patience=patience, keypad=keypad)
+        except SpeechSwitched:
+            raise SpeechLost from None
 
     async def _tell_the_service(self, context: CallContext, turn: AgentTurn) -> None:
         if not isinstance(turn, ConfirmActionTurn):

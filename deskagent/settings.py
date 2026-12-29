@@ -337,6 +337,8 @@ class VoiceSettings(Section):
     vendors_approved: bool  # set only once a person has approved sending them a caller's voice
     page_port: Annotated[int, Field(ge=1024, le=65535)]  # always on this computer only
     runs_folder: Path  # each call gets a new folder in it
+    # How often a question that is cut off is asked again. At least once, for the fallback.
+    question_repeats: PositiveInt
     most_names: Annotated[int, Field(ge=1, le=100)]  # as hints. Deepgram takes 100 at most
     unsettled_confidence: Annotated[float, Field(ge=0, le=1)]  # in words never settled on
     unknown_confidence: Annotated[float, Field(ge=0, le=1)]  # when a vendor gives none
