@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from support.notices import WAITING
 from support.service import mock_service
 from support.small_queue import write_small_queue
 
@@ -16,6 +17,7 @@ from deskagent.adapters.files import run_lock
 from deskagent.bootstrap import Worked
 from deskagent.cli import main
 from deskagent.contracts import CallId, RequestTrace, TraceEvent
+from deskagent.notifier.notifier import Notifier
 from deskagent.observability.model_report import ModelUse
 from deskagent.observability.persistence_report import PersistenceReport
 from deskagent.orchestration.queue_runner import RunReport
@@ -414,3 +416,42 @@ def test_init_db_command_without_an_admin_login_says_so(
     code = main(["init-db", "--mode", "offline", "--service-url", url])
 
     assert (code, "DESK_DATABASE__ADMIN_URL" in capsys.readouterr().err) == (2, True)
+
+
+def test_run_command_with_no_new_incident_says_so(
+    run: Callable[..., int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    run()
+
+    assert "incident emails: none\n" in capsys.readouterr().out
+
+
+def left_unsent(folder: Path) -> None:
+    """As a run that was cut short would have it."""
+    held = [WAITING.model_dump(mode="json")]
+    (folder / "incident_emails.json").write_text(json.dumps(held), "utf-8")
+
+
+def test_run_command_recovering_sends_the_email_that_was_left(
+    run: Callable[..., int], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run()
+    left_unsent(tmp_path / "run")
+    run("--recover")
+
+    said = "incident emails: 1 sent (pretend only: real messages are off)\n"
+    assert said in capsys.readouterr().out
+
+
+def test_run_command_saves_the_submission_before_it_waits_for_an_email(
+    run: Callable[..., int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved: list[bool] = []
+
+    async def finish(_: Notifier) -> None:
+        saved.append((tmp_path / "run" / "submissions.json").exists())
+
+    monkeypatch.setattr(Notifier, "finish", finish)
+    run()
+
+    assert saved == [True]

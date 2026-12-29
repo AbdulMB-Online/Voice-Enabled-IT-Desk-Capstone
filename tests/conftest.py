@@ -86,6 +86,25 @@ voice:
     voice: aura-2-thalia-en
   azure:
     voice: en-US-AvaNeural
+notifier:
+  real_messages: false
+  fewest_affected: 3
+  tries_before_fallback: 3
+  finish_seconds: 30
+  look_after_seconds: 5
+  backoff:
+    base_seconds: 1
+    cap_seconds: 300
+  breaker:
+    failures_in_a_row: 5
+    window: 20
+    failure_rate: 0.5
+    open_seconds: 30
+  clicksend:
+    endpoint: https://rest.clicksend.com
+    connect_timeout_seconds: 5
+    read_timeout_seconds: 10
+    history_pages: 10
 """
 
 
