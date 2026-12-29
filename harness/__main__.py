@@ -19,6 +19,7 @@ from harness.programs import (
     HarnessError,
     app,
     checker,
+    dashboard,
     history,
     model_use,
     service,
@@ -110,6 +111,7 @@ def run_once(
     )
     text = json.dumps(asdict(summary), indent=1) + "\n"
     (out / "summary.json").write_text(text, encoding="utf-8")
+    dashboard(run_dir, out / "report.json", out / "dashboard.txt")
     return summary
 
 
@@ -130,6 +132,8 @@ def _print(summary: Summary, out: Path) -> None:
         print(f"history:       {whole} ({summary.history['storage']})")
     if not summary.run_completed:
         print("the app's own words are in app.txt")
+    page = out / "run" / "dashboard.html"
+    print(f"dashboard:     {page if page.exists() else 'not made, see dashboard.txt'}")
     print(f"details:       {out}")
 
 

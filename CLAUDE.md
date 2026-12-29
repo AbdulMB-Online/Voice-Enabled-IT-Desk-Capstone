@@ -168,6 +168,7 @@ make harness-run   # python -m harness run --mode offline: fresh service, whole 
 uv run python -m deskagent.cli check-config --mode offline --service-url http://127.0.0.1:8770
 uv run python -m deskagent.cli run --mode offline --service-url URL --run-dir NEW_DIR [--out FILE] [--recover]
 uv run python -m deskagent.cli init-db --mode offline --service-url URL    # makes the database's tables
+uv run python -m deskagent.cli dashboard --run-dir RUN_FOLDER [--checker-report FILE] [--watch]   # one page about a run (docs/components/dashboard.md)
 uv run python -m deskagent.cli check-models --mode live --service-url URL   # one tiny paid request per model
 uv run python -m harness run --mode live [--record evals/recordings]        # paid; use the 40-call sample first
 uv run python -m deskagent.cli live CALL-B033 --mode live --service-url URL  # one call with a person at a microphone; refuses until the speech vendors are approved (docs/components/voice.md)
