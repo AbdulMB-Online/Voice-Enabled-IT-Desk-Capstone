@@ -44,6 +44,7 @@ from deskagent.domain.conversation.filling import (
 from deskagent.domain.conversation.names import Match
 from deskagent.domain.conversation.names import words as spoken_words
 from deskagent.domain.conversation.numbers import pieces
+from deskagent.domain.conversation.pauses import joined
 from deskagent.domain.conversation.said import (
     aligned,
     leftover,
@@ -52,6 +53,17 @@ from deskagent.domain.conversation.said import (
 )
 from deskagent.ports import AgentPorts, LLMPort, ModelRefused, ModelUnavailable, ReplyDidNotFit
 
+# Said of any trouble, so they do not tell one problem from another.
+_ANY_TROUBLE = frozenset(
+    {"keeps", "keep", "getting", "wont", "will", "cannot", "cant", "stopped", "working", "work"}
+    | {"doesnt", "does", "isnt", "still", "again", "always", "broken", "down", "fails", "failing"}
+    | {"failed", "problem", "issue"}
+)
+_DEVICE = frozenset({"laptop", "computer", "machine", "pc", "desktop"})
+_SOMETHING_ELSE = frozenset({"access", "service", "workspace"})  # filler, except in a problem
+_SAME_LETTERS = 4  # "freezes" and "freezing"
+_BROKEN = frozenset({"broken", "down"})
+_CIRCUMSTANCE = frozenset({"when", "whenever", "while", "if", "after"})
 # Words of a request. A statement with one is kept, even if it also holds the answer.
 _ASKING = frozenset(
     {"also", "want", "wanted", "need", "help", "request", "ticket", "status", "update", "problem"}
@@ -203,20 +215,15 @@ class Conversation:
             started_at=opening.started_at,
         )
         facts = first
-        spoken = _speech(opening.events)
-        unread = []
-        for guesses in spoken:
-            words = await self._ask_model(context, None, guesses)
-            if words is None:
-                unread.append(_best(guesses))
-            else:
-                facts = await self._add(context, facts, words, guesses, turn=0)
-        # What no model read is kept as one need, and so is a call in which no need was found.
-        kept = unread if unread or facts.needs else [_best(guesses) for guesses in spoken]
-        if kept:
-            facts = add_need(facts, _joined(kept))
-        answer = Answer.RECORDED if facts.needs else Answer.NOT_SPOKEN
-        return Understood(revised(first, facts), answer, degraded=bool(unread))
+        guesses = joined(_speech(opening.events))
+        if not guesses:
+            return Understood(first, Answer.NOT_SPOKEN)
+        words = await self._ask_model(context, None, guesses)
+        if words is not None:
+            facts = await self._add(context, facts, words, guesses, turn=0)
+        if not facts.needs:  # no model read it, or it found nothing the caller wants
+            facts = add_need(facts, _best(guesses))
+        return Understood(revised(first, facts), Answer.RECORDED, degraded=words is None)
 
     async def hear(
         self,
@@ -287,7 +294,7 @@ class Conversation:
         """
         about, new = words.details(), words.needs
         if need_number is None:
-            if new and _is_the_answer(words, asked, read):
+            if new and self._adds_nothing(facts, words, asked, read):
                 new = new[1:]
         elif new and not await self._is_another(
             context, facts, new[0], guesses, asked, need_number, read
@@ -297,19 +304,52 @@ class Conversation:
             asked is Slot.WORKED_BEFORE and speaks_to(asked, _best(guesses), self._today)
         )
         answer = None
-        both = {Slot.RESOURCE, Slot.SERVICE} <= {slot for slot, _ in about}  # named together
+        readings = {}
         for slot, said in about:
             if slot is asked and settled:
                 continue
             reading = await self._read_words(context, slot, said, guesses)
             if reading is not None:
-                if not both:
-                    reading = await self._completed(context, facts, reading, need_number)
-                facts = self._record(facts, slot, reading, turn, need_number)
-                if slot is asked:
-                    answer = reading
+                readings[slot] = reading
+        both = {Slot.RESOURCE, Slot.SERVICE} <= readings.keys()  # named together, both meant
+        for slot, reading in readings.items():
+            if not both:
+                reading = await self._completed(context, facts, reading, need_number)
+            facts = self._record(facts, slot, reading, turn, need_number)
+            if slot is asked:
+                answer = reading
         later = CallerWords(needs=new)
         return _Merged(await self._add(context, facts, later, guesses, turn), answer)
+
+    def _adds_nothing(
+        self, facts: CallFacts, words: CallerWords, asked: Slot, read: Reading | None
+    ) -> bool:
+        """Whether the first need is only the answer to our question, or a problem we know.
+
+        With no detail of its own it is about our question, unless the answer is known and the
+        need does not hold it, or it tells of trouble.
+        """
+        first = words.needs[0]
+        phrase = dict(words.details()).get(asked)
+        answer = set(pieces(phrase)) if phrase else set(read.used if read else ())
+        said = set(pieces(first.statement))
+        trouble = _until_trouble(pieces(first.statement), self._settings.trouble_signs)
+        if (trouble or _BROKEN & said) and self._is_told_again(facts, first, answer):
+            return True
+        if trouble:
+            return False
+        return not first.details() and answer <= said and not _ASKING & (said - answer)
+
+    def _is_told_again(self, facts: CallFacts, need: NeedWords, answer: set[str]) -> bool:
+        """Whether all it tells of is trouble we have. In doubt it is new, so nothing is lost."""
+        if not {slot for slot, _ in need.details()} <= {Slot.SYMPTOM}:
+            return False
+        signs = self._settings.trouble_signs | _BROKEN
+        told = [word for word in pieces(need.statement) if word not in answer]
+        ordinary = (self._settings.reply_words - _SOMETHING_ELSE) | _ANY_TROUBLE
+        return _same_trouble(
+            told, [pieces(each.statement) for each in facts.needs], signs, ordinary
+        )
 
     async def _completed(
         self, context: CallContext, facts: CallFacts, reading: Reading, need_number: int | None
@@ -460,6 +500,48 @@ class Conversation:
         return facts
 
 
+def _until_trouble(said: Sequence[str], signs: Collection[str]) -> Sequence[str]:
+    """What has the trouble, and the trouble: "my laptop keeps freezing", without "in mail"."""
+    text = f" {' '.join(said)} "
+    ends = [text.rfind(f" {sign} ") + len(sign) + 1 for sign in signs if f" {sign} " in text]
+    return text[: max(ends)].split() if ends else ()
+
+
+def _telling(said: Sequence[str], ordinary: Collection[str]) -> set[str]:
+    """The words that tell one problem from another, by how they start."""
+    return {word[:_SAME_LETTERS] for word in said if word not in ordinary}
+
+
+def _same_trouble(
+    said: Sequence[str],
+    needs: Sequence[Sequence[str]],
+    signs: Collection[str],
+    ordinary: Collection[str],
+) -> bool:
+    """Whether a need we have is the same trouble with the same thing."""
+    device = _telling(sorted(_DEVICE), ())
+    troubles = _telling(" ".join(signs).split(), ())
+    telling = _telling(said, ordinary)
+    if not telling:  # "it is down" can only mean a problem if we know of nothing else
+        return bool(needs) and all(
+            _until_trouble(need, signs) and "access" not in need for need in needs
+        )
+    about = _telling(_until_trouble(said, signs), ordinary)
+    for need in needs:
+        main = _until_trouble(need, signs)
+        known = _telling(main, ordinary)
+        if not main or _CIRCUMSTANCE & set(main):
+            continue
+        if not telling & device <= known and known - troubles:
+            continue  # it has the same trouble, but with something else
+        if telling <= device:
+            if telling <= known <= device | troubles:
+                return True
+        elif telling - device <= _telling(need, ordinary) and about - device <= known:
+            return True
+    return False
+
+
 def _closest_name(readings: Mapping[Slot, Reading]) -> dict[Slot, Reading]:
     """One name can sound like a building and a workspace. Only the closest was meant."""
     named = {slot: reading.score for slot, reading in readings.items() if reading.named}
@@ -475,18 +557,6 @@ def _verdict(answer: Reading | None) -> Answer:
 
 def _key(slot: Slot, need_number: int | None) -> tuple[Slot, int | None]:
     return slot, None if of_the_call(slot) else need_number
-
-
-def _is_the_answer(words: CallerWords, asked: Slot, read: Reading | None) -> bool:
-    """Whether the first need, with no detail of its own, is only the answer to our question.
-
-    It is about our question unless the answer is known and the need does not hold it.
-    """
-    first = words.needs[0]
-    phrase = dict(words.details()).get(asked)
-    answer = set(pieces(phrase)) if phrase else set(read.used if read else ())
-    said = set(pieces(first.statement))
-    return not first.details() and answer <= said and not _ASKING & (said - answer)
 
 
 def _speech(events: Sequence[HeardEvent]) -> list[tuple[HeardText, ...]]:

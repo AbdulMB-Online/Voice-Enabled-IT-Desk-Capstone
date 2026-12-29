@@ -338,3 +338,16 @@ async def test_detail_reader_word_of_an_access_level_names_something(text: str) 
 
 async def test_detail_reader_words_of_no_name_or_level_name_nothing() -> None:
     assert not await reader().names_something(CONTEXT, (heard("bang on"),))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "corrievale third floor potter house",
+        "corrievale on floor three of potter house",
+        "potter house third floor corrievale",
+        "corrievale room twelve in potter house",
+    ],
+)
+async def test_reader_building_in_another_site_beside_a_floor_is_unclear(text: str) -> None:
+    assert await reader().read(CONTEXT, Slot.LOCATION, [heard(text)]) is None

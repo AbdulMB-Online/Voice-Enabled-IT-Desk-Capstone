@@ -100,6 +100,18 @@ async def test_recording_the_latest_answer_wins(tmp_path: Path) -> None:
     assert await ask(replay(tmp_path)[1]) == Verdict(approved=False)
 
 
+async def test_recordings_of_one_model_leave_out_a_later_answer_of_another(tmp_path: Path) -> None:
+    await Bench(first=(NO,), recorder=Recorder(tmp_path)).ask()
+    file = tmp_path / "review.jsonl"
+    other = {**json.loads(file.read_text("utf-8")), "model": "second", "reply": {"approved": True}}
+    with file.open("a", encoding="utf-8") as lines:
+        lines.write(json.dumps(other) + "\n")
+
+    held = load_recordings(tmp_path, model="first")
+
+    assert [each.reply for each in held.values()] == [{"approved": False}]
+
+
 async def test_recording_that_no_longer_fits_the_reply_counts_as_missing(tmp_path: Path) -> None:
     await Bench(recorder=Recorder(tmp_path)).ask()
     file = tmp_path / "review.jsonl"

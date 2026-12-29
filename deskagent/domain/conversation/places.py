@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from itertools import product
 
 from deskagent.domain.conversation.names import Match, closest_span
+from deskagent.domain.conversation.numbers import NUMBER_WORDS
 from deskagent.domain.conversation.wording import denied_from
 
 _PLACING = frozenset({"in", "on", "at", "of", "inside", "over"})
@@ -16,6 +17,9 @@ _PLACING = frozenset({"in", "on", "at", "of", "inside", "over"})
 _JOINING = _PLACING | {
     *("the", "site", "building", "office", "campus", "its", "is", "which", "thats", "and"),
     *("um", "uh"),
+    # "Corrievale, third floor, Potter House"
+    *("floor", "level", "room", "wing", "ground", "top", "first", "second", "third", "fourth"),
+    *("fifth", "sixth", "seventh", "eighth", "ninth", "tenth"),
 }
 _FILLING = _PLACING | {
     *("the", "here", "today", "now", "currently", "just", "actually", "working", "sitting"),
@@ -70,7 +74,7 @@ def _one_place(spoken: Sequence[str], site: _Span, building: _Span) -> bool:
     site_first = site.end <= building.start
     first, second = (site, building) if site_first else (building, site)
     between = spoken[first.end : second.start]
-    joined = set(between) <= _JOINING
+    joined = all(word in _JOINING or word in NUMBER_WORDS or word.isdecimal() for word in between)
     if joined and not site_first:
         subject = set(spoken[site.end : site.end + 1]) & _ABOUT_THE_SITE
         joined = bool(_PLACING & set(between)) or not (subject or "and" in between)

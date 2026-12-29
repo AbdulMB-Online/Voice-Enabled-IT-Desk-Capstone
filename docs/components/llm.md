@@ -83,9 +83,33 @@ uv run python evals/policy_set/make_sample.py       # 40 calls in .state/sample
 uv run python -m harness run --mode live --data .state/sample --labels .state/sample/labels.json --record evals/recordings
 ```
 
-Offline runs answer from `evals/recordings`. A recording is found by a hash of the prompt, the reply's shape and the screened question, so it stops matching when any of them changes. The question is not kept. An answer that may hold a secret is not recorded.
+Offline runs answer from `evals/recordings`. A recording is found by a hash of the prompt, the reply's shape and the screened question, so it stops matching when any of them changes. The question is not kept. The model is not checked: an ordinary offline run uses every recording directly in that folder, whichever model answered, and the later line wins. Only the [openings command](#one-model-on-the-openings) keeps to one model. An answer that may hold a secret is not recorded.
 
-With no recording, a run goes on as if no model answered and counts it. See `not_recorded` in `summary.json`, and `models.json` in the run folder. Nothing is recorded yet: VOI-29 records the build-set openings.
+With no recording, a run goes on as if no model answered and counts it. See `not_recorded` in `summary.json`, and `models.json` in the run folder. Nothing is recorded yet.
+
+## One model on the openings
+
+```sh
+uv run python -m harness openings --mode live --model first          # says how many paid requests it needs
+uv run python -m harness openings --mode live --model first --yes    # sends them, and scores the answers
+uv run python -m harness openings --mode offline --model first       # scores what is recorded, free
+```
+
+`--model backup` does the same for the backup, which must pass on its own. Each call is started on a scratch service, its opening is read, and nothing else happens. If a run stops halfway, start it again: only what is missing is asked. This command never uses an answer recorded from another model. Settings are under `models.recording`.
+
+| Model | Recorded in |
+|---|---|
+| `first` | `evals/recordings`, which offline runs replay |
+| `backup` | `evals/recordings/backup`, which they do not |
+
+The result lists every miss as `wrong`, `missed` or `check` (probably misheard, so look at the call). It also counts answers that came later than a call would wait, requests that failed and calls that could not start. The last two are scored as missed, so look at them before blaming the model. Both clouds need a sign-in in the environment, even to ask one.
+
+**After a prompt change,** also run openings held back from the build set, and look only at the totals. Never read their wording.
+
+```sh
+uv run python evals/policy_set/make_policy_set.py --seed 29 --fresh --data .state/fresh --labels .state/fresh/labels.json
+uv run python -m harness openings --mode live --model first --data .state/fresh --recordings .state/fresh/first --totals --yes
+```
 
 ## Measuring how long they take
 

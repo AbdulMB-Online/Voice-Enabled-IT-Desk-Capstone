@@ -77,6 +77,36 @@ _ONLY_A_NUMBER = re.compile(
     r"(?: (?:now|so far|i think|please|thanks))*"
 )
 _OF_US = re.compile(r"(?<! or )(?<! to )\b(\d+) of us\b")  # not "two or three of us"
+# "Two of us and three others" is five, but only when what follows leaves no doubt about them.
+_MORE = r"\d+ (?:others?|more(?: people)?|colleagues?|coworkers?)\b"
+_THE = r"(?:(?:the|another) )?"
+_GROUP_AND_OTHERS = re.compile(
+    rf"\b\d+ of us (?:and|plus) {_THE}{_MORE}|\b{_MORE} (?:and|plus) {_THE}\d+ of us\b"
+)
+_SMALL_WORDS = r"(?: (?:here|now|too|also|as well|today|please|thanks|thank you))*"
+_AFFECTED_TOO = re.compile(
+    rf"{_SMALL_WORDS}(?:(?: (?:are|were))?(?: all)? (?:affected"
+    r"|(?:with|have|has|having|seeing|getting) (?:it|this|that|the same)"
+    r"(?: (?:problem|issue|trouble|fault|error|thing))?"
+    rf"|(?:cant|cannot) (?:get|open|use|reach|log|sign|connect|print)\b.*){_SMALL_WORDS})?"
+)
+_SPARED = re.compile(
+    r"\b(?:fine|ok|okay|unaffected|not|arent|isnt|dont|doesnt|havent|hasnt|never|maybe|might"
+    r"|possibly|think|except|but|or)\b"
+)
+_FINE_BEFORE = re.compile(
+    r"\b(?:fine|unaffected|works|(?:ok|okay|good) for|no (?:problems?|issues?|trouble))\b"
+    r"|(?<!\bnot )(?<!\bisnt )(?<!\bstopped )\bworking\b"
+)
+_PEOPLE = r"\d+ (?:others?|more|colleagues?|coworkers?|people|persons?|users?|staff)\b"
+_MAYBE_MORE = re.compile(
+    rf"\bof us (?:and|plus) (?:\w+ ){{0,3}}{_PEOPLE}|\b{_PEOPLE} (?:and|plus) (?:\w+ )?\d+ of us\b"
+)
+_OTHERS_ARE_FINE = re.compile(
+    rf"\b{_PEOPLE} (?:(?:who|that) )?(?:(?:are|is|seem|look) )?(?:all )?"
+    r"(?:fine|ok|okay|unaffected|(?:not|arent|isnt) (?:affected|having|seeing|getting)"
+    r"|(?:dont|do not) have)\b"
+)
 _CALLER = re.compile(r"\b(?:me|myself|i|im)\b")
 
 _HALF = r"(am|pm|a m|p m)\b"
@@ -138,6 +168,12 @@ _NOT_BEFORE = re.compile(
     rf"|\b(?:didnt|havent|hasnt|hadnt|wasnt|not) (?:{_USING} (?!(?:\w+ )?{_FAULT})(?:\w+ ){{0,2}})?"
     r"(?:before|ever|previously)\b"
 )
+# "No, this has never happened before" and "yes, this has happened before" are about the fault.
+_NEVER_THE_FAULT = re.compile(
+    r"\b(?:never|not|hasnt|havent|hadnt|didnt|first time)\b (?:\w+ ){0,3}?"
+    r"(?:happened|problems?|issues?|trouble|faults?|errors?)\b"
+)
+_THE_FAULT_AGAIN = re.compile(r"\bhappened (?:\w+ )?before\b")
 _LATELY = re.compile(r"\b(?:since|now|today|lately|recently|anymore|any more|this \w+)\b")
 _AN_ANSWER = re.compile(
     rf"\b(?:yes|yeah|yep|yup|nope|nah|no(?! (?:idea|clue)\b))\b|{_DID_WORK.pattern}"
@@ -201,13 +237,32 @@ def affected_count(text: str) -> int | None:
         return None
     everyone = _OF_US.findall(figures)
     if len(everyone) == 1 and not alone and int(everyone[0]) > 0:
-        return int(everyone[0])  # the whole group, whatever other numbers were said
+        return _group(figures, int(everyone[0]))
     if len(numbers) > 1 or numbers[0] == 0 or alone:
         return None
-    if _OTHERS.search(figures):
+    others = _OTHERS.search(figures)
+    if others is not None:
+        if _OTHERS_ARE_FINE.search(figures) or _FINE_BEFORE.search(figures[: others.start()]):
+            return None
         return numbers[0] + 1 if _CALLER.search(figures) else None
     stated = _EVERYONE.search(figures) or _ONLY_A_NUMBER.fullmatch(figures)
     return numbers[0] if stated else None
+
+
+def _group(figures: str, of_us: int) -> int | None:
+    """The whole group, whatever other numbers were said, unless more people were added to it."""
+    added = _GROUP_AND_OTHERS.search(figures)
+    numbers = re.findall(r"\d+", figures)
+    if added is not None and len(numbers) == 2 and _all_affected(figures, added):
+        return sum(map(int, numbers))
+    return None if _MAYBE_MORE.search(figures) else of_us
+
+
+def _all_affected(figures: str, added: re.Match[str]) -> bool:
+    before, after = figures[: added.start()], figures[added.end() :]
+    if _FINE_BEFORE.search(before) or _SPARED.search(after):
+        return False
+    return _AFFECTED_TOO.fullmatch(after) is not None
 
 
 def count_denied(before: str) -> bool:
@@ -320,6 +375,8 @@ def worked_before(text: str) -> bool | None:
         return None
     said = " ".join(_ABOUT_SOMETHING_ELSE.sub(" ", said).split())
     answers = {yes_or_no(said)} - {None}
+    if _only_about_the_fault(said, answers):
+        return None
     if _NOT_BEFORE.search(said):
         answers.add(False)
     rest = _DID_NOT_WORK.sub("", said)
@@ -329,6 +386,17 @@ def worked_before(text: str) -> bool | None:
         # "It hasn't worked since yesterday" does not say whether it did before.
         return False if answers == {False} and not _LATELY.search(said) else None
     return answers.pop() if len(answers) == 1 else None
+
+
+def _only_about_the_fault(said: str, answers: set[bool | None]) -> bool:
+    """Whether the yes or no says how often it went wrong, not whether it ever worked.
+
+    "Yes, this has never happened before" still says that it worked.
+    """
+    if any(sign.search(said) for sign in (_NOT_BEFORE, _DID_WORK, _DID_USE)):
+        return False
+    never = _NEVER_THE_FAULT.search(said) is not None
+    return never if answers == {False} else not never and bool(_THE_FAULT_AGAIN.search(said))
 
 
 def own_request(text: str) -> str | None:
