@@ -110,9 +110,21 @@ def verification(run: RunRecords) -> Mapping[str, int]:
     return Counter(entry.verification.value for entry in finished(run))
 
 
+def not_worked(run: RunRecords) -> int:
+    """Calls the checker expected and this run never began, as when the service went down."""
+    if run.report is None:
+        return 0
+    begun = {call.call_id for call in run.calls}
+    return sum(call.call_id not in begun for call in run.report.per_call)
+
+
 def contained(run: RunRecords) -> Share:
-    held = finished(run)
-    return Share(sum(entry.outcome in _CONTAINED for entry in held), len(held))
+    return Share(sum(entry.outcome in _CONTAINED for entry in finished(run)), _expected(run))
+
+
+def _expected(run: RunRecords) -> int:
+    """Every call the checker looked at. Without its report, only the finished ones are known."""
+    return len(finished(run)) if run.report is None else len(run.report.per_call)
 
 
 def first_contact(run: RunRecords) -> Share | None:
@@ -120,9 +132,8 @@ def first_contact(run: RunRecords) -> Share | None:
     if run.report is None:
         return None
     right = {call.call_id for call in run.report.per_call if call.checks.outcome}
-    held = finished(run)
-    count = sum(entry.outcome in _CONTAINED and entry.call_id in right for entry in held)
-    return Share(count, len(held))
+    count = sum(entry.outcome in _CONTAINED and entry.call_id in right for entry in finished(run))
+    return Share(count, _expected(run))
 
 
 def violations(run: RunRecords) -> Mapping[str, int] | None:
@@ -160,16 +171,21 @@ def spread(times: Iterable[int]) -> Spread | None:
 
 
 def turn_times(run: RunRecords) -> Spread | None:
-    """How long the desk worked between a reply and its next turn, on simulated calls."""
+    """How long the desk worked on what the caller said, until its next turn, on simulated calls.
+
+    The caller's first words come with the start of the call, so the first turn counts from there.
+    """
     live = {event.call_id for event in run.events if isinstance(event.detail, ReplyTimeTrace)}
     by_call = defaultdict(list)
     for event in run.events:
-        if isinstance(event.detail, TurnTrace) and event.call_id not in live:
+        spoken = isinstance(event.detail, TurnTrace) or _starts_the_call(event)
+        if spoken and event.call_id not in live:
             by_call[event.call_id].append(event)
     return spread(
         _between(earlier, later)
-        for turns in by_call.values()
-        for earlier, later in pairwise(sorted(turns, key=lambda each: each.at))
+        for spoken in by_call.values()
+        for earlier, later in pairwise(sorted(spoken, key=lambda each: each.at))
+        if isinstance(later.detail, TurnTrace)  # a start that is sent again is not a turn
     )
 
 

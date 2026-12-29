@@ -1,7 +1,7 @@
 """What the page is given: everything it may show, and nothing else (VOI-18)."""
 
 import pytest
-from support.dashboard import call, run
+from support.dashboard import call, report, run
 
 from deskagent.contracts import CallCheckpoint, CallId
 from deskagent.observability.dashboard import summary
@@ -44,6 +44,14 @@ def test_summary_warns_of_unfinished_calls_when_the_run_is_over() -> None:
     held = run(call(), CallCheckpoint(call_id=CallId("CALL-9")), history=WHOLE)
 
     assert summary.summarise(held, CONFIG).warnings == ("1 call has no result.",)
+
+
+def test_summary_warns_of_calls_that_were_never_worked() -> None:
+    held = run(call(), history=WHOLE, report=report(calls=("CALL-1", "CALL-2", "CALL-3")))
+
+    assert summary.summarise(held, CONFIG).warnings == (
+        "2 calls in the checker's report were not worked in this run. They count as missed.",
+    )
 
 
 def test_summary_passes_on_what_could_not_be_read() -> None:

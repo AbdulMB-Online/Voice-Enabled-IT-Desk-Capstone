@@ -63,6 +63,12 @@ def summarise(run: RunRecords, config: DashboardConfig) -> Summary:
 
 def _warnings(run: RunRecords) -> Iterator[str]:
     yield from run.problems
+    if left_out := figures.not_worked(run):
+        yield (
+            f"{left_out} {'call' if left_out == 1 else 'calls'} in the checker's report "
+            f"{'was' if left_out == 1 else 'were'} not worked in this run. "
+            f"{'It counts' if left_out == 1 else 'They count'} as missed."
+        )
     if run.history is None:
         return
     if not run.history.finished:

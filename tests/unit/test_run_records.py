@@ -7,7 +7,7 @@ import pytest
 from support.dashboard import call, turn
 
 from deskagent.adapters.files import create_run, run_records, write_traces
-from deskagent.contracts import CallId, RunInfo, SubmissionEntry
+from deskagent.contracts import CallCheckpoint, CallId, RunInfo, SubmissionEntry
 from deskagent.observability.persistence_report import PersistenceReport
 from deskagent.ports import RunFolderError
 
@@ -84,6 +84,25 @@ def test_read_run_says_what_is_missing(folder: Path, missing: str, problem: str)
     (folder / missing).unlink()
 
     assert [problem in said for said in run_records.read_run(folder).problems] == [True]
+
+
+def test_read_run_that_ends_meanwhile_is_not_finished_yet(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Otherwise a watch would stop on a page without the run's last results."""
+    history = folder / "history.json"
+    history.write_text(PersistenceReport("memory").history(finished=False).model_dump_json())
+    read_calls = run_records._calls
+
+    def calls_then_the_run_ends(path: Path, problems: list[str]) -> tuple[CallCheckpoint, ...]:
+        calls = read_calls(path, problems)
+        history.write_text(HISTORY.model_dump_json())
+        return calls
+
+    monkeypatch.setattr(run_records, "_calls", calls_then_the_run_ends)
+    held = run_records.read_run(folder).history
+
+    assert held is not None and not held.finished
 
 
 def test_read_run_reads_the_calls_beside_a_damaged_one(folder: Path) -> None:

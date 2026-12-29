@@ -309,7 +309,7 @@ Something the desk did that it must never do, as recorded by the client's servic
 _Avoid_: **Blocked action**, which never happened
 
 **Turn time**:
-On a simulated call, how long the desk works between the caller's reply and its own next turn.
+On a simulated call, how long the desk works between what the caller says, from the opening on, and its own next turn.
 _Avoid_: **Reply time**, which is what a caller on a live call waits
 
 **Record text**:

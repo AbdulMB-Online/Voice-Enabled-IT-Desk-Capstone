@@ -20,9 +20,10 @@ def read_run(folder: Path, *, checker_report: Path | None = None) -> RunRecords:
     if info is None:
         raise RunFolderError("the run folder holds no run to show")
     problems: list[str] = []
+    # First, because a run may end meanwhile. A finished one is then never read without its end.
+    history = _history(folder / HISTORY, problems)
     calls = _calls(folder / CALLS, problems)
     events = _events(folder / TRACES, problems)
-    history = _history(folder / HISTORY, problems)
     report = _report(checker_report, calls, problems) if checker_report else None
     return RunRecords(info, calls, events, history, report, tuple(problems))
 

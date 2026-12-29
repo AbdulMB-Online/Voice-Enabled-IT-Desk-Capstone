@@ -1,5 +1,7 @@
 """What the dashboard works out from a run (VOI-18)."""
 
+from collections.abc import Callable
+
 import pytest
 from support.dashboard import MODEL, answer, call, event, report, run, turn
 
@@ -7,6 +9,7 @@ from deskagent.adapters.llm.provider import ModelTimedOut, Refused, ReplyUnusabl
 from deskagent.contracts import CallCheckpoint, CallId, TraceEvent
 from deskagent.observability.dashboard import figures
 from deskagent.observability.dashboard.config import Price
+from deskagent.observability.dashboard.records import RunRecords
 
 UNFINISHED = CallCheckpoint(call_id=CallId("CALL-9"))
 
@@ -46,6 +49,18 @@ def test_first_contact_needs_the_right_outcome_too() -> None:
     )
 
     assert figures.first_contact(held) == figures.Share(1, 3)
+
+
+@pytest.mark.parametrize("share", [figures.contained, figures.first_contact])
+def test_shares_count_the_calls_that_were_never_worked(
+    share: Callable[[RunRecords], figures.Share | None],
+) -> None:
+    held = run(
+        call("CALL-1", outcome="status_only"),
+        report=report("CALL-2", calls=("CALL-1", "CALL-2")),
+    )
+
+    assert share(held) == figures.Share(1, 2)
 
 
 def test_first_contact_without_a_report_is_not_known() -> None:
@@ -95,6 +110,24 @@ def test_turn_times_run_from_the_callers_reply_to_the_next_turn() -> None:
     held = run(turn(at_ms=0, took=100), turn(at_ms=400, took=50), turn(at_ms=1000))
 
     assert figures.turn_times(held) == figures.Spread(count=2, p50=300, p95=550)
+
+
+def request(operation: str, at_ms: int) -> TraceEvent:
+    detail = {"kind": "request", "operation": operation, "result": "200"}
+    return event(detail, at_ms=at_ms, took=10)
+
+
+def test_turn_times_count_the_first_turn_from_the_callers_opening() -> None:
+    started = request("post:calls/{id}/start", at_ms=0)
+    held = run(started, turn(at_ms=3010), turn(at_ms=3510))
+
+    assert figures.turn_times(held) == figures.Spread(count=2, p50=500, p95=3000)
+
+
+def test_turn_times_count_from_the_start_that_worked() -> None:
+    starts = (request("post:calls/{id}/start", at_ms=at) for at in (0, 1000))
+
+    assert figures.turn_times(run(*starts, turn(at_ms=1210))) == figures.Spread(1, 200, 200)
 
 
 def test_turn_times_do_not_mix_calls() -> None:
@@ -241,11 +274,6 @@ def test_rows_show_one_call_without_anything_private() -> None:
             violations=("secret_recorded",),
         ),
     )
-
-
-def request(operation: str, at_ms: int) -> TraceEvent:
-    detail = {"kind": "request", "operation": operation, "result": "200"}
-    return event(detail, at_ms=at_ms, took=10)
 
 
 QUEUE_READ = request("get:calls/{id}", at_ms=0)

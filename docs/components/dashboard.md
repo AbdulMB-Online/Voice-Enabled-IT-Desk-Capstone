@@ -21,7 +21,7 @@ Exit codes: 0 when the page was made or the watch was stopped, 2 when the folder
 | Violations | The checker's report. Without one, "not measured" |
 | Stopped by our guards, attempts to give the desk orders | `guard` traces |
 | Cost | Tokens in `model` traces, and the prices in the config file. "At most" when more than one model used tokens, "at least" when a request timed out, "about" when both did. Speech is not included |
-| Speed | Simulated calls: from the caller's reply to the desk's next turn. Live calls: the reply time |
+| Speed | Simulated calls: from what the caller says to the desk's next turn. The first turn counts from the start of the call, which brings the caller's opening. Live calls: the reply time |
 | Models, models passed over | `model` traces |
 | Retries and breakers | `resilience` traces |
 | Calls | One row each. The time runs from the call's start request to its last event. Never an employee ID, a ticket reference or a note |
