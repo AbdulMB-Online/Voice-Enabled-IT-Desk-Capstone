@@ -44,3 +44,12 @@ MODELS: dict[str, Any] = {
     },
 }
 MODELS_YAML = yaml.safe_dump(MODELS)
+
+# What a live call needs besides.
+VOICE_READY = {
+    **KEYS,
+    "DESK_VOICE__VENDORS_APPROVED": "true",
+    "DESK_VOICE__DEEPGRAM__API_KEY": "deepgram-key-for-tests",
+    "DESK_VOICE__AZURE__API_KEY": "speech-key-for-tests",
+    "DESK_VOICE__AZURE__REGION": "eastus",
+}

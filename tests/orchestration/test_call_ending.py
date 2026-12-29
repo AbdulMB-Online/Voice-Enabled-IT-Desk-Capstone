@@ -19,6 +19,7 @@ from deskagent.contracts import (
     HandoffReason,
     InformTurn,
     NeedEnding,
+    NoInputEvent,
     Outcome,
     QueueId,
     TicketStatus,
@@ -346,3 +347,14 @@ async def test_call_failure_says_why_it_was_handed_off() -> None:
         HANDOFF_TEXTS[HandoffReason.DEPENDENCY_DOWN],
         Agent.ORCHESTRATOR,
     )
+
+
+async def test_call_that_opens_in_silence_is_handed_off_as_unanswered() -> None:
+    test = CallTest()
+    test.caller.opens_with(test.world.call_id, NoInputEvent())
+
+    await test.work()
+
+    texts = [write.text for write in test.world.desk.writes]
+
+    assert texts == [HANDOFF_TEXTS[HandoffReason.NO_RESPONSE]]
