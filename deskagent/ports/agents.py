@@ -44,8 +44,9 @@ class ConversationAgent(Protocol):
 
 class IdentityAgent(Protocol):
     async def identify(self, facts: CallFacts) -> IdentityResult:
-        """Called once, and only with an employee number the caller confirmed or keyed in, and
-        that Conversation found in the directory."""
+        """Called only with an employee number the caller confirmed or keyed in, and that
+        Conversation found in the directory. Called once, or again with a number confirmed again
+        after `Blocked(CALLER_SPOKE)`, which means the caller spoke before a push could leave."""
         ...
 
 

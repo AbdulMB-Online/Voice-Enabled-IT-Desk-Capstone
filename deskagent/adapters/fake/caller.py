@@ -37,6 +37,7 @@ class FakeCaller:
         self._desk = desk
         self._openings: dict[CallId, tuple[CallerEvent, ...]] = {}
         self._replies: dict[CallId, list[CallerReply]] = {}
+        self._late: dict[CallId, tuple[CallerEvent, ...]] = {}
         self.turns: list[tuple[CallId, AgentTurn]] = []
 
     def opens_with(self, call_id: CallId, *events: CallerEvent) -> None:
@@ -44,6 +45,10 @@ class FakeCaller:
 
     def answers(self, call_id: CallId, *replies: CallerReply) -> None:
         self._replies.setdefault(call_id, []).extend(replies)
+
+    def speaks_late(self, call_id: CallId, *events: CallerEvent) -> None:
+        """The caller says this now, while nobody is asking. The next turn gives it back."""
+        self._late[call_id] = events
 
     def unused(self, call_id: CallId) -> list[CallerReply]:
         return list(self._replies.get(call_id, []))
@@ -66,6 +71,8 @@ class FakeCaller:
         articles = {article.kb_id for article in self._desk.world.articles}
         if isinstance(turn, InstructTurn) and turn.article_id not in articles:
             raise InvalidRequest
+        if call.call_id in self._late and not isinstance(turn, CloseTurn):
+            return self._late.pop(call.call_id)
         replies = self._replies.get(call.call_id, [])
         if not replies:
             raise UnexpectedTurn(f"no reply is listed for the {turn.act} turn")
@@ -81,6 +88,9 @@ class FakeCaller:
         if isinstance(turn, CloseTurn):
             self._desk.end_call(call.call_id)
         return reply.events
+
+    def has_spoken(self, context: CallContext) -> bool:
+        return context.call_id in self._late
 
     def _call(self, call_id: CallId) -> CallInfo:
         call = self._desk.calls.get(call_id)

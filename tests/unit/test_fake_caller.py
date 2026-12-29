@@ -1,4 +1,5 @@
 import pytest
+from pydantic import SecretStr
 
 from deskagent.adapters.fake import (
     CallerReply,
@@ -12,9 +13,13 @@ from deskagent.contracts import (
     CallContext,
     CallId,
     CallInfo,
+    CloseTurn,
+    HangupEvent,
     HoldTurn,
+    Hypothesis,
     InformTurn,
     NoInputEvent,
+    SpeechEvent,
 )
 from deskagent.ports import PortError
 
@@ -77,3 +82,36 @@ async def test_fake_caller_lists_replies_that_were_never_used() -> None:
 
 def test_fake_caller_mismatch_is_not_an_error_an_agent_would_recover_from() -> None:
     assert not issubclass(UnexpectedTurn, PortError)
+
+
+LATE = SpeechEvent(barge_in=True, nbest=(Hypothesis(text=SecretStr("wait"), confidence=0.9),))
+
+
+async def test_fake_caller_who_speaks_late_has_spoken() -> None:
+    caller = await started_caller()
+
+    caller.speaks_late(CALL, LATE)
+
+    assert caller.has_spoken(CTX) is True
+
+
+async def test_fake_caller_late_speech_answers_the_next_turn() -> None:
+    caller = await started_caller(SILENCE)
+    caller.speaks_late(CALL, LATE)
+
+    assert await caller.turn(CTX, INFORM) == (LATE,)
+
+
+async def test_fake_caller_late_speech_is_delivered_once() -> None:
+    caller = await started_caller(SILENCE)
+    caller.speaks_late(CALL, LATE)
+    await caller.turn(CTX, INFORM)
+
+    assert caller.has_spoken(CTX) is False
+
+
+async def test_fake_caller_closing_turn_is_not_held_up_by_late_speech() -> None:
+    caller = await started_caller(CallerReply(events=(HangupEvent(),)))
+    caller.speaks_late(CALL, LATE)
+
+    assert await caller.turn(CTX, CloseTurn(say="Goodbye.")) == (HangupEvent(),)

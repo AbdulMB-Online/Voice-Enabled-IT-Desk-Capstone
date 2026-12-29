@@ -87,6 +87,13 @@ class ApprovalLedger:
         self._question = None  # one question gives one yes
         self._agreed.add(action)
 
+    def caller_spoke(self) -> None:
+        """They may be taking their yes back, so every yes not yet used has to be given again."""
+        self._question = None
+        self._agreed.clear()
+        for whole in tuple(self._reserved):
+            self._withdraw(whole, BlockReason.CALLER_SPOKE)
+
     def record_verdict(self, proposal: WriteProposal, verdict: CriticVerdict) -> None:
         self._check_current(proposal)
         if verdict.proposal_fingerprint != proposal.fingerprint:

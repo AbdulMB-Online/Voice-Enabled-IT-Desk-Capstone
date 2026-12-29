@@ -49,7 +49,7 @@ The caller the mock service plays from a script. On a **Live call** it still ans
 _Avoid_: simulator, bot
 
 **Late speech**:
-What a caller says when the desk is neither speaking nor waiting for an answer. After a yes and before the write is sent, it withdraws the yes.
+What a caller says when the desk is neither speaking nor waiting for an answer. After a yes and before the write or the **Push** is sent, it withdraws the yes.
 _Avoid_: **Interruption**, which is speaking over the desk
 
 **Holding phrase**:

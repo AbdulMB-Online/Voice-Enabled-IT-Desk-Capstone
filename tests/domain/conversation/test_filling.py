@@ -184,3 +184,15 @@ def test_put_keyed_value_is_recorded_as_keyed_even_if_heard_before(before: CallF
 def test_confirmed_detail_that_is_not_there_is_an_error() -> None:
     with pytest.raises(LookupError):
         filling.confirmed(ONE_NEED, Slot.RESOURCE, need_number=1)
+
+
+@pytest.mark.parametrize("status", [DetailStatus.CONFIRMED, DetailStatus.KEYED])
+def test_in_doubt_agreed_number_is_only_heard_again(status: DetailStatus) -> None:
+    after = filling.in_doubt(with_number(status), Slot.EMPLOYEE_ID, need_number=None)
+
+    assert after == with_number(DetailStatus.HEARD)
+
+
+def test_in_doubt_detail_that_is_not_there_is_an_error() -> None:
+    with pytest.raises(LookupError):
+        filling.in_doubt(ONE_NEED, Slot.RESOURCE, need_number=1)

@@ -14,7 +14,7 @@
 
 - **Every turn also goes to the mock service.** Its scripted reply never reaches the agents. The audit and our trace then line up turn by turn.
 - **A write needs two yeses:** the person's, and the mock service's confirmation of the same action and target. If the script interrupted instead, the same question is sent to the service once more, silently. If it still does not agree, nothing is written and the call is handed off.
-- **Late speech withdraws a yes.** Just before a write leaves, the guard gateway asks the caller port whether the caller has spoken since their yes. If so, nothing is written and what they said is handled as an interruption. Other late speech is kept and delivered with the next turn. The simulator always answers no, so scored runs do not change.
+- **Late speech withdraws a yes.** Just before a write leaves, the guard gateway asks the caller port whether the caller has spoken since their yes. If so, nothing is written and what they said is handled as an interruption. The same goes for the push that follows a yes to their employee number (added while building). Other late speech is kept and delivered with the next turn. The simulator always answers no, so scored runs do not change.
 - **Any overlap is an interruption,** for every question. A yes said over the last word is asked for again.
 - **The live channel fills a long wait.** About one second after the caller stops, it says one fixed phrase, such as "One moment while I check", and a second if the wait goes on. The phrase holds no call details and asks nothing. It is not a turn, so it is in our trace and not in the service's transcript.
 - **The recognizer is given the names we know:** sites and buildings at the start, then each name the desk looks up. Deepgram gives one guess for each reply, so a misheard workspace is caught by the catalog match, the read-back and "Did you mean...?".
@@ -50,6 +50,15 @@
 
 1. The shared changes: the late-speech question on the caller port, a trace event for reply time, the gateway's check, and their tests.
 2. The voice channel, which closes the ticket.
+
+**Settled while building the shared changes**
+
+- **The gateway asks at the last moment,** after the write is journalled and just before it leaves. The port method, `has_spoken`, is not `async`, so nothing can happen between the answer and the send.
+- **The journal says the write was not recorded,** so it can be made after a new yes. The Critic reviews it again.
+- **What was said comes back from the next turn as an interruption.** The desk asks about the write again, so a "no" is heard there. `contracts/` gains one block reason, `caller_spoke`, and one trace, `ReplyTimeTrace`.
+- **A caller who never stops talking is handed off,** by the existing limit on rounds that learn nothing.
+- **A handoff is not stopped by late speech.** It needs no yes.
+- **The push that verifies the caller is stopped too.** The caller may be correcting their number, and a push to the wrong person cannot be taken back. A stopped push uses no attempt. The number is only heard again, so Conversation reads it back, and only then is Identity asked once more. The two-push limit still covers the whole call, and once a push has gone out, no other employee can be pushed. A caller who corrects their number after that is handed off, as [VOI-15](VOI-15-identity.md) says.
 
 **Rejected**
 

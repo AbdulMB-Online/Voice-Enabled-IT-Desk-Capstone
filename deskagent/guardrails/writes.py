@@ -99,7 +99,7 @@ class CallWrites:
             self._check_text(key, proposal, action, template)
             guard.approvals.reserve(proposal)
             self._states[key] = JournalState.PENDING
-            await self._journal_write(key, proposal, action, template)
+            await self._journal_write(context, key, proposal, action, template)
             try:
                 return await self._send(key, action, self._sender(context, action, proposal.text))
             except ServiceUnreachable:
@@ -220,7 +220,12 @@ class CallWrites:
             raise Blocked(BlockReason.UNKNOWN_NUMBER)
 
     async def _journal_write(
-        self, key: str, proposal: WriteProposal, action: ConfirmableWrite, template: str | None
+        self,
+        context: CallContext,
+        key: str,
+        proposal: WriteProposal,
+        action: ConfirmableWrite,
+        template: str | None,
     ) -> None:
         call_id = self._guard.call_id
         try:
@@ -233,7 +238,10 @@ class CallWrites:
             self._guard.approvals.release(proposal)
             raise
         try:
-            # The facts, or what we suspect, may have changed while the journal was written.
+            # The facts, or what we suspect, may have changed while the journal was written, and
+            # the caller may have spoken since their yes.
+            if self._guard.service.caller.has_spoken(context):
+                self._guard.approvals.caller_spoke()
             self._guard.approvals.still_reserved(proposal)
             self._guard.require_history()
             self._check_text(key, proposal, action, template)
