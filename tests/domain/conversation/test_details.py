@@ -422,6 +422,9 @@ def test_clock_time_thirtieth_on_the_thirtieth_is_today() -> None:
         ("two of us on floor three", 2),
         ("two of us and three others with the same problem", 5),
         ("two of us and three others have it too", 5),
+        ("its not working for two of us and three others", 5),
+        ("it stopped working for two of us and three others", 5),
+        ("okay two of us and three others", 5),
         ("two of us and three others can't get in", 5),
         ("two of us and three others here please", 5),
         ("two of us and three others are affected", 5),
@@ -451,6 +454,10 @@ def test_affected_count_people_beside_a_group_are_added(text: str, count: int) -
         "two of us and three others have this fixed",
         "three others and the two of us aren't affected",
         "its fine for three others and the two of us",
+        "it works for two of us and three others can't get in",
+        "its working for two of us and three others can't get in",
+        "its okay for two of us and three others can't get in",
+        "there is no problem for two of us and three others can't get in",
     ],
 )
 def test_affected_count_people_who_may_not_belong_to_a_group_is_unclear(text: str) -> None:
@@ -490,6 +497,7 @@ def test_worked_before_answer_about_the_service_is_kept(text: str, worked: bool)
     [
         "me and two others who are fine",
         "me and three others aren't affected",
+        "it works for me and three others can't get in",
         "me and three colleagues who don't have it",
     ],
 )

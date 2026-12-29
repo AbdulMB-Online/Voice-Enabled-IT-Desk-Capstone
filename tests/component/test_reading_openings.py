@@ -161,3 +161,23 @@ def test_read_openings_call_that_cannot_be_started_does_not_stop_the_others(
         code, held = read(service)
 
     assert (code, [call for call, made in held["calls"].items() if made is None]) == (1, [lost])
+
+
+def test_read_openings_other_file_trouble_is_not_blamed_on_out(
+    read: Read, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def fails(*_: object) -> None:
+        raise PermissionError("private/path")
+
+    monkeypatch.setattr("deskagent.cli.read_call_openings", fails)
+    read("http://127.0.0.1:1")
+
+    assert "run error: the openings were not read: PermissionError" in capsys.readouterr().err
+
+
+def test_read_openings_out_that_cannot_be_written_is_named(
+    url: str, read: Read, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    read(url, out=str(tmp_path / "missing" / "read.json"))
+
+    assert "--out cannot be written" in capsys.readouterr().err

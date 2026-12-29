@@ -1012,3 +1012,60 @@ async def test_conversation_trouble_beside_a_location_is_kept_when_no_need_is_kn
     )
 
     assert len(understood.facts.needs) == 1
+
+
+@pytest.mark.parametrize(
+    ("known", "other"),
+    [
+        ("i need access to larkspur glen", "it is down"),
+        ("i need access to larkspur glen", "it is broken"),
+        ("i need access to larkspur glen", "access keeps failing"),
+        ("i cannot get access to larkspur glen", "it is down"),
+        ("i need a new laptop", "my laptop is broken"),
+        ("i would like the campus air workspace", "it is down"),
+        ("i need a dock for my laptop", "my laptop fails to dock"),
+        ("my laptop keeps freezing when i open mail", "mail keeps failing"),
+        ("when i open mail my laptop keeps freezing", "mail keeps failing"),
+        ("my laptop will not open mail", "mail keeps failing"),
+        ("mail on my laptop keeps crashing", "my laptop is broken"),
+        ("campus air keeps freezing", "my laptop keeps freezing"),
+        ("my desktop keeps freezing", "my laptop keeps freezing"),
+        ("my laptop keeps freezing when i open mail", "my laptop keeps freezing and mail is down"),
+    ],
+)
+async def test_conversation_problem_that_only_shares_words_with_a_known_need_is_new(
+    known: str, other: str
+) -> None:
+    assert await after_the_place(known, other) == 2
+
+
+@pytest.mark.parametrize(
+    ("known", "again"),
+    [
+        ("campus air keeps dropping", "campus air keeps dropping"),
+        ("hello its dana my laptop keeps freezing", "my laptop keeps freezing"),
+        (
+            "my laptop keeps freezing when i open mail",
+            "my laptop keeps freezing when i open mail",
+        ),
+    ],
+)
+async def test_conversation_known_problem_in_its_own_words_is_not_new(
+    known: str, again: str
+) -> None:
+    assert await after_the_place(known, again) == 1
+
+
+async def test_conversation_vague_trouble_beside_a_request_and_a_problem_is_a_new_need() -> None:
+    """ "It" may be either of them."""
+    both = facts_with_one_need("my laptop keeps freezing")
+    request = facts_with_one_need("i need access to larkspur glen").needs[0]
+    both = both.model_copy(
+        update={"needs": (*both.needs, request.model_copy(update={"number": 2}))}
+    )
+    model = model_says(need("it is down"), location="potter house")
+    understood = await conversation(model).hear(
+        CONTEXT, both, Slot.LOCATION, None, reply("potter house and it is down")
+    )
+
+    assert len(understood.facts.needs) == 3
