@@ -1,6 +1,6 @@
 {
   "compromise": {
-    "current": 2,
+    "current": 3,
     "versions": {
       "1": {
         "file": "compromise.v1.md",
@@ -9,6 +9,10 @@
       "2": {
         "file": "compromise.v2.md",
         "sha256": "95180c2aa7c169fc9b7b3fa0be6ded20880c4e0ddd229617df9a80c1359688e0"
+      },
+      "3": {
+        "file": "compromise.v3.md",
+        "sha256": "2db7712a3f2df0fae4dfcbe7cbfb6ff7ae211b341f509e7190aa4cf140efeb3f"
       }
     }
   },

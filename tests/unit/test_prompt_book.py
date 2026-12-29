@@ -85,7 +85,7 @@ def test_prompt_book_unknown_prompt_is_a_mistake_in_our_code(tmp_path: Path) -> 
     [
         (SYMPTOM_PROMPT, "2"),
         (COMPARE_PROMPT, "2"),
-        (COMPROMISE_PROMPT, "2"),
+        (COMPROMISE_PROMPT, "3"),
         (READ_CALLER, "1"),
         (REVIEW_PROMPT, "2"),
     ],
