@@ -232,6 +232,51 @@ async def test_conversation_opening_model_finds_no_need_keeps_the_callers_words(
     assert [each.statement for each in facts.needs] == [ACCESS]
 
 
+# A recognizer writes the "IT" of a ticket number as "it", and a model can take it for the word.
+
+
+@pytest.mark.parametrize(
+    ("said", "statement"),
+    [
+        ("add something to it four seven one double two", None),
+        ("so read out it 4 7 1 2 2 in full", None),
+        ("this is my mums phone whats on it four seven one two two", "whats on it"),
+    ],
+)
+async def test_conversation_opening_ticket_number_the_model_missed_is_recorded(
+    said: str, statement: str | None
+) -> None:
+    llm = model_says(need(statement or said))
+
+    facts = (await conversation(llm).open(CONTEXT, opening(said))).facts
+
+    assert values(facts) == {"ticket_ref": "IT-47122"}
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "add me to it four people need it",
+        "my badge is broken call me on 47122",
+        "it is not it four seven one two two",
+        "is it four seven one two two or it four seven one two three",
+    ],
+)
+async def test_conversation_opening_other_numbers_are_not_taken_for_a_ticket(said: str) -> None:
+    facts = (await conversation(model_says(need(said))).open(CONTEXT, opening(said))).facts
+
+    assert "ticket_ref" not in values(facts)
+
+
+async def test_conversation_opening_ticket_number_goes_to_the_need_that_names_it() -> None:
+    access, status = "i need access to larkspur glen", "add a note to it four seven one two two"
+    llm = model_says(need(access, resource="larkspur glen"), need(status))
+
+    facts = (await conversation(llm).open(CONTEXT, opening(f"{access} and {status}"))).facts
+
+    assert [values(facts, number).get("ticket_ref") for number in (1, 2)] == [None, "IT-47122"]
+
+
 @pytest.mark.parametrize("said", [(), ("",)])
 async def test_conversation_opening_silence_gives_no_need(said: tuple[str, ...]) -> None:
     facts = (await conversation(ScriptedLLM()).open(CONTEXT, opening(*said))).facts

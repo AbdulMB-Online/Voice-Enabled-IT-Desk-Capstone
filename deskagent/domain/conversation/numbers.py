@@ -90,6 +90,25 @@ def digits_said(text: str) -> str | None:
     return number[:half] if said_twice else number
 
 
+def ticket_words(text: str) -> str | None:
+    """The words "it four seven one two": a ticket number, as a recognizer writes its "IT".
+
+    Fewer than two figures is ordinary speech, such as "it one". Two such numbers are unclear.
+    """
+    said = pieces(text)
+    found = set()
+    for at, piece in enumerate(said):
+        end = at + 1
+        while end < len(said) and (
+            said[end].isdecimal() or said[end] in _DIGIT or said[end] in _REPEAT
+        ):
+            end += 1
+        if piece == "it" and end > at + 1:
+            found.add(" ".join(said[at:end]))
+    longer = [words for words in found if len(digits_said(words) or "") > 1]
+    return longer[0] if len(longer) == 1 else None
+
+
 def rules_out_number(text: str) -> bool:
     """Whether the caller said it is not a number, or that it is one of two."""
     said = pieces(text)

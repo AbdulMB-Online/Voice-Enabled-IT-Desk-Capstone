@@ -62,8 +62,8 @@ It never sees employee numbers or IDs, entitlements, devices, tickets, the calle
 
 ## Limits
 
-- **No live run yet.** The tests prove the code checks and the wiring. Nothing here says how well a real model judges.
-- **Offline runs hand off every write** that reaches the model, until its answers are recorded.
+- **How well the model judges** was measured on made-up build-set writes (prompt `review` v2, 204 questions in three draws, the last with the final wording). It approved 105 of 108 right writes and stopped all 96 with one mistake that only judgement can find: another symptom, an incident that already covers it, a text that claims too much, or a sign of a compromise. Self-help tickets were not among them.
+- **Offline runs hand off a write** whose review is not recorded. So far only those of the 40-call sample are.
 - **A report of one is a loss in a migration.** It passes only when the verified caller's history shows the loss and the open incident it names is the only one that covers the workspace's wave. An incident whose waves cannot be read refuses the write. The Critic reads waves with the same code as Triage (`domain/waves.py`), so a fault there passes both.
 - **Two laptops:** when the facts name none, the Critic matches the caller's own words (`ReviewRequest.unresolved`) against the requester's laptops with its own code (`domain/critic/laptop.py`), not Triage's choice. A reply counts only when every word besides the laptop's name is known to be harmless or a fault. Otherwise it settles nothing, and a write whose article fits only some laptops is then refused.
 - **"Applies to" lines:** only two forms are understood, "all laptops." and "laptops on the X image, models Y and Z only." with either condition left out. Any other wording refuses the write.

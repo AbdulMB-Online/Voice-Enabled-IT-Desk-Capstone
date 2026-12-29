@@ -148,8 +148,10 @@ def test_run_recovered_without_its_database_keeps_the_traces_it_had(
 
 
 def test_run_with_a_database_traces_the_requests_it_sent(
-    command: Callable[..., int], tmp_path: Path
+    command: Callable[..., int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """With no recorded answers every call is handed off, whatever is recorded later."""
+    monkeypatch.setenv("DESK_MODELS__RECORDINGS_FOLDER", str(tmp_path / "no_recordings"))
     command("init-db")
     run(command, tmp_path)
 
