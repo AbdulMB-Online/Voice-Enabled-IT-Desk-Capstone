@@ -1,16 +1,13 @@
 """Conversation tells the caller how each need ended, and closes the call (VOI-14)."""
 
 import pytest
-from support.talking import FACTS, Talk
+from support.talking import Talk
 
 from deskagent.contracts import (
     CloseTurn,
-    GoalEnd,
-    GoalResult,
     HangupEvent,
     NeedEnding,
     Outcome,
-    TryStep,
 )
 
 GOODBYE = "Thank you for calling. Goodbye."
@@ -132,11 +129,3 @@ async def test_caller_who_hangs_up_is_not_told_anything_more() -> None:
     await talk.finish(*THREE)
 
     assert len(talk.turns) == 1
-
-
-async def test_step_is_given_up_until_triage_can_ask_for_one() -> None:
-    talk = Talk()
-
-    result = await talk.agent.pursue(TryStep(need_number=1, article_id="KB-1", step=1), FACTS)
-
-    assert result == GoalResult(end=GoalEnd.GAVE_UP, facts=FACTS)

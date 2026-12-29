@@ -17,7 +17,8 @@ DEFAULT_FILE = Path(__file__).resolve().parents[1] / "config" / "spoken.json"
 
 LONGEST_NAME = 5
 _WORDS_IN = {
-    **dict.fromkeys(("value", "target", "site", "owner"), LONGEST_NAME),
+    **dict.fromkeys(("value", "target", "site", "owner", "service"), LONGEST_NAME),
+    "step": 20,  # a longer one may still fit, which is checked when it is about to be said
     "people": len(people(2).split()),
     "time": len(twelve_hour("16:30").split()),
     "level": 2,
@@ -79,6 +80,13 @@ class Writes(Contract):
     report_by: Annotated[Text, _with_blanks("target", "people", "time")]
 
 
+class Steps(Contract):
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
+
+    give: Annotated[Text, _with_blanks("step", "service")]
+    check: Annotated[Text, _with_blanks("service")]  # when the answer said nothing about it
+
+
 class Endings(Contract):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
@@ -112,6 +120,7 @@ class Spoken(Contract):
     push_follows: AboutValue  # in place of the read-back of an employee number, on the phone
     keypad: Mapping[Slot, Prompt]
     app_offer: Prompt  # after two silences in a row
+    step: Steps
     write: Writes
     unknown_owner: Prompt
     goodbye: Prompt
@@ -138,6 +147,8 @@ class Spoken(Contract):
                 self.did_you_mean,
                 self.app_offer,
                 *self.keypad.values(),
+                self.step.give,
+                self.step.check,
                 *self.ticket_status.values(),
             ],
         }
