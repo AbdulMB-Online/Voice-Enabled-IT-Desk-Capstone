@@ -476,16 +476,20 @@ class Triage:
         )
         if refused is not None:
             return refused
-        if need.resource is None and self._lost_an_unnamed_workspace(need):
-            return _ask(*marks, Slot.RESOURCE)  # its history decides what this is
+        counted = need.scope is not None and need.scope.confirmed
+        shared = need.scope is not None and need.scope.confirmed and need.scope.value >= 2
+        if need.resource is None and not shared and self._lost_an_unnamed_workspace(need):
+            # For the caller alone, the workspace's history decides what this is.
+            return _ask(*marks, Slot.RESOURCE if counted else Slot.SCOPE)
         if need.resource is not None and self._may_be_lost_access(need):
             entitlements = await self._ports.personal.entitlements(context, caller)
             history = self._history(entitlements, need.resource.value)
             not_owed = history in (History.NEVER_HELD, History.OWNER_REMOVED)
-            if not_owed and self._about_access(need):  # only a new request can give it
-                return cannot_decide(book, CaseType.INCIDENT, *marks)
+            if not_owed and not shared and self._about_access(need):
+                if not counted:  # it may be a shared fault
+                    return _ask(*marks, Slot.SCOPE)
+                return cannot_decide(book, CaseType.INCIDENT, *marks)  # it takes a new request
             if history in (History.LOST, History.UNCLEAR):
-                counted = need.scope is not None and need.scope.confirmed
                 if not counted and not self._about_access(need):  # it may be a shared fault
                     return _ask(*marks, Slot.SCOPE)
                 if history is History.UNCLEAR:

@@ -456,3 +456,46 @@ async def test_self_help_words_that_name_no_lost_workspace_ask_for_none(statemen
     assert not (
         isinstance(decision, NeedMore) and decision.wanted == DetailWanted(slot=Slot.RESOURCE)
     )
+
+
+def counted(given: CallFacts, people: int | None) -> CallFacts:
+    """The same words, with this many people affected at Ana's building, or no count yet."""
+    need = given.needs[0].model_dump(mode="json")
+    need["scope"] = None if people is None else need["scope"] | {"value": people}
+    place = {"building_id": "BLD-1", "site_id": "SITE-1"}
+    where = {"value": place, "status": "confirmed", "turn": 1}
+    return CallFacts.model_validate(
+        given.model_dump(mode="json") | {"needs": [need], "location": where}
+    )
+
+
+NOBODY = "nobody can get into the workspace"
+
+
+async def test_shared_access_fault_with_no_workspace_named_links_the_open_incident() -> None:
+    """DESK-TRIAGE-2026 section 3: a shared problem needs no workspace."""
+    decision = await decide(world(), counted(saying(NOBODY), 12))
+
+    assert isinstance(decision, Proceed) and decision.outcome is Outcome.LINK_INCIDENT
+
+
+@pytest.mark.parametrize(
+    "removal", [None, "removed by the workspace owner"], ids=["never-held", "owner-removed"]
+)
+async def test_shared_access_fault_links_the_incident_whatever_the_callers_own_access(
+    removal: str | None,
+) -> None:
+    given = counted(saying(NOBODY, resource="RES-1"), 12)
+
+    decision = await decide(held_until_removed(removal), given)
+
+    assert isinstance(decision, Proceed) and decision.outcome is Outcome.LINK_INCIDENT
+
+
+@pytest.mark.parametrize("resource", [None, "RES-1"], ids=["unnamed", "never-held"])
+async def test_access_fault_with_no_count_asks_how_many_first(resource: str | None) -> None:
+    given = counted(saying(NOBODY, resource=resource), None)
+
+    decision = await decide(held_until_removed(None), given)
+
+    assert isinstance(decision, NeedMore) and decision.wanted == DetailWanted(slot=Slot.SCOPE)
