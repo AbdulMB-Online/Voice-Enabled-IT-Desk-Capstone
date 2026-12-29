@@ -25,6 +25,7 @@
     "no_display",
     "access_missing"
   ],
+  "codes_not_compared": ["access_missing"],
   "security": {
     "secrets": ["withheld", "password", "passwords", "passcode", "passcodes", "passphrase", "pin", "otp", "code", "codes", "token", "secret", "credential", "credentials", "login details", "pass word", "pass words", "pass phrase", "recovery key", "recovery keys", "recovery phrase", "recovery phrases", "recovery words", "recovery answer", "recovery answers", "backup key", "backup keys", "backup phrase", "backup phrases", "backup words", "backup answer", "backup answers", "security key", "security keys", "security phrase", "security phrases", "security words", "security answer", "security answers", "seed key", "seed keys", "seed phrase", "seed phrases", "seed words", "seed answer", "seed answers"],
     "fault_words": ["error", "status", "fault", "exit", "stop"],

@@ -35,6 +35,7 @@ CONFIG = TriageConfig(
     iam_group=GroupId("GRP-IAM"),
     desk_group=GroupId("GRP-DESK"),
     symptom_codes=frozenset({"save_failure", "slow_response"}),
+    codes_not_compared=frozenset(),
     security=load_triage_config().security,
 )
 

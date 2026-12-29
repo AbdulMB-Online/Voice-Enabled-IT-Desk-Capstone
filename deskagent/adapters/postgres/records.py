@@ -13,7 +13,7 @@ from deskagent.contracts import (
     ServiceId,
     SiteId,
 )
-from deskagent.ports import MissedCall, MissedEntry, MissedStep, StoreConflict
+from deskagent.ports import MissedCall, MissedEntry, MissedSignal, MissedStep, StoreConflict
 
 _SAVE_STEP = """
 INSERT INTO resolution_step (run_id, call_id, seq, step) VALUES (%s, %s, %s, %s::jsonb)
@@ -103,6 +103,7 @@ class PostgresRecords:
             signal.symptom_code,
             signal.started_at,
             signal.model_dump_json(),
+            missed=MissedSignal(signal=signal),
         )
 
     async def call(self, call_id: CallId) -> CallRecord | None:

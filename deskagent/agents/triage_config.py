@@ -2,8 +2,9 @@
 
 import json
 from pathlib import Path
+from typing import Self
 
-from pydantic import ConfigDict, Field, ValidationError, field_validator
+from pydantic import ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from deskagent.contracts import Contract, GroupId, Token
 from deskagent.domain.triage.config import TriageConfig
@@ -81,7 +82,14 @@ class _File(Contract):
     iam_group: str
     desk_group: str
     symptom_codes: frozenset[Token] = Field(min_length=1)
+    codes_not_compared: frozenset[Token]
     security: _Security
+
+    @model_validator(mode="after")
+    def _only_listed_codes_are_left_out(self) -> Self:
+        if not self.codes_not_compared <= self.symptom_codes:
+            raise ValueError("a code that is not compared must be a listed code")
+        return self
 
     @field_validator("access_group", "iam_group", "desk_group")
     @classmethod
@@ -118,5 +126,6 @@ def load_triage_config(path: Path = DEFAULT_FILE) -> TriageConfig:
         iam_group=GroupId(file.iam_group),
         desk_group=GroupId(file.desk_group),
         symptom_codes=file.symptom_codes,
+        codes_not_compared=file.codes_not_compared,
         security=file.security.signs(),
     )
