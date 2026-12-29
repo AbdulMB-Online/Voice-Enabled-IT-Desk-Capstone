@@ -291,3 +291,15 @@ _Avoid_: backlog, lost history, which cannot be added later
 **Unconfirmed handoff**:
 A handoff no queue is known to have received. It may or may not have arrived, and a person has to check.
 _Avoid_: failed handoff, callback
+
+**Record text**:
+What the desk writes into the service on a ticket, note, incident, report or handoff.
+_Avoid_: note, summary
+
+**Call summary**:
+The account of a whole call in its submission entry, for a desk analyst to read.
+_Avoid_: note, which is something added to a ticket
+
+**Citation**:
+An exact quotation from a policy, article or incident that a decision rested on, with what it shows.
+_Avoid_: reference, which is a ticket or incident number

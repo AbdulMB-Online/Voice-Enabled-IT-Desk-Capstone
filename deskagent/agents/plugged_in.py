@@ -20,6 +20,8 @@ from deskagent.contracts import (
     HandoffReason,
     NeedMore,
     Proceed,
+    RedactedText,
+    ResolutionStep,
     SendResult,
     Slot,
     TriageRequest,
@@ -97,15 +99,19 @@ class PluggedInTicket:
         self._book = book
 
     def propose(
-        self, decision: Proceed, facts: CallFacts, refused_for: tuple[CriticCode, ...] = ()
+        self,
+        decision: Proceed,
+        facts: CallFacts,
+        refused_for: tuple[CriticCode, ...] = (),
+        steps: tuple[ResolutionStep, ...] = (),
     ) -> WriteProposal | None:
         """Plain words after a refusal of the text. After any other, the same words, so a write
         that has not changed is recognised and handed off."""
         plainly = not ABOUT_THE_TEXT.isdisjoint(refused_for)
-        return self._ticket.propose(decision, facts, plainly=plainly)
+        return self._ticket.propose(decision, facts, plainly=plainly, steps=steps)
 
     async def send(self, facts: CallFacts, proposal: WriteProposal) -> SendResult:
         return await self._ticket.send(self._context, facts, proposal, self._book)
 
-    async def hand_off(self, decision: HandOff) -> HandedOff:
-        return await self._ticket.hand_off(decision)
+    async def hand_off(self, decision: HandOff, summary: RedactedText | None = None) -> HandedOff:
+        return await self._ticket.hand_off(decision, summary)

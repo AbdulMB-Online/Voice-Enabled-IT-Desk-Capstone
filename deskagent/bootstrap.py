@@ -34,6 +34,7 @@ from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.mock_service import service_ports
 from deskagent.adapters.postgres import DatabaseNotReady, init_database, open_stores
 from deskagent.adapters.redaction import make_redactor
+from deskagent.agents.citation_config import load_citation_wording
 from deskagent.agents.conversation import Understood
 from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.critic import Critic
@@ -41,6 +42,7 @@ from deskagent.agents.critic_config import load_critic_config
 from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.spoken_config import Spoken, load_spoken
+from deskagent.agents.summary import SummaryWriter, load_summary_config
 from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import Agent, CallId, ModelRole, ModelTrace, QueueId, RunInfo
@@ -61,6 +63,7 @@ from deskagent.orchestration.openings import read_openings
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport, refuse_worked_service
 from deskagent.orchestration.recovery import InterruptedCalls
+from deskagent.orchestration.summaries import SummaryDrafter
 from deskagent.orchestration.team import AgentTeam, CallAgents, CallSetup
 from deskagent.policy.book import PolicyBook
 from deskagent.policy.files import load_rule_file
@@ -268,7 +271,8 @@ async def work_queue(
                     backing.trace_file.start(kept.traces)
                 if backing.missed is not None:
                     backing.missed.file.start(kept.missed_history)
-                runner = await make_runner(settings, backing, team, kept)
+                summaries = SummaryWriter(llm, load_summary_config())
+                runner = await make_runner(settings, backing, team, kept, summaries)
                 report = await runner.run(recover=recover)
             # The result first: nothing about the history may cost a run its submission.
             kept.write_model_use(models.use.as_dict())
@@ -376,7 +380,11 @@ def _gateway(backing: Backing, journal: WriteJournal) -> GuardGateway:
 
 
 async def make_runner(
-    settings: Settings, backing: Backing, team: AgentTeam, kept: RunFolder
+    settings: Settings,
+    backing: Backing,
+    team: AgentTeam,
+    kept: RunFolder,
+    summaries: SummaryDrafter | None = None,
 ) -> QueueRunner:
     service, stores = backing.service, backing.stores
     rules = load_rule_file()
@@ -398,6 +406,8 @@ async def make_runner(
         book_for=book_for,
         settings=settings.calls,
         outage=backing.resilience.outage,
+        wording=load_citation_wording(),
+        summaries=summaries,
     )
     interrupted = InterruptedCalls(
         gateway=gateway,

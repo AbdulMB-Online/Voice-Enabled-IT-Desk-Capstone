@@ -1,0 +1,16 @@
+{
+  "min_chars": 150,
+  "max_chars": 1500,
+  "allowed": [
+    "approved (a|the) verification push",
+    "verification push was approved"
+  ],
+  "forbidden": [
+    "\\b(granted|unlocked)\\b",
+    "\\bapproved\\b",
+    "\\b(give|gives|gave|given|giving|provided|restored|enabled)\\b[^.]{0,40}\\baccess\\b",
+    "\\baccess\\b[^.]{0,40}\\b(given|provided|restored|enabled)\\b",
+    "\\b(has|have|had|was|were|been|is|will|desk|we|i)\\s+(now\\s+)?reset\\b",
+    "\\breset\\s+(the|their|your|his|her)\\b"
+  ]
+}

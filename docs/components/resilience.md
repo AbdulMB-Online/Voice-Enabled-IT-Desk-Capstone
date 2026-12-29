@@ -59,7 +59,8 @@ Each path is in the code that uses the dependency. Each has a test that works wh
 | Critic models | Nothing is written, and the need is handed off | `agents/critic.py` | `test_dependency_down.py` |
 | Ticketing service | The breaker opens and each handoff is still tried. One that is not confirmed is listed | `breaker.py`, `orchestration/handoff_review.py` | `test_dependency_down.py` |
 | PostgreSQL | No private read or write. What was missed is [saved and added later](database.md#when-the-database-stops-answering) | `guardrails/gateway.py`, `adapters/postgres/` | `tests/database/test_database_down.py`, `test_database_run.py` |
-| Speech, ClickSend, Summary models | Not built yet: VOI-12, VOI-17, VOI-24 | | On the ticket that builds it |
+| Summary models | The template summary stands | `agents/summary.py` | `tests/orchestration/test_call_citations.py` |
+| Speech, ClickSend | Not built yet: VOI-12, VOI-17 | | On the ticket that builds it |
 
 `test_dependency_down.py` is in `tests/component/`. To add a dependency to it, add a `Row`.
 
