@@ -28,7 +28,7 @@ models:
     open_seconds: 30
   roles:
     conversation:
-      deadline_seconds: 4  # for all its models together
+      deadline_seconds: 6.5  # for all its models together. The first gets 5, by which 95% of openings were answered
       fallback_reserve_seconds: 1.5  # kept back for each model still to be tried; the first stops before it
       attempts: 1  # for each model
       max_output_tokens: 4000  # what the model thinks counts too
@@ -44,8 +44,8 @@ models:
         - {provider: azure, model: medium, effort: medium}
         - {provider: bedrock, model: anthropic.claude-sonnet-5-5, effort: medium}
     critic:
-      deadline_seconds: 6
-      fallback_reserve_seconds: 3
+      deadline_seconds: 10  # the first gets 5, by which all 348 timed reviews were answered
+      fallback_reserve_seconds: 5  # not timed yet, and the backup is the slowest model
       attempts: 2
       max_output_tokens: 8000
       models:

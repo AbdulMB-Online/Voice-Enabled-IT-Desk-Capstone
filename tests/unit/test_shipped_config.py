@@ -47,3 +47,26 @@ def test_shipped_config_gives_the_critics_backup_half_of_its_time() -> None:
     critic = load_settings(mode=Mode.OFFLINE, service_url=URL).models.roles.critic
 
     assert critic.fallback_reserve_seconds == critic.deadline_seconds / 2
+
+
+def test_shipped_config_gives_the_first_conversation_model_its_measured_time() -> None:
+    """95% of 353 recorded openings were answered within 5 seconds (docs/components/llm.md)."""
+    conversation = load_settings(mode=Mode.OFFLINE, service_url=URL).models.roles.conversation
+
+    assert conversation.seconds_for(0) == 5
+
+
+def test_shipped_config_gives_the_first_critic_its_measured_time() -> None:
+    """Every one of 348 timed reviews was answered within 5 seconds (docs/components/llm.md)."""
+    critic = load_settings(mode=Mode.OFFLINE, service_url=URL).models.roles.critic
+
+    assert critic.seconds_for(0) == 5
+
+
+def test_shipped_config_stops_waiting_for_conversation_before_the_second_holding_phrase() -> None:
+    settings = load_settings(mode=Mode.OFFLINE, service_url=URL)
+    pace = settings.voice.pace
+
+    waited = settings.models.roles.conversation.deadline_seconds
+
+    assert waited < pace.holding_seconds + pace.still_holding_seconds

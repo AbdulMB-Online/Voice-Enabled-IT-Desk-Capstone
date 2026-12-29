@@ -6,6 +6,7 @@ starts from facts already confirmed, and the Critic's model says yes to what its
 
 import asyncio
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -29,15 +30,16 @@ from deskagent.agents.critic import Critic
 from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.triage_config import load_triage_config
-from deskagent.bootstrap import make_runner, open_backing
+from deskagent.bootstrap import call_signals, make_runner, open_backing
 from deskagent.contracts import (
     Agent,
     CallFacts,
 )
 from deskagent.guardrails.caller_screen import CallerScreen
+from deskagent.orchestration.signals import SymptomCodes
 from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import LLMPort
-from deskagent.settings import load_settings
+from deskagent.settings import Settings, load_settings
 
 from evaluate import evaluate  # isort: skip  (tools/, put on the path by support.service)
 
@@ -152,13 +154,22 @@ def scored(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     return {call["call_id"]: call for call in report["per_call"]}
 
 
-async def work_all(url: str, folder: Path) -> list[dict[str, Any]]:
-    settings = load_settings(mode="offline", service_url=url)
+async def work_all(
+    url: str,
+    folder: Path,
+    sorter: SymptomCodes | None = None,
+    change: Callable[[Settings], Settings] = lambda settings: settings,
+) -> list[dict[str, Any]]:
+    settings = change(load_settings(mode="offline", service_url=url))
     kept = create_run(folder, INFO)
     async with open_backing(settings) as backing:
-        runner = await make_runner(settings, backing, ScriptedTeam(build_set_agents), kept)
+        signals = call_signals(settings.signals, backing, kept, sorter)
+        team = ScriptedTeam(build_set_agents)
+        runner = await make_runner(settings, backing, team, kept, signals=signals)
         report = await runner.run(recover=False)
-    return [entry.model_dump(mode="json") for entry in report.entries]
+    entries = [entry.model_dump(mode="json") for entry in report.entries]
+    (folder / "entries.json").write_text(json.dumps(entries), encoding="utf-8")
+    return entries
 
 
 @pytest.mark.parametrize("call_id", BUILT)

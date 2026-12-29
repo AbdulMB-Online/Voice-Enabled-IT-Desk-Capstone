@@ -81,6 +81,19 @@ def test_openings_command_says_how_much_was_never_read(
     ]
 
 
+def test_openings_command_scores_a_person_by_the_companys_own_list(
+    where: list[str], data: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given = []
+    monkeypatch.setattr(
+        "harness.openings.score", lambda *all_: given.append(all_) or Scores({}, ())
+    )
+    main([*where, "--mode", "offline", "--model", "first"])
+    employees = json.loads((data / "dataset.json").read_text("utf-8"))["employees"].values()
+
+    assert given[0][2] == {each["employee_number"]: each["employee_id"] for each in employees}
+
+
 def test_openings_command_a_run_that_could_not_be_made_fails(
     where: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

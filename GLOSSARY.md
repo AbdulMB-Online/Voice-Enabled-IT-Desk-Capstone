@@ -92,6 +92,10 @@ _Avoid_: category, fault type
 One call's report of a problem, kept so that calls about the same problem can be compared. It only advises.
 _Avoid_: alert, incident report
 
+**Possible incident**:
+A suggestion to the desk lead that several calls' **Incident signals** look like one fault. It is not an incident: nothing is recorded in the service because of it.
+_Avoid_: proposed incident, detected outage
+
 **Write journal**:
 The desk's own record of each write it was about to make and what became of it.
 _Avoid_: audit log, which is the service's

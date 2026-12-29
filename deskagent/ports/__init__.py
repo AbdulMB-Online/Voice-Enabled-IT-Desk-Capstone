@@ -70,6 +70,7 @@ from deskagent.ports.missed_history import (
     MissedCall,
     MissedEntry,
     MissedHistory,
+    MissedSignal,
     MissedStep,
     MissedTrace,
 )
@@ -86,6 +87,7 @@ from deskagent.ports.notices import (
 from deskagent.ports.persistence import Persistence, PersistenceListener
 from deskagent.ports.personal import PersonalRecordsReader
 from deskagent.ports.policy import PolicyReader
+from deskagent.ports.possible_incidents import PossibleIncidentList
 from deskagent.ports.records import RecordsReader, RecordsWriter
 from deskagent.ports.service import ServicePorts
 from deskagent.ports.stores import StorePorts
@@ -145,6 +147,7 @@ __all__ = [
     "MissedCall",
     "MissedEntry",
     "MissedHistory",
+    "MissedSignal",
     "MissedStep",
     "MissedTrace",
     "ModelBlocked",
@@ -160,6 +163,7 @@ __all__ = [
     "PersonalRecordsReader",
     "PolicyReader",
     "PortError",
+    "PossibleIncidentList",
     "RecordsReader",
     "RecordsWriter",
     "ReplyDidNotFit",

@@ -43,7 +43,7 @@ from deskagent.domain.conversation.filling import (
 )
 from deskagent.domain.conversation.names import Match
 from deskagent.domain.conversation.names import words as spoken_words
-from deskagent.domain.conversation.numbers import pieces
+from deskagent.domain.conversation.numbers import pieces, ticket_words
 from deskagent.domain.conversation.pauses import joined
 from deskagent.domain.conversation.said import (
     aligned,
@@ -424,6 +424,9 @@ class Conversation:
                 reading = await self._read_words(context, slot, said, guesses)
                 if reading is not None:
                     readings.append((slot, reading))
+            ticket = await self._missed_ticket(context, need, guesses, alone=len(words.needs) == 1)
+            if ticket is not None:
+                readings.append((Slot.TICKET_REF, ticket))
             known = await self._known(context, before, readings)
             if known is None:
                 # Triage classifies from these words, so they are what was most likely said.
@@ -438,6 +441,26 @@ class Conversation:
                 )
                 facts = self._record(facts, slot, reading, turn, number)
         return facts
+
+    async def _missed_ticket(
+        self,
+        context: CallContext,
+        need: NeedWords,
+        guesses: tuple[HeardText, ...],
+        *,
+        alone: bool,
+    ) -> Reading | None:
+        """A ticket number the model left in the statement, because "IT" is heard as "it".
+
+        With one need, all that was said is about it, so the number may be outside its words.
+        """
+        if any(slot is Slot.TICKET_REF for slot, _ in need.details()):
+            return None
+        words = ticket_words(need.statement) or (ticket_words(_best(guesses)) if alone else None)
+        if words is None:
+            return None
+        reading = await self._read_words(context, Slot.TICKET_REF, words, guesses)
+        return reading if reading is not None and reading.values else None
 
     async def _known(
         self, context: CallContext, needs: Sequence[Need], readings: Sequence[tuple[Slot, Reading]]

@@ -16,11 +16,16 @@ from harness.summary import Summary, summarise
 
 @pytest.fixture(scope="module")
 def finished(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """One run, looked at by several tests, because it starts three programs."""
+    """One run, looked at by several tests, because it starts three programs.
+
+    It has no recorded answers, so what is recorded later cannot change these tests.
+    """
     folder = tmp_path_factory.mktemp("harness")
     data, labels = write_small_queue(folder, "V03", "S02", "X06")
     where = ["--data", str(data), "--labels", str(labels), "--out", str(folder / "out")]
-    code = main(["run", "--mode", "offline", *where])
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("DESK_MODELS__RECORDINGS_FOLDER", str(folder / "no_recordings"))
+        code = main(["run", "--mode", "offline", *where])
     (folder / "code").write_text(str(code), encoding="utf-8")
     return folder
 

@@ -45,13 +45,17 @@ class Scores:
 
 
 def score(
-    scripts: Mapping[str, Mapping[str, Any]], calls: Mapping[str, Mapping[str, Any] | None]
+    scripts: Mapping[str, Mapping[str, Any]],
+    calls: Mapping[str, Mapping[str, Any] | None],
+    people: Mapping[str, str] | None = None,
 ) -> Scores:
+    """`people` gives the employee ID for each employee number. Facts name a person by number,
+    and not every script lists it."""
     right: Counter[str] = Counter()
     expected: Counter[str] = Counter()
     misses = []
     for call_id, read in calls.items():
-        for detail, kind in _judged(scripts[call_id], read):
+        for detail, kind in _judged(scripts[call_id], read, people or {}):
             if kind != "check":
                 expected[detail] += 1
             if kind is None:
@@ -63,7 +67,7 @@ def score(
 
 
 def _judged(
-    script: Mapping[str, Any], read: Mapping[str, Any] | None
+    script: Mapping[str, Any], read: Mapping[str, Any] | None, people: Mapping[str, str]
 ) -> list[tuple[str, Kind | None]]:
     """Every detail that was expected or recorded, with what is wrong with it, or None."""
     judged: list[tuple[str, Kind | None]] = []
@@ -86,9 +90,11 @@ def _judged(
         if _ACCEPTS_ANYTHING in slot["accept"]:
             continue
         found = _values(facts, detail)
-        judged += [
-            (detail, None if _forms(value) & set(slot["accept"]) else "wrong") for value in found
-        ]
+        for value in found:
+            forms = _forms(value)
+            if detail == "principal":
+                forms |= _forms(people.get(str(value), value))
+            judged.append((detail, None if forms & set(slot["accept"]) else "wrong"))
         names = [form for form in slot["accept"] if detail != "service" or form not in workspaces]
         if detail == "scope":  # "four others" is five, so the accepted forms are not looked for
             times_said = int(any(_HEAD_COUNT.search(g["text"]) for g in script["opening"]))

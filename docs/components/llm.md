@@ -4,9 +4,9 @@ Every request to a model goes through `LLMPort`. Code: `deskagent/adapters/llm/`
 
 | Role | First, on Azure OpenAI | Backup, on Amazon Bedrock | Time for both | Kept for the backup |
 |---|---|---|---|---|
-| `conversation` | gpt-6-luna | Claude Haiku 5.5 | 4 s | 1.5 s |
+| `conversation` | gpt-6-luna | Claude Haiku 5.5 | 6.5 s | 1.5 s |
 | `triage` | gpt-6.1-terra | Claude Sonnet 5.5 | 6 s | 2.5 s |
-| `critic` | gpt-6.2-sol | Claude Opus 5.5 | 6 s | 3 s |
+| `critic` | gpt-6.2-sol | Claude Opus 5.5 | 10 s | 5 s |
 | `summary` | gpt-6-luna | Claude Haiku 5.5 | 6 s | 2 s |
 
 ## Using it from an agent
@@ -57,7 +57,7 @@ A prompt holds instructions only. A blank such as `{text}` stops the app.
 
 ## Setting up the clouds
 
-Set these for `live` or `deployed`. The app does not read a `.env` file, so export them. Offline needs none.
+Set these for `live` or `deployed`. Offline needs none. The app does not read a `.env` file by itself: copy `.env.example` to `.env`, fill it in, and put `--env-file .env` after `uv run`.
 
 | Variable | What it is |
 |---|---|
@@ -85,7 +85,7 @@ uv run python -m harness run --mode live --data .state/sample --labels .state/sa
 
 Offline runs answer from `evals/recordings`. A recording is found by a hash of the prompt, the reply's shape and the screened question, so it stops matching when any of them changes. The question is not kept. The model is not checked: an ordinary offline run uses every recording directly in that folder, whichever model answered, and the later line wins. Only the [openings command](#one-model-on-the-openings) keeps to one model. An answer that may hold a secret is not recorded.
 
-With no recording, a run goes on as if no model answered and counts it. See `not_recorded` in `summary.json`, and `models.json` in the run folder. Nothing is recorded yet.
+With no recording, a run goes on as if no model answered and counts it. See `not_recorded` in `summary.json`, and `models.json` in the run folder. So far the openings and one live run of the 40-call sample are recorded.
 
 ## One model on the openings
 
@@ -125,8 +125,10 @@ Then set `DESK_MODELS__ROLES__CRITIC__DEADLINE_SECONDS` and `..._FALLBACK_RESERV
 
 ## Limits
 
-- No live request has been made yet. The adapters are tested only against local stand-ins for both clouds.
-- The time limits are first guesses. Time kept for a backup is taken from the first model: the Critic's first one is stopped after 3 seconds.
+- The first model of Conversation, Triage and the Critic has answered real questions, on Azure. Summary has not, and Bedrock has not been tried.
+- **The first Conversation model is slow.** Of 353 timed openings, sent four at a time, half were answered within 3 seconds, 84% within 4 and 95% within 5. It now gets 5 seconds, so a caller can wait up to 6.5 when it fails and the backup is asked.
+- **The first Critic model needs up to 5 seconds.** Of 348 timed reviews, sent four at a time, 94% were answered within 3 seconds and all within 5. With 3 seconds, 4 of the 22 reviews in the first live sample got no answer.
+- The Triage and Summary limits are first guesses. So is all the time kept for backups: Bedrock has not been timed.
 - An unusual way of writing a secret into an incident can pass the screen, such as "password is correct horse", where an ordinary word follows "is" with no quotes. So can one split between two fields. This is accepted ([VOI-7](../adr/VOI-7-llm-adapter.md)): do not add a pattern for each new wording.
 - The check at startup shows that a key works now, not that it will last the run.
 - After `--recover`, `models.json` counts only the recovered part.

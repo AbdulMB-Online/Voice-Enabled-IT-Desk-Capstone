@@ -19,6 +19,15 @@ uv run python -m deskagent.cli check-config --mode offline --service-url http://
 
 It exits 0 when the configuration is valid and 2 with a `config error:` line when it is not.
 
+## Using a `.env` file
+
+```sh
+cp .env.example .env    # then fill it in. Git ignores .env
+uv run --env-file .env python -m deskagent.cli check-config
+```
+
+`.env.example` holds only what a live run needs. `env.example` lists every variable. Delete a line you do not fill in: a blank value is not the same as an unset one.
+
 ## Adding settings in your ticket
 
 1. Subclass `Section` in `settings.py` and add it as a field of `Settings`.
@@ -56,6 +65,10 @@ All under `notifier`. What they do: [notifier](notifier.md).
 | `backoff.base_seconds`, `cap_seconds` | 1, 300 | The longest wait before another try starts at the base, doubles, and stops at the cap |
 | `breaker.*` | as for the service | When to stop sending to ClickSend, and for how long |
 | `clicksend.history_pages` | 10 | Pages of the sent history to read before giving up |
+
+## Faults compared across calls
+
+The `signals` settings are listed in [signals](signals.md).
 
 ## Retries and the breaker
 

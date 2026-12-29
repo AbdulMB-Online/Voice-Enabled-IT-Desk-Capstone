@@ -6,7 +6,7 @@ import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
 from types import TracebackType
@@ -26,6 +26,7 @@ from deskagent.adapters.files import (
     write_traces,
 )
 from deskagent.adapters.files.atomic import replace_text
+from deskagent.adapters.files.possible_incidents import FilePossibleIncidents
 from deskagent.adapters.files.run_records import read_run
 from deskagent.adapters.live import (
     LiveCaller,
@@ -57,6 +58,7 @@ from deskagent.agents.identity import Identity
 from deskagent.agents.plugged_in import PluggedInTicket, PluggedInTriage
 from deskagent.agents.spoken_config import Spoken, load_spoken
 from deskagent.agents.summary import SummaryWriter, load_summary_config
+from deskagent.agents.symptom_sorter import SymptomSorter
 from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
@@ -93,6 +95,7 @@ from deskagent.orchestration.openings import read_openings
 from deskagent.orchestration.orchestrator import Orchestrator
 from deskagent.orchestration.queue_runner import QueueRunner, RunReport, refuse_worked_service
 from deskagent.orchestration.recovery import InterruptedCalls
+from deskagent.orchestration.signals import CallSignals, SymptomCodes
 from deskagent.orchestration.summaries import SummaryDrafter
 from deskagent.orchestration.team import AgentTeam, CallAgents, CallSetup
 from deskagent.policy.book import PolicyBook
@@ -116,6 +119,7 @@ from deskagent.settings import (
     CallSettings,
     ConfigError,
     Settings,
+    SignalSettings,
     ready_for_live_calls,
     secret_values,
 )
@@ -149,6 +153,8 @@ _CANNOT_ADD_MISSED = (
     "what the database missed could not be added to it, so no call was touched: use --recover "
     "again once it answers"
 )
+_logger = logging.getLogger(__name__)
+
 _STILL_MISSED = "what the database missed is in the run folder, in missed_history.jsonl"
 _REFUSED = "the database refused {count} of the entries in missed_history.jsonl"
 _NOT_EXPORTED = "the traces could not be exported when the run ended: they are in the database"
@@ -338,11 +344,11 @@ async def work_queue(
                 await _add_missed_before(backing, reopen_run(folder, info))
             else:
                 await refuse_worked_service(backing.service.queue, settings.calls.at_once)
-            async with _open_team(settings, backing, record_to) as (team, models, summaries):
-                kept, report = await _work_calls(
-                    settings, backing, team, folder, summaries, recover=recover
+            async with _open_team(settings, backing, record_to) as (team, models, after):
+                kept, report, signals = await _work_calls(
+                    settings, backing, team, folder, after, recover=recover
                 )
-            submission = await _keep_results(backing, kept, report, models)
+            submission = await _keep_results(backing, kept, report, models, signals)
         return await _end(backing, kept, report, submission, models)
 
 
@@ -362,19 +368,21 @@ async def work_live_call(
             backing = _with_one_call(backing, call_id)
             await refuse_worked_service(backing.service.queue, settings.calls.at_once)
             async with (
-                _open_team(settings, backing) as (team, models, summaries),
+                _open_team(settings, backing) as (team, models, after),
                 open_voice(settings) as voice,
             ):
                 live, caller = live_backing(settings, backing, voice)
                 context = CallContext(call_id=call_id, client=Agent.CONVERSATION)
                 await read_places(live.service.catalog, RequestContext(client=Agent.CONVERSATION))
                 try:
-                    kept, report = await _work_calls(
-                        settings, live, team, folder, summaries, recover=False
+                    # One call a run: there is never a second to compare it with.
+                    alone = replace(after, sorter=None)
+                    kept, report, signals = await _work_calls(
+                        settings, live, team, folder, alone, recover=False
                     )
                 finally:
                     await caller.leave(context)
-            submission = await _keep_results(backing, kept, report, models)
+            submission = await _keep_results(backing, kept, report, models, signals)
         return await _end(backing, kept, report, submission, models)
 
 
@@ -428,16 +436,27 @@ def live_backing(
     return replace(backing, service=service), caller
 
 
+@dataclass(frozen=True)
+class _AfterCall:
+    """The models asked about a call once it is closed. None leaves that work out."""
+
+    summaries: SummaryDrafter | None
+    sorter: SymptomCodes | None
+
+
 @asynccontextmanager
 async def _open_team(
     settings: Settings, backing: Backing, record_to: Path | None = None
-) -> AsyncIterator[tuple[DeskTeam, ModelReport, SummaryDrafter | None]]:
+) -> AsyncIterator[tuple[DeskTeam, ModelReport, _AfterCall]]:
     models = ModelReport(backing.stores.traces, backing.clock)
     async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
         team = DeskTeam(
             load_triage_config(), load_settings(), load_spoken(), load_critic_config(), llm
         )
-        yield team, models, summary_drafter(settings.calls, llm)
+        after = _AfterCall(
+            summary_drafter(settings.calls, llm), symptom_sorter(settings.signals, llm)
+        )
+        yield team, models, after
 
 
 async def _work_calls(
@@ -445,22 +464,27 @@ async def _work_calls(
     backing: Backing,
     team: AgentTeam,
     folder: Path,
-    summaries: SummaryDrafter | None,
+    after: _AfterCall,
     *,
     recover: bool,
-) -> tuple[RunFolder, RunReport]:
+) -> tuple[RunFolder, RunReport, CallSignals | None]:
     kept = (reopen_run if recover else create_run)(folder, _info(settings))
     kept.write_history(backing.persistence.history(finished=False))
     if backing.trace_file is not None:
         backing.trace_file.start(kept.traces)
     if backing.missed is not None:
         backing.missed.file.start(kept.missed_history)
-    runner = await make_runner(settings, backing, team, kept, summaries)
-    return kept, await runner.run(recover=recover)
+    signals = call_signals(settings.signals, backing, kept, after.sorter)
+    runner = await make_runner(settings, backing, team, kept, after.summaries, signals)
+    return kept, await runner.run(recover=recover), signals
 
 
 async def _keep_results(
-    backing: Backing, kept: RunFolder, report: RunReport, models: ModelReport
+    backing: Backing,
+    kept: RunFolder,
+    report: RunReport,
+    models: ModelReport,
+    signals: CallSignals | None,
 ) -> Path:
     """The result first: nothing about the history may cost a run its submission."""
     kept.write_model_use(models.use.as_dict())
@@ -468,6 +492,8 @@ async def _keep_results(
     await backing.notifier.finish()
     if backing.missed is not None:
         await _add_missed_after(backing.missed, backing.persistence)
+        if signals is not None:
+            await signals.refresh()
         await _export_traces(backing, kept)
     return submission
 
@@ -602,6 +628,33 @@ def _gateway(
     )
 
 
+def symptom_sorter(signals: SignalSettings, llm: LLMPort) -> SymptomCodes | None:
+    """None compares no faults across calls."""
+    if signals.mode == "off":
+        return None
+    return SymptomSorter(llm, load_triage_config())
+
+
+def call_signals(
+    settings: SignalSettings, backing: Backing, kept: RunFolder, sorter: SymptomCodes | None
+) -> CallSignals | None:
+    if sorter is None:
+        return None
+    try:
+        found = FilePossibleIncidents(kept.possible_incidents)
+    except StoreUnavailable:  # it only advises, so no run stops for it
+        _logger.warning("possible incidents cannot be written, so faults are not compared")
+        return None
+    return CallSignals(
+        sorter=sorter,
+        reader=backing.stores.records,
+        writer=backing.stores.record_writes,
+        found=found,
+        window=timedelta(hours=settings.window_hours),
+        minimum=settings.minimum_calls,
+    )
+
+
 def summary_drafter(calls: CallSettings, llm: LLMPort) -> SummaryDrafter | None:
     """None keeps every call summary as code wrote it."""
     return SummaryWriter(llm, load_summary_config()) if calls.model_summary else None
@@ -613,6 +666,7 @@ async def make_runner(
     team: AgentTeam,
     kept: RunFolder,
     summaries: SummaryDrafter | None = None,
+    signals: CallSignals | None = None,
 ) -> QueueRunner:
     service, stores = backing.service, backing.stores
     rules = load_rule_file()
@@ -637,6 +691,7 @@ async def make_runner(
         outage=backing.resilience.outage,
         wording=load_citation_wording(),
         summaries=summaries,
+        signals=signals,
         timer=SystemTimer(),
     )
     interrupted = InterruptedCalls(

@@ -73,6 +73,24 @@ class IncidentSignal(Contract):
     reference: Token | None = None
 
 
+class SignalledCall(Contract):
+    """One call behind a possible incident."""
+
+    call_id: CallId
+    started_at: NaiveDatetime
+    affected_count: Count  # never added up: two callers may be counting the same people
+    reference: Token | None = None
+
+
+class PossibleIncident(Contract):
+    """Calls whose signals look like one fault. A suggestion to the desk lead, and no more."""
+
+    service_id: ServiceId
+    site_id: SiteId
+    symptom_code: Token
+    calls: tuple[SignalledCall, ...]  # earliest first
+
+
 class JournalEntry(Contract):
     call_id: CallId
     key: Token
