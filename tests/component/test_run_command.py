@@ -31,7 +31,12 @@ def url(tmp_path: Path) -> Iterator[str]:
 
 
 @pytest.fixture
-def run(url: str, tmp_path: Path, restore_process_hooks: None) -> Callable[..., int]:
+def run(
+    url: str, tmp_path: Path, restore_process_hooks: None, monkeypatch: pytest.MonkeyPatch
+) -> Callable[..., int]:
+    """With no recorded answers, so what is recorded later cannot change these tests."""
+    monkeypatch.setenv("DESK_MODELS__RECORDINGS_FOLDER", str(tmp_path / "no_recordings"))
+
     def start(*more: str, folder: str = "run") -> int:
         where = ["--service-url", url, "--run-dir", str(tmp_path / folder)]
         return main(["run", "--mode", "offline", *where, *more])

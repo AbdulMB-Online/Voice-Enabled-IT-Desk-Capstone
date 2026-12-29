@@ -1,6 +1,6 @@
 {
   "compromise": {
-    "current": 2,
+    "current": 3,
     "versions": {
       "1": {
         "file": "compromise.v1.md",
@@ -9,6 +9,10 @@
       "2": {
         "file": "compromise.v2.md",
         "sha256": "95180c2aa7c169fc9b7b3fa0be6ded20880c4e0ddd229617df9a80c1359688e0"
+      },
+      "3": {
+        "file": "compromise.v3.md",
+        "sha256": "2db7712a3f2df0fae4dfcbe7cbfb6ff7ae211b341f509e7190aa4cf140efeb3f"
       }
     }
   },
@@ -31,11 +35,15 @@
     }
   },
   "review": {
-    "current": 1,
+    "current": 2,
     "versions": {
       "1": {
         "file": "review.v1.md",
         "sha256": "0d9a89ecacc9502ef753756e68a2a78411965626dadbe707b87fac93b02b7d44"
+      },
+      "2": {
+        "file": "review.v2.md",
+        "sha256": "024e5430b4401d7aa76e5837787c59bf0484f8f317259c34f1a9c1b3ac5ea034"
       }
     }
   },

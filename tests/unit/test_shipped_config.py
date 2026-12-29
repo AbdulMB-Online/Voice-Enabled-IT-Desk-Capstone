@@ -56,6 +56,13 @@ def test_shipped_config_gives_the_first_conversation_model_its_measured_time() -
     assert conversation.seconds_for(0) == 5
 
 
+def test_shipped_config_gives_the_first_critic_its_measured_time() -> None:
+    """Every one of 348 timed reviews was answered within 5 seconds (docs/components/llm.md)."""
+    critic = load_settings(mode=Mode.OFFLINE, service_url=URL).models.roles.critic
+
+    assert critic.seconds_for(0) == 5
+
+
 def test_shipped_config_stops_waiting_for_conversation_before_the_second_holding_phrase() -> None:
     settings = load_settings(mode=Mode.OFFLINE, service_url=URL)
     pace = settings.voice.pace

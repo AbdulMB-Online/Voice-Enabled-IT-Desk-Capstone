@@ -8,6 +8,7 @@ import pytest
 
 from deskagent.adapters.llm.prompt_book import PROMPTS_FOLDER, PromptBook, UnknownPrompt
 from deskagent.agents.caller_reading import PROMPT as READ_CALLER
+from deskagent.agents.critic import REVIEW_PROMPT
 from deskagent.agents.triage import COMPARE_PROMPT, COMPROMISE_PROMPT, SYMPTOM_PROMPT
 from deskagent.settings import ConfigError
 
@@ -81,7 +82,13 @@ def test_prompt_book_unknown_prompt_is_a_mistake_in_our_code(tmp_path: Path) -> 
 
 @pytest.mark.parametrize(
     ("name", "version"),
-    [(SYMPTOM_PROMPT, "2"), (COMPARE_PROMPT, "2"), (COMPROMISE_PROMPT, "2"), (READ_CALLER, "1")],
+    [
+        (SYMPTOM_PROMPT, "2"),
+        (COMPARE_PROMPT, "2"),
+        (COMPROMISE_PROMPT, "3"),
+        (READ_CALLER, "1"),
+        (REVIEW_PROMPT, "2"),
+    ],
 )
 def test_prompt_book_has_every_prompt_an_agent_asks_for(name: str, version: str) -> None:
     assert PromptBook.load(PROMPTS_FOLDER).get(name).version == version
