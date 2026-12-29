@@ -26,6 +26,15 @@
     "hang", "hold", "moment", "minute", "second", "one", "mute", "muted", "signal", "lost",
     "dropped", "person", "someone", "actually", "instead", "have", "had", "got"
   ],
+  "step_secrets": [
+    "password", "passwords", "pass word", "pass words", "passcode", "passcodes",
+    "passphrase", "passphrases", "pass phrase", "your pin", "the pin", "pin number",
+    "otp", "code", "codes", "your token", "secret", "secrets", "credentials", "your credential", "login details", "recovery key", "recovery keys",
+    "recovery phrase", "recovery words", "recovery answer", "backup key", "backup phrase",
+    "backup words", "security key", "security phrase", "security answer", "seed phrase",
+    "seed words"
+  ],
+  "step_harmless": ["error code", "error codes", "fault code", "fault codes"],
   "trouble_signs": [
     "keeps", "keep getting", "wont", "will not", "cannot", "stopped working", "not working",
     "isnt working", "doesnt work", "does not work", "crashes", "crashing", "crashed", "freezes",

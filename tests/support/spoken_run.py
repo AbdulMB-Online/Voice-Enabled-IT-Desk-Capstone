@@ -18,6 +18,7 @@ from deskagent.agents.talking import TalkingConversation
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.bootstrap import Backing, make_runner, open_backing
 from deskagent.contracts import Agent
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.orchestration.team import CallAgents, CallSetup
 from deskagent.ports import LLMPort
 from deskagent.settings import Settings, load_settings
@@ -43,6 +44,7 @@ async def work_all(
                 load_conversation_settings(),
                 load_spoken(),
                 load_triage_config().security,
+                load_injection_signs(),
             ),
             identity=Identity(ports_for(Agent.IDENTITY)),
             triage=PluggedInTriage(ports_for(Agent.TRIAGE), llm, load_triage_config(), setup.book),

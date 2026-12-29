@@ -22,6 +22,8 @@ GOOD = {
     "app_reply_words": ["Mute"],
     "trouble_signs": ["Keeps"],
     "reply_words": ["Sat"],
+    "step_secrets": ["Your PIN"],
+    "step_harmless": ["Error Code"],
 }
 
 
@@ -44,6 +46,8 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         app_reply_words=frozenset({"mute"}),
         trouble_signs=frozenset({"keeps"}),
         reply_words=frozenset({"the", "sat"}),
+        step_secrets=frozenset({"your pin"}),
+        step_harmless=frozenset({"error code"}),
     )
 
 
@@ -58,6 +62,9 @@ def test_conversation_config_good_file_is_loaded_in_lower_case(tmp_path: Path) -
         {"trouble_signs": []},
         {"app_reply_words": [""]},
         {"app_reply_words": []},
+        {"step_secrets": [""]},
+        {"step_secrets": []},
+        {"step_harmless": [""]},
         {"minimum_level_similarity": 0},
         {"minimum_alignment": 2},
         {"ticket_prefix": " "},

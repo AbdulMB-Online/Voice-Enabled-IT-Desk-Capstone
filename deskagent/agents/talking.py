@@ -6,6 +6,7 @@ from deskagent.agents.conversation import Conversation
 from deskagent.agents.getting_details import DetailGetter
 from deskagent.agents.replies import gone
 from deskagent.agents.spoken_config import Spoken
+from deskagent.agents.trying_steps import StepGiver
 from deskagent.agents.wording import Wording
 from deskagent.contracts import (
     Agent,
@@ -21,6 +22,7 @@ from deskagent.contracts import (
 )
 from deskagent.domain.conversation.config import ConversationSettings
 from deskagent.domain.triage.security import SecuritySigns
+from deskagent.guardrails.injection import InjectionSigns
 from deskagent.ports import AgentPorts, LLMPort
 
 
@@ -32,6 +34,7 @@ class TalkingConversation:
         settings: ConversationSettings,
         spoken: Spoken,
         signs: SecuritySigns,
+        injection: InjectionSigns,
     ) -> None:
         self._reader = reader = Conversation.for_call(ports, llm, settings)
         self._line = ports.line
@@ -39,6 +42,7 @@ class TalkingConversation:
         asker = Asker(ports.line, wording, signs, settings.app_reply_words)
         self._details = DetailGetter(ports, reader, wording, asker)
         self._writes = WriteAsker(reader, wording, asker)
+        self._steps = StepGiver(ports, reader, wording, asker, llm, settings, injection)
 
     async def open(self, opening: CallOpening) -> CallFacts:
         context = CallContext(call_id=opening.call_id, client=Agent.CONVERSATION)
@@ -49,7 +53,7 @@ class TalkingConversation:
             return await self._details.get(goal, facts)
         if isinstance(goal, AgreeToWrite):
             return await self._writes.agree(goal, facts)
-        return GoalResult(end=GoalEnd.GAVE_UP, facts=facts)
+        return await self._steps.give(goal, facts)
 
     async def finish(self, ending: CallEnding, facts: CallFacts) -> None:
         context = CallContext(call_id=facts.call_id, client=Agent.CONVERSATION)

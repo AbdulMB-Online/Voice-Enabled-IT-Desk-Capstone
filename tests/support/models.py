@@ -3,13 +3,14 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from deskagent.adapters.clock import FixedClock
 from deskagent.adapters.llm.fallback import Candidate, FallbackLLM, RolePlan
 from deskagent.adapters.llm.prompt_book import Prompt, PromptBook
 from deskagent.adapters.llm.provider import ModelAnswer, ModelRequest
-from deskagent.adapters.llm.recordings import Recorder
+from deskagent.adapters.llm.recordings import RecordedLLM, Recorder, load_recordings
 from deskagent.adapters.llm.requests import RequestBook
 from deskagent.adapters.memory import MemoryStores
 from deskagent.contracts import (
@@ -29,6 +30,7 @@ from deskagent.settings import BackoffSettings, BreakerRules, CooldownSettings
 from support.resilience import Heard
 from support.timing import ManualTimer, ScriptedChance
 
+RECORDINGS = Path(__file__).resolve().parents[2] / "evals" / "recordings"
 CTX = CallContext(call_id=CallId("CALL-APP"), client=Agent.CRITIC)
 PROMPT = Prompt(name="review", version="3", sha256="f" * 64, text="Review the write.")
 NOW = datetime(2026, 7, 13, 9, 0)
@@ -62,6 +64,12 @@ class ScriptedProvider:
         if isinstance(outcome, Exception):
             raise outcome
         return ModelAnswer(text=str(outcome), input_tokens=10, output_tokens=2)
+
+
+def recorded_answers() -> RecordedLLM:
+    """What real models once answered, from the shipped recordings."""
+    report = ModelReport(MemoryStores().ports().traces, FixedClock(NOW))
+    return RecordedLLM(RequestBook(PromptBook.load()), load_recordings(RECORDINGS), report)
 
 
 @dataclass

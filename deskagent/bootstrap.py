@@ -77,6 +77,7 @@ from deskagent.domain.triage.config import TriageConfig
 from deskagent.graph.overlay import Overlays
 from deskagent.graph.read_through import read_through
 from deskagent.guardrails.gateway import GuardGateway
+from deskagent.guardrails.injection import InjectionSigns
 from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.notifier.names import names_of
 from deskagent.notifier.notifier import Notifier
@@ -294,12 +295,14 @@ class DeskTeam:
         conversation: ConversationSettings,
         spoken: Spoken,
         critic: CriticConfig,
+        injection: InjectionSigns,
         llm: LLMPort,
     ) -> None:
         self._triage = triage
         self._conversation = conversation
         self._spoken = spoken
         self._critic = critic
+        self._injection = injection
         self._llm = llm
 
     def for_call(self, setup: CallSetup) -> CallAgents:
@@ -311,6 +314,7 @@ class DeskTeam:
                 self._conversation,
                 self._spoken,
                 self._triage.security,  # the words Triage looks for, so there is one list
+                self._injection,  # and the words the gateway looks for
             ),
             identity=Identity(ports_for(Agent.IDENTITY)),
             triage=PluggedInTriage(ports_for(Agent.TRIAGE), self._llm, self._triage, book),
@@ -451,7 +455,12 @@ async def _open_team(
     models = ModelReport(backing.stores.traces, backing.clock)
     async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
         team = DeskTeam(
-            load_triage_config(), load_settings(), load_spoken(), load_critic_config(), llm
+            load_triage_config(),
+            load_settings(),
+            load_spoken(),
+            load_critic_config(),
+            load_injection_signs(),
+            llm,
         )
         after = _AfterCall(
             summary_drafter(settings.calls, llm), symptom_sorter(settings.signals, llm)
