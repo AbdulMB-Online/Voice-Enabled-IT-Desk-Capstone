@@ -42,6 +42,7 @@ A symptom and "did it work before" are not read back. A device is `UNRESOLVED`. 
 |---|---|
 | Says a clear yes, without interrupting | `REACHED`, with a `Confirmation` |
 | Says no, at any point | `DECLINED` |
+| Says it is still broken, when asked to record a fix | `DECLINED` with the attempt `STILL_FAILING`, and the steps go on |
 | Changes a detail, with or without a yes | `CHANGED`. The new value is only heard, so Triage has it read back |
 | Says it is not the right one | Asked once which one it should be, then `CHANGED`, or `DECLINED` if they name no other. A ticket that was found by its workspace is asked for by workspace |
 | Is unclear | Asked once more in plainer words, then `GAVE_UP`: nothing is written and a person follows up |
@@ -81,8 +82,8 @@ Before any step is said, every step of the article is checked. The result is `GA
 | Says it still fails, or a plain no | `STILL_FAILING` |
 | Says only "okay", "done" or "one moment" | Asked whether it works now. The first time costs no try |
 | Is unclear, or only partly better | Asked once more, then `NO_ANSWER`, and Triage hands off |
-| Cannot do the step | The step is said once more, then `NO_ANSWER` |
-| Does not want to | `NO_ANSWER` |
+| Cannot do the step | The step is said once more, then `COULD_NOT_TRY` |
+| Does not want to | `COULD_NOT_TRY` |
 | Speaks over the step | Never a result. A change is taken, otherwise the step is said again |
 | Changes the head count, place or service | `CHANGED`, and Triage decides again. "My colleague has it too", with no number, clears the count, so Triage asks for it |
 

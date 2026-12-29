@@ -9,6 +9,7 @@ from deskagent.domain.conversation.step_result import (
     against_a_fix,
     how_it_went,
     others_have_it,
+    says_it_fails,
 )
 
 SERVICE = frozenset({"huddle", "meetings"})
@@ -59,6 +60,10 @@ def test_how_it_went_plain_success_is_fixed(text: str) -> None:
         "it's not",
         "that didn't do it",
         "that hasn't done the trick",
+        "it's not solved",
+        "it stopped working again",
+        "it's happening again",
+        "no it isn't sorted",
     ],
 )
 def test_how_it_went_plain_failure_is_still_failing(text: str) -> None:
@@ -127,6 +132,7 @@ def test_how_it_went_nothing_about_the_problem_is_not_an_answer(text: str) -> No
         "a bit better",
         "I think so",
         "I'm not sure",
+        "I'm not sure it works",
         "yes it still fails",
         "no it works now",
         "it seems to work",
@@ -139,6 +145,13 @@ def test_how_it_went_nothing_about_the_problem_is_not_an_answer(text: str) -> No
         "sorry, does it work",
         "no longer broken",
         "it's not broken any more",
+        "the error is not happening again",
+        "it hasn't happened again",
+        "it hasn't stopped working",
+        "it has not gone wrong again",
+        "it no longer keeps dropping",
+        "I'm not getting the same error",
+        "there's no error happening again",
         "yes please",
         "yes that's fine",
         "perfect",
@@ -235,3 +248,47 @@ def test_others_have_it_more_people_are_found(text: str) -> None:
 )
 def test_others_have_it_the_caller_alone_is_not(text: str) -> None:
     assert not others_have_it([(heard(text),)])
+
+
+@pytest.mark.parametrize(
+    ("text", "fails"),
+    [
+        ("no, it's still broken", True),
+        ("it isn't solved", True),
+        ("still doing it", True),
+        ("no, it came back", True),
+        ("no, the problem's back", True),
+        ("no, it's back to normal", False),
+        ("it's back", False),
+        ("no, it's back, it's not working", True),
+        ("no, the error is not happening again", False),
+        ("no, it's back, but I do not want to do any more steps", False),
+        ("no, it's back and I can't do that", False),
+        ("no, it's still broken and I don't want to try more", False),
+        ("no, it came back, it works now", False),
+        ("no, I think it's back", False),
+        ("no, it's back and I still don't want to do more", False),
+        ("no, it's back, please stop", False),
+        ("no, it's still broken, get me a person", False),
+        ("no, it's still broken, no more steps", False),
+        ("no, it stopped working again", True),
+        ("no", False),
+        ("no, leave it", False),
+        ("yes", False),
+        ("I'm not sure it works", False),
+    ],
+)
+def test_says_it_fails_needs_more_than_a_bare_no(text: str, fails: bool) -> None:
+    assert says_it_fails([(heard(text),)]) is fails
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        (("no, it's back",), ("I'd rather not do any more",)),
+        (("no, it's back", "yes, it's back"),),
+    ],
+    ids=["refused in a second breath", "guesses that disagree"],
+)
+def test_says_it_fails_hears_the_whole_reply(said: tuple[tuple[str, ...], ...]) -> None:
+    assert not says_it_fails([tuple(heard(guess) for guess in guesses) for guesses in said])

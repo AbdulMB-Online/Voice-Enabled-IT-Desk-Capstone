@@ -231,7 +231,8 @@ def own_codes(
     action: dict[str, Any], need: dict[str, Any] | None = None, **held: Any
 ) -> tuple[CriticCode, ...]:
     results = held.pop("results", ("still_failing", "fixed"))
-    asked = review(action, {**OWN_NEED, **(need or {})}, steps=tried(*results))
+    steps = held.pop("steps", tried(*results))
+    asked = review(action, {**OWN_NEED, **(need or {})}, steps=steps)
     write = asked.proposal.action
     assert isinstance(write, TicketAction)
     records = ProblemRecords(
@@ -275,6 +276,26 @@ def test_own_problem_that_was_not_fixed_passes() -> None:
     assert own_codes(NOT_FIXED, results=NOTHING_WORKED) == ()
 
 
+@pytest.mark.parametrize(
+    "results", [("could_not_try",), ("still_failing", "could_not_try")], ids=["first", "later"]
+)
+def test_own_problem_with_a_step_that_could_not_be_tried_passes(results: tuple[str, ...]) -> None:
+    assert own_codes(NOT_FIXED, results=results) == ()
+
+
+def test_own_problem_goes_by_the_last_result_of_a_step() -> None:
+    """The first step seemed to fix it, did not, and the second one did."""
+    corrected = tried("fixed") + tried("still_failing", "fixed")
+
+    assert own_codes(FIXED, steps=corrected) == ()
+
+
+def test_own_problem_that_came_back_is_not_solved() -> None:
+    corrected = tried("fixed") + tried("still_failing")
+
+    assert own_codes(FIXED, steps=corrected) == (CriticCode.MISSING_EVIDENCE,)
+
+
 def test_own_problem_with_no_article_passes() -> None:
     assert own_codes({**NOT_FIXED, "article_id": None}, results=(), article=None) == ()
 
@@ -315,9 +336,19 @@ def test_own_problem_must_be_the_callers_alone(need: dict[str, Any], code: Criti
         (FIXED, ()),
         (NOT_FIXED, ("still_failing", "fixed")),
         (NOT_FIXED, ("still_failing", "no_answer")),
+        (FIXED, ("could_not_try",)),
+        (NOT_FIXED, ("could_not_try", "still_failing")),
         (NOT_FIXED, ()),
     ],
-    ids=["not-fixed", "nothing-tried", "was-fixed", "no-answer", "nothing-tried-open"],
+    ids=[
+        "not-fixed",
+        "nothing-tried",
+        "was-fixed",
+        "no-answer",
+        "not-tried",
+        "went-on",
+        "nothing-tried-open",
+    ],
 )
 def test_own_problem_must_match_what_the_steps_did(
     action: dict[str, Any], results: tuple[str, ...]

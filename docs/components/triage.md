@@ -76,12 +76,13 @@ An access fault on a named workspace the caller never held, or that its owner re
 1. **An open incident ticket** of the caller's for the workspace they named, or else the service, gets a note. Two or more hand off, and so does any other open ticket of any type on the same workspace or service, because the Critic would refuse the note. A named workspace with a ticket only on its service hands off, because the Critic would refuse both a note and a second ticket.
 2. **The laptop.** The only one on record, or else the one the caller identifies. Triage asks `NeedMore(DEVICE)` and matches `unresolved` words against their own devices. A reply counts only when every word besides the laptop's name is known to be harmless or a fault. "Using", "on" and "this is" must come right before the name, so "I am using this one" settles nothing. Still unclear hands off.
 3. **The article.** Current ones for the service whose condition line the laptop meets (`domain/triage/articles.py`), then the symptom, compared as for incidents.
-4. **One step at a time,** as `NeedMore` with a `StepWanted`. `decide` takes the answers in `tried`.
+4. **One step at a time,** as `NeedMore` with a `StepWanted`. `decide` takes the answers in `tried`, where the last one for a step counts.
 
 | What happened | Decision |
 |---|---|
 | A step fixed it | `resolved_self_help`: a resolved ticket for `GRP-DESK` (`desk_group`) with the article |
 | Every step failed, or no article fits | `route_specialist`: an open ticket for the service's group |
+| A step the caller could not or would not do | The same, with no more steps |
 | No answer to a step | A handoff with `NO_RESPONSE` |
 | Two articles fit, or a symptom or condition line cannot be read | A handoff with `CANNOT_DECIDE` |
 | The model failed | A handoff with `DEPENDENCY_DOWN` |

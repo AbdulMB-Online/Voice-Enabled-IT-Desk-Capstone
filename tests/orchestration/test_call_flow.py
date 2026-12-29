@@ -1057,6 +1057,70 @@ async def test_call_the_critic_sees_only_the_steps_tried_for_the_need_under_revi
     ] == [[AttemptResult.FIXED], [AttemptResult.STILL_FAILING]]
 
 
+SOLVED = TicketAction(
+    type=TicketType.INCIDENT,
+    requester_id=ANA,
+    subject_id="SVC-1",
+    assignee_group="GRP-PLATFORM",  # the small world has no desk group
+    state="resolved_first_contact",
+    article_id="KB-1",
+)
+STEP_2 = STEP.model_copy(update={"wanted": StepWanted(article_id="KB-1", step=2)})
+WORKED = ends(GoalEnd.REACHED, attempt=AttemptResult.FIXED)
+
+
+def still_broken(goal: Goal, facts: CallFacts) -> GoalResult:
+    update = {"attempt": AttemptResult.STILL_FAILING}
+    return declined(goal, facts).model_copy(update=update)
+
+
+async def test_call_a_fix_that_did_not_last_goes_back_to_triage_as_a_failed_step() -> None:
+    test = CallTest(decisions=[STEP, proceed(SOLVED), proceed(None)], steps=[WORKED, still_broken])
+
+    await test.work()
+
+    results = [AttemptResult.FIXED, AttemptResult.STILL_FAILING]
+    asked = test.triage.requests[-1]
+    assert (asked.declined, asked.tried) == (
+        False,
+        tuple(StepTried(article_id="KB-1", step=1, result=result) for result in results),
+    )
+
+
+async def test_call_a_fix_that_did_not_last_is_in_the_step_log() -> None:
+    test = CallTest(
+        decisions=[STEP, proceed(SOLVED), proceed()], steps=[WORKED, still_broken, None]
+    )
+
+    await test.work()
+
+    (seen,) = test.critic.reviewed
+    assert [step.detail.test for step in seen.steps if step.detail.kind is StepKind.INSTRUCT] == [
+        AttemptResult.FIXED,
+        AttemptResult.STILL_FAILING,
+    ]
+
+
+async def test_call_a_later_step_that_fixes_it_may_still_be_recorded() -> None:
+    test = CallTest(
+        facts=the_facts({"service": detail("SVC-1")}),
+        decisions=[STEP, proceed(SOLVED), STEP_2, proceed(SOLVED)],
+        steps=[WORKED, still_broken, WORKED, None],
+    )
+
+    await test.work()
+
+    assert [kind for kind, _ in test.writes] == ["ticket"]
+
+
+async def test_call_a_failed_step_nobody_said_was_fixed_is_not_believed() -> None:
+    test = CallTest(decisions=[proceed(SOLVED)], steps=[still_broken])
+
+    await test.work()
+
+    assert test.writes == [FOLLOW_UP]
+
+
 async def test_call_the_handoff_step_names_its_actor() -> None:
     test = CallTest(decisions=[handoff()])
 

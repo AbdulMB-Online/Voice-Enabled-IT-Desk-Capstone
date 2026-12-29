@@ -2,11 +2,12 @@
 
 from deskagent.agents.asking import Asker, Stopped
 from deskagent.agents.conversation import Conversation
-from deskagent.agents.replies import consent_in, digits_in, interrupted
+from deskagent.agents.replies import consent_in, digits_in, guesses_in, interrupted
 from deskagent.agents.wording import Wording
 from deskagent.contracts import (
     Agent,
     AgreeToWrite,
+    AttemptResult,
     CallContext,
     CallFacts,
     ConfirmableWrite,
@@ -18,9 +19,11 @@ from deskagent.contracts import (
     ReportAction,
     Slot,
     TicketAction,
+    TicketState,
 )
 from deskagent.domain.conversation.consent import About, Consent
 from deskagent.domain.conversation.filling import cleared, detail_of
+from deskagent.domain.conversation.step_result import says_it_fails
 
 
 class WriteAsker:
@@ -49,6 +52,8 @@ class WriteAsker:
                 return _answered(goal, facts, agreed=False, turn=told.turn)
 
         async def names_a_change(said: HeardReply) -> bool:
+            if _came_back(goal, said):
+                return True
             slots = _in_the_record(goal.action)
             return any([await self._reader.names_a_value(context, facts, s, said) for s in slots])
 
@@ -57,6 +62,13 @@ class WriteAsker:
             reply = await self._asker.ask(
                 turn, about=goal.action, answers=names_a_change, yes_or_no=About.WRITE
             )
+            if _came_back(goal, reply):
+                changed = await self._changed(context, goal, facts, reply)
+                if changed != facts:
+                    return GoalResult(end=GoalEnd.CHANGED, facts=changed)
+                failing = {"attempt": AttemptResult.STILL_FAILING}
+                no = _answered(goal, facts, agreed=False, turn=reply.turn)
+                return no.model_copy(update=failing)
             said = consent_in(reply, About.WRITE, turn.say)
             if said in (Consent.YES, Consent.NO):
                 return _answered(goal, facts, agreed=said is Consent.YES, turn=reply.turn)
@@ -125,6 +137,15 @@ def _in_the_record(action: ConfirmableWrite) -> tuple[Slot, ...]:
     if isinstance(action, ReportAction):
         return (Slot.SERVICE, Slot.LOCATION, Slot.SCOPE, Slot.DEADLINE)
     return (Slot.SERVICE, Slot.LOCATION, Slot.SCOPE)
+
+
+def _came_back(goal: AgreeToWrite, reply: HeardReply) -> bool:
+    """Whether "I can record that the problem is solved" was told that it is not."""
+    action = goal.action
+    solved = isinstance(action, TicketAction) and (
+        action.state is TicketState.RESOLVED_FIRST_CONTACT
+    )
+    return solved and says_it_fails(guesses_in(reply))
 
 
 def _answered(goal: AgreeToWrite, facts: CallFacts, *, agreed: bool, turn: int) -> GoalResult:
