@@ -60,6 +60,15 @@
       }
     }
   },
+  "step_result": {
+    "current": 1,
+    "versions": {
+      "1": {
+        "file": "step_result.v1.md",
+        "sha256": "3268799b8f2c7ac05ec67406bd813d500dd59d33292e1d0105900bb3e6b427aa"
+      }
+    }
+  },
   "summary": {
     "current": 1,
     "versions": {

@@ -46,6 +46,7 @@ from deskagent.contracts import (
     Slot,
     TriageRequest,
 )
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.ports import (
     Blocked,
     ConversationAgent,
@@ -85,6 +86,7 @@ CONVERSATIONS: dict[str, Callable[[GuardedWorld], ConversationAgent]] = {
         load_settings(),
         load_spoken(),
         load_triage_config().security,
+        load_injection_signs(),
     ),
     "scripted": lambda world: ScriptedConversation(world.ports(Agent.CONVERSATION), FACTS),
 }

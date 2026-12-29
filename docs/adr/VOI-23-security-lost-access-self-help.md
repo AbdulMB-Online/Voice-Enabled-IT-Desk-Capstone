@@ -4,7 +4,7 @@
 
 **Context:** Three kinds of call were still undecided: a suspected compromise or a credential reset, lost access, and a problem only the caller has.
 
-**Delivery:** three pull requests, in this order: security and resets, lost access, self-help. All three are built. In self-help, Conversation still has to speak a step (`TryStep`).
+**Delivery:** three pull requests, in this order: security and resets, lost access, self-help. All three are built. Conversation speaks the steps ([VOI-23, speaking steps](VOI-23-speaking-steps.md)).
 
 ## Security and resets
 

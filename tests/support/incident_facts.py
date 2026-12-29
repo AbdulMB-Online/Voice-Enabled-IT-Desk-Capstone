@@ -68,6 +68,9 @@ class AnswerKey:
             for found in DATASET["articles"].values()
         }
 
+    def knows(self, text: str) -> bool:
+        return text in self._codes
+
     async def complete(
         self,
         context: CallContext,

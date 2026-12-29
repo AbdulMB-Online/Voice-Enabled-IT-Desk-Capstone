@@ -86,7 +86,7 @@ An access fault on a named workspace the caller never held, or that its owner re
 | Two articles fit, or a symptom or condition line cannot be read | A handoff with `CANNOT_DECIDE` |
 | The model failed | A handoff with `DEPENDENCY_DOWN` |
 
-Conversation cannot speak a step yet, so on a whole call these still hand off.
+Conversation gives the step and hears how it went ([conversation.md](conversation.md)).
 
 ## What a refusal looks like
 

@@ -12,7 +12,9 @@ from support.models import CTX
 from deskagent.adapters.llm.prompt_book import PromptBook
 from deskagent.agents.critic import REVIEW_PROMPT
 from deskagent.agents.triage import COMPARE_PROMPT, COMPROMISE_PROMPT, SYMPTOM_PROMPT
+from deskagent.agents.trying_steps import STEP_PROMPT
 from deskagent.contracts import ModelRole, RedactedText
+from deskagent.domain.conversation.step_question import StepQuestion, StepReply
 from deskagent.domain.critic.case import WriteCase
 from deskagent.domain.critic.question import (
     ArticleText,
@@ -39,14 +41,16 @@ QUESTIONS: dict[str, Any] = {
     SYMPTOM_PROMPT: lambda text: (SymptomQuestion(text=text, codes=("other",)), SymptomReply),
     COMPARE_PROMPT: lambda text: (SymptomPair(caller=text, incident=text), SameSymptomReply),
     COMPROMISE_PROMPT: lambda text: (SecurityQuestion(text=text), SecurityReply),
+    STEP_PROMPT: lambda text: (StepQuestion(service="Mail", step=text, guesses=()), StepReply),
 }
+ANSWERS = {SYMPTOM_PROMPT: {"code": "other"}, STEP_PROMPT: {"answer": "unclear"}}
 
 
 async def sent(cloud: str, prompt: str, text: str) -> tuple[str, dict[str, Any], str]:
     """The instructions, the data and the whole body as the cloud received them."""
     connect, says = CLOUDS[cloud]
     data, reply = QUESTIONS[prompt](RedactedText(text))
-    answer = {"code": "other"} if prompt == SYMPTOM_PROMPT else {"answer": "unsure"}
+    answer = ANSWERS.get(prompt, {"answer": "unsure"})
     with broken_service(as_json(200, says(json.dumps(answer)))) as server:
         async with connect(server.url) as provider:
             llm = with_fallback(provider, PromptBook.load(), ModelRole.TRIAGE)

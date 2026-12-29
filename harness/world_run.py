@@ -22,6 +22,7 @@ from deskagent.agents.spoken_config import load_spoken
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.bootstrap import DeskTeam, make_runner, open_backing, summary_drafter
 from deskagent.contracts import RunInfo
+from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.ports import LLMPort
 from deskagent.settings import Settings, load_settings
 from harness.faults import FaultyDatabase
@@ -84,6 +85,7 @@ async def _work(url: str, run_dir: Path, llm: LLMPort, quick: bool, database: bo
         load_conversation_settings(),
         load_spoken(),
         load_critic_config(),
+        load_injection_signs(),
         llm,
     )
     info = RunInfo(service_url=url, mode=settings.mode.value, stand_ins=())

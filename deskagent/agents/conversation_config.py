@@ -32,6 +32,8 @@ class _File(Contract):
     app_reply_words: frozenset[str] = Field(min_length=1)
     trouble_signs: frozenset[str] = Field(min_length=1)
     reply_words: frozenset[str]
+    step_secrets: frozenset[str] = Field(min_length=1)
+    step_harmless: frozenset[str]
 
     @field_validator("ticket_prefix")
     @classmethod
@@ -40,7 +42,14 @@ class _File(Contract):
             raise ValueError("blank")
         return value
 
-    @field_validator("filler_words", "app_reply_words", "trouble_signs", "reply_words")
+    @field_validator(
+        "filler_words",
+        "app_reply_words",
+        "trouble_signs",
+        "reply_words",
+        "step_secrets",
+        "step_harmless",
+    )
     @classmethod
     def _none_blank(cls, values: frozenset[str]) -> frozenset[str]:
         if any(not value.strip() for value in values):
@@ -80,4 +89,6 @@ def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
         app_reply_words=frozenset(word.lower() for word in file.app_reply_words),
         trouble_signs=frozenset(sign.lower() for sign in file.trouble_signs),
         reply_words=filler | {word.lower() for word in file.reply_words},
+        step_secrets=frozenset(secret.lower() for secret in file.step_secrets),
+        step_harmless=frozenset(phrase.lower() for phrase in file.step_harmless),
     )
