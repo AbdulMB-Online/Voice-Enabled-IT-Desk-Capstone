@@ -5,7 +5,8 @@ What a call's submission entry says and quotes. Decisions: [VOI-24](../adr/VOI-2
 ## Citations
 
 - Every need on the call is cited: its rules, the incident it was linked to and the article it used.
-- Incident and article text passes the secret screen before it is quoted. Incidents and articles are read together, within `calls.quote_seconds`, so a slow service cannot hold back the goodbye.
+- An incident or article is quoted only if the secret screen leaves all of it unchanged, and it does not both name a credential and hold anything shaped like a value (letters mixed with digits or signs). A record ID is not one. This covers a value on another line from the word that names it.
+- Incidents and articles are read together, within `calls.quote_seconds`, so a slow service cannot hold back the goodbye.
 - A policy quote is the rule's quote in `config/policy_rules.json`, checked against the text in force. An incident is quoted by its title or summary, an article by a line of its text.
 - A handoff with no rule cites one only for denied or unavailable verification and for no answer (`config/citations.json`).
 - A source that cannot be read, or a changed section, drops that quote and changes nothing else.

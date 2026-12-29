@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from deskagent.guardrails.model_input import SecretNotIsolated, screen_model_input
+from deskagent.guardrails.model_input import SecretNotIsolated, safe_to_quote, screen_model_input
 
 DATASET = Path(__file__).resolve().parents[2] / "data" / "build" / "dataset.json"
 
@@ -148,3 +148,7 @@ def test_model_input_leaves_every_build_set_incident_and_article_as_it_is() -> N
     texts = [value for record in records for value in record.values() if isinstance(value, str)]
 
     assert [text for text in texts if screen_model_input(text) != text] == []
+
+
+def test_safe_to_quote_text_the_screen_refuses_is_false() -> None:
+    assert not safe_to_quote("-----BEGIN PRIVATE KEY-----")

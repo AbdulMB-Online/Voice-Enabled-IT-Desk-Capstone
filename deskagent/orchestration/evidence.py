@@ -8,7 +8,6 @@ from typing import TypeVar
 from deskagent.contracts import Agent, CallContext, CallId
 from deskagent.domain.call.citations import Sources, articles_behind, incidents_behind
 from deskagent.domain.call.report import NeedResult
-from deskagent.guardrails.model_input import SecretNotIsolated, screen_model_input
 from deskagent.ports import AgentPorts
 
 RecordT = TypeVar("RecordT")
@@ -32,13 +31,6 @@ async def read_sources(
         incidents={ref: found for ref, found in zip(refs, incidents, strict=True) if found},
         articles={ref: found for ref, found in zip(ids, articles, strict=True) if found},
     )
-
-
-def safe_to_quote(text: str) -> bool:
-    try:
-        return screen_model_input(text) == text
-    except SecretNotIsolated:
-        return False
 
 
 async def _read(record: Awaitable[RecordT], call_id: CallId, seconds: float) -> RecordT | None:

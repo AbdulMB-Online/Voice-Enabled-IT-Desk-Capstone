@@ -19,7 +19,7 @@ from deskagent.contracts import (
 )
 from deskagent.domain.call.citations import Sources, articles_behind, citations, incidents_behind
 from deskagent.domain.call.report import NeedResult
-from deskagent.orchestration.evidence import safe_to_quote
+from deskagent.guardrails.model_input import safe_to_quote
 
 WORDING = load_citation_wording()
 INCIDENT = Incident(
@@ -161,3 +161,29 @@ def test_citations_of_a_source_holding_a_secret_are_left_out() -> None:
     result = _result(outcome=Outcome.LINK_INCIDENT, reference="INC-100")
 
     assert _cite(result, sources=Sources(incidents={"INC-100": leaky}, articles={})) == ()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your temporary password is below.\nFalcon88! Use it once at first sign-in",
+        "Falcon88! Use it once at first sign-in\nThis is the temporary password.",
+    ],
+    ids=["cue_before", "cue_after"],
+)
+def test_citations_of_a_record_naming_a_secret_elsewhere_are_left_out(text: str) -> None:
+    leaky = ARTICLE.model_copy(update={"text": text})
+    result = _result(outcome=Outcome.RESOLVED_SELF_HELP, article_id="KB-8381")
+
+    assert _cite(result, sources=Sources(incidents={}, articles={"KB-8381": leaky})) == ()
+
+
+def test_citations_of_a_record_about_passwords_with_no_value_are_given() -> None:
+    text = (
+        "Applies to: laptops on the Classic image.\n"
+        "Ask the caller to sign in with their password, as KB-8381 says."
+    )
+    plain = ARTICLE.model_copy(update={"text": text})
+    result = _result(outcome=Outcome.RESOLVED_SELF_HELP, article_id="KB-8381")
+
+    assert len(_cite(result, sources=Sources(incidents={}, articles={"KB-8381": plain}))) == 1

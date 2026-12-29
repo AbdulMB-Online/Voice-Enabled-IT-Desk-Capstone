@@ -40,9 +40,10 @@ from deskagent.domain.call.report import (
 from deskagent.domain.call.summary import log_lines, named_tickets, template_details
 from deskagent.graph.overlay import CallOverlay, Overlays
 from deskagent.guardrails.gateway import GuardedCall, GuardGateway
+from deskagent.guardrails.model_input import safe_to_quote
 from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.call_work import CallCannotGoOn, CallWork, OpenCall, reason_for
-from deskagent.orchestration.evidence import read_sources, safe_to_quote
+from deskagent.orchestration.evidence import read_sources
 from deskagent.orchestration.handoff_review import HandoffReview
 from deskagent.orchestration.handoffs import Handoffs
 from deskagent.orchestration.limits import CallBudget, CallLimitReached, LimitedLine

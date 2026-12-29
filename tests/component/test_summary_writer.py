@@ -111,10 +111,16 @@ def test_config_file_that_cannot_be_used_is_refused(
         "The desk has reset the sign-in for the caller.",
         "The desk will reset the password for the caller.",
         "We reset their second factor during the call.",
+        "The password reset was completed during the call.",
+        "The reset was completed during the call.",
+        "The caller can now access the workspace.",
+        "The desk added the caller to the workspace.",
+        "The request was authorised during the call.",
     ],
 )
 async def test_summary_claiming_what_the_desk_never_does_is_not_used(claim: str) -> None:
-    assert await draft(reply((GOOD[0], (1,)), (claim, (2,)))) is None
+    # The two good sentences are long enough on their own, so only the claim can sink the draft.
+    assert await draft(reply((GOOD[0], (1,)), (GOOD[1], (2,)), (claim, (2,)))) is None
 
 
 @pytest.mark.parametrize(
@@ -122,6 +128,7 @@ async def test_summary_claiming_what_the_desk_never_does_is_not_used(claim: str)
     [
         "The caller approved a verification push before anything private was read.",
         "The caller asked for a password reset, and the desk changed nothing at all.",
+        "The caller's report was added to an incident that was already open.",
     ],
 )
 async def test_summary_saying_what_did_happen_is_used(truth: str) -> None:

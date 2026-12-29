@@ -39,7 +39,7 @@
 - **A ticket number is named only where it was written to or read with authority.** Being verified, or the handoff's reason, is not enough: a call can end before the ticket is checked.
 - **Each need keeps its own handoff reason,** even when its handoff was the one already sent to that queue.
 - **Steps tried and corrections are reported only for their own need.** A correction two needs could own is left out, because `CorrectionStep` has no need number and `contracts/` does not change.
-- **Quoted incident and article text passes the secret screen,** and one that fails is dropped.
+- **Quoted incident and article text passes the secret screen,** and one that fails is dropped. The whole record is screened, not only the quoted line, and a record that names a credential anywhere and holds a value-like word is not quoted. The screen alone only finds a value next to the word that names it. A value of letters only on another line would still pass.
 - **Forbidden claims are patterns** for the claim and its object, with the true sentences they would catch listed as allowed.
 - **Reading what is quoted has a time limit,** `calls.quote_seconds`.
 - **Later needs' details are not sent in a second handoff.** The call summary says they were not.

@@ -58,19 +58,19 @@ def citations(
     sources: Sources,
     safe: Callable[[str], bool],
 ) -> tuple[Citation, ...]:
-    """Policies first, then incidents and articles, each quotation once. Incident and article
-    text is quoted only if `safe` finds no secret in it."""
+    """Policies first, then incidents and articles, each quotation once. An incident or article
+    is quoted only if `safe` finds no secret anywhere in it."""
     given = [_of_rule(rule_id, book, wording) for r in results for rule_id in _rules(r, wording)]
     for ref in incidents_behind(results):
         incident = sources.incidents.get(ref)
         if incident is not None:
             text = (incident.title, incident.summary)
-            given.append(_of(wording.incident_claim, ref, text, safe))
+            given.append(_of(wording.incident_claim, ref, text, safe, "\n".join(text)))
     for article_id in articles_behind(results):
         article = sources.articles.get(article_id)
         if article is not None:
             lines = article.text.splitlines()
-            given.append(_of(wording.article_claim, article_id, lines, safe))
+            given.append(_of(wording.article_claim, article_id, lines, safe, article.text))
     found = (citation for citation in given if citation is not None)
     return tuple({(c.source_id, c.quote): c for c in found}.values())
 
@@ -100,10 +100,11 @@ def _of(
     source_id: str,
     candidates: Sequence[str],
     safe: Callable[[str], bool] | None = None,  # None for a policy, whose quotes are reviewed
+    record: str = "",  # the whole source, screened because the cue may be on another line
 ) -> Citation | None:
     """The first candidate long enough to count as a quotation. One that may hold a secret is
     dropped, never edited, because an edited quote is not in its source."""
     quote = next((c.strip() for c in candidates if len(c.strip()) >= MIN_QUOTE), None)
-    if quote is None or not claim or (safe is not None and not safe(quote)):
+    if quote is None or not claim or (safe is not None and not (safe(quote) and safe(record))):
         return None
     return Citation(claim=claim, source_id=source_id, quote=quote)
