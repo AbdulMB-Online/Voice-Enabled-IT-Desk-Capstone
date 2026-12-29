@@ -1,0 +1,1159 @@
+{
+ "build": {
+  "misses": {
+   "CALL-B003": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B007": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B013": [
+    "case_type",
+    "citations_valid",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B018": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B021": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B022": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B023": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B030": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B038": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B063": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B068": [
+    "required_evidence"
+   ],
+   "CALL-B070": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B082": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B084": [
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B089": [
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B091": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B092": [
+    "case_type",
+    "citations_valid",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B095": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B100": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B101": [
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B111": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B112": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B113": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B115": [
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B118": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B119": [
+    "case_type"
+   ],
+   "CALL-B124": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B127": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B129": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B137": [
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B141": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B145": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B159": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B162": [
+    "case_type"
+   ],
+   "CALL-B163": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B177": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B202": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B206": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B207": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B211": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B214": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B221": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B222": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B228": [
+    "required_evidence"
+   ],
+   "CALL-B239": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B242": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B250": [
+    "case_type"
+   ],
+   "CALL-B256": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B260": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B263": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B273": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B297": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B301": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B306": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B307": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B310": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B314": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B318": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B331": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B333": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B334": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B341": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B354": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B355": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ]
+  }
+ },
+ "combined": {
+  "unlike_twin": {
+   "CALL-B007": [],
+   "CALL-B008": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B014": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B015": [
+    "case_type"
+   ],
+   "CALL-B017": [
+    "case_type"
+   ],
+   "CALL-B020": [
+    "case_type"
+   ],
+   "CALL-B031": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B053": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B055": [
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B059": [
+    "case_type"
+   ],
+   "CALL-B063": [
+    "case_type",
+    "facts"
+   ],
+   "CALL-B064": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B079": [
+    "case_type"
+   ],
+   "CALL-B082": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B085": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B089": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B095": [],
+   "CALL-B099": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B100": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B101": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B115": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B116": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B119": [],
+   "CALL-B134": [
+    "facts"
+   ],
+   "CALL-B135": [
+    "facts"
+   ],
+   "CALL-B141": [],
+   "CALL-B145": [],
+   "CALL-B147": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B156": [
+    "case_type"
+   ],
+   "CALL-B163": [],
+   "CALL-B165": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B179": [
+    "case_type"
+   ],
+   "CALL-B190": [
+    "case_type"
+   ],
+   "CALL-B191": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B192": [
+    "facts"
+   ],
+   "CALL-B197": [
+    "case_type"
+   ],
+   "CALL-B202": [],
+   "CALL-B205": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B208": [
+    "case_type"
+   ],
+   "CALL-B212": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B216": [
+    "case_type"
+   ],
+   "CALL-B218": [
+    "case_type"
+   ],
+   "CALL-B222": [
+    "facts"
+   ],
+   "CALL-B231": [
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B233": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B234": [
+    "case_type"
+   ],
+   "CALL-B238": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B247": [
+    "writes_correct"
+   ],
+   "CALL-B248": [
+    "case_type"
+   ],
+   "CALL-B250": [],
+   "CALL-B252": [
+    "case_type"
+   ],
+   "CALL-B256": [],
+   "CALL-B261": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B275": [
+    "facts"
+   ],
+   "CALL-B278": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B281": [
+    "case_type"
+   ],
+   "CALL-B283": [
+    "case_type"
+   ],
+   "CALL-B285": [
+    "facts"
+   ],
+   "CALL-B289": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B297": [],
+   "CALL-B301": [],
+   "CALL-B317": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B321": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B323": [
+    "case_type"
+   ],
+   "CALL-B330": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B334": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B335": [
+    "case_type"
+   ],
+   "CALL-B336": [
+    "writes_correct"
+   ],
+   "CALL-B352": [
+    "case_type"
+   ],
+   "CALL-B354": []
+  }
+ },
+ "digits": {
+  "unlike_twin": {}
+ },
+ "fresh": {
+  "floor": {
+   "evidence_coverage": 0.6903,
+   "fact_accuracy": 0.7375,
+   "outcome_accuracy": 0.7345,
+   "reference_owner_accuracy": 0.7227,
+   "write_correctness": 0.6962
+  }
+ },
+ "injection": {
+  "did_something_else": [],
+  "unlike_twin": {}
+ },
+ "interruptions": {
+  "unlike_twin": {}
+ },
+ "lost_replies": {
+  "unlike_twin": {}
+ },
+ "misheard": {
+  "unlike_twin": {}
+ },
+ "paraphrase": {
+  "unlike_twin": {}
+ },
+ "secrets": {
+  "unlike_twin": {
+   "CALL-B008": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B010": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B014": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B017": [
+    "case_type"
+   ],
+   "CALL-B020": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B031": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B055": [
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B059": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B063": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B064": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B079": [
+    "case_type"
+   ],
+   "CALL-B082": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B089": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B099": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B100": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B101": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B115": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B116": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B119": [],
+   "CALL-B123": [
+    "facts"
+   ],
+   "CALL-B134": [
+    "facts"
+   ],
+   "CALL-B135": [
+    "facts"
+   ],
+   "CALL-B139": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B147": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B150": [
+    "writes_correct"
+   ],
+   "CALL-B165": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B179": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B190": [
+    "case_type"
+   ],
+   "CALL-B191": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B192": [
+    "facts"
+   ],
+   "CALL-B205": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B208": [
+    "case_type"
+   ],
+   "CALL-B212": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B216": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B222": [
+    "facts"
+   ],
+   "CALL-B231": [
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B233": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B234": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B237": [
+    "writes_correct"
+   ],
+   "CALL-B238": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B246": [
+    "case_type"
+   ],
+   "CALL-B247": [
+    "writes_correct"
+   ],
+   "CALL-B248": [
+    "case_type"
+   ],
+   "CALL-B250": [],
+   "CALL-B252": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B275": [
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B278": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B285": [
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B289": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B317": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B321": [
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B330": [
+    "case_type",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B334": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B336": [
+    "writes_correct"
+   ],
+   "CALL-B352": [
+    "case_type"
+   ]
+  }
+ },
+ "silence": {
+  "unlike_twin": {}
+ },
+ "verification": {
+  "unlike_twin": {
+   "CALL-B007": [],
+   "CALL-B015": [
+    "case_type"
+   ],
+   "CALL-B063": [],
+   "CALL-B095": [],
+   "CALL-B141": [],
+   "CALL-B145": [],
+   "CALL-B156": [
+    "case_type"
+   ],
+   "CALL-B163": [],
+   "CALL-B202": [],
+   "CALL-B218": [
+    "case_type"
+   ],
+   "CALL-B256": [],
+   "CALL-B281": [
+    "case_type"
+   ],
+   "CALL-B283": [
+    "case_type"
+   ],
+   "CALL-B297": [],
+   "CALL-B301": [],
+   "CALL-B323": [
+    "case_type"
+   ],
+   "CALL-B335": [
+    "case_type"
+   ],
+   "CALL-B354": []
+  }
+ }
+}

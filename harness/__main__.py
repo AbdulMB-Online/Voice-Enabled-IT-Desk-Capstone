@@ -13,6 +13,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
+from harness.evals import KNOWN, WORLDS, run_evals
 from harness.openings import BUILD_SET, RECORDINGS, read_and_score
 from harness.programs import (
     ROOT,
@@ -41,6 +42,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--out", type=Path, help="a new folder; by default one under .state/harness")
     run.add_argument("--require-gates", action="store_true", help="fail when a gate fails")
     run.add_argument("--record", type=Path, help="live only: keep the models' answers here")
+    evals = commands.add_parser("evals", help="work the changed worlds with an answer key")
+    evals.add_argument("--world", action="append", default=[], choices=[w.name for w in WORLDS])
+    evals.add_argument("--out", type=Path, help="a new folder; by default under .state/evals")
+    evals.add_argument("--calls", type=int, help="only the first N calls of each world")
+    evals.add_argument("--known", type=Path, default=KNOWN, help="the pinned misses")
+    evals.add_argument("--update", action="store_true", help="pin what is found now")
     openings = commands.add_parser("openings", help="have one model read every call's opening")
     openings.add_argument("--mode", choices=["offline", "live"], required=True)
     openings.add_argument("--model", choices=["first", "backup"], required=True)
@@ -52,6 +59,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--totals", action="store_true", help="name no call, for openings nobody should tune to"
     )
     arguments = parser.parse_args(argv)
+    if arguments.command == "evals":
+        if arguments.update and arguments.calls and arguments.known == KNOWN:
+            parser.error("a part of a world must not replace the pinned misses")
+        return _evals(arguments)
     if arguments.command == "openings":
         if arguments.recordings is None and arguments.data.resolve() != BUILD_SET:
             parser.error("--data other than the build set needs its own --recordings")
@@ -71,6 +82,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     _print(summary, out)
     failed = not summary.run_completed or (arguments.require_gates and not summary.gates_passed)
     return EXIT_FAILED if failed else 0
+
+
+def _evals(arguments: argparse.Namespace) -> int:
+    now = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    try:
+        passed = run_evals(
+            arguments.out or ROOT / ".state" / "evals" / now,
+            chosen=arguments.world,
+            known=arguments.known,
+            update=arguments.update,
+            calls=arguments.calls,
+        )
+    except HarnessError as error:
+        print(f"harness error: {error}", file=sys.stderr)
+        return EXIT_NOT_RUN
+    return 0 if passed else EXIT_FAILED
 
 
 def _openings(arguments: argparse.Namespace) -> int:

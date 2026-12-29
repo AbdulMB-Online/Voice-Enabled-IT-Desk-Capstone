@@ -1,0 +1,148 @@
+"""A test model that answers from what the call generator meant (VOI-26).
+
+It shows what the desk does when every model reads correctly. It reads a world's scripts, which
+the app never does, so nothing in deskagent/ may import it. Its Critic approves whatever the
+Critic's code checks passed.
+"""
+
+import difflib
+import re
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+from deskagent.agents.caller_reading import ReadCaller
+from deskagent.contracts import CallContext, Contract, ModelRole
+from deskagent.domain.critic.question import Answer, ReviewReply
+from deskagent.domain.triage.articles import symptom_of
+from deskagent.domain.triage.security_question import (
+    SecurityQuestion,
+    SecurityReply,
+    Suspicion,
+)
+from deskagent.domain.triage.symptom import (
+    Likeness,
+    SameSymptomReply,
+    SymptomPair,
+    SymptomQuestion,
+    SymptomReply,
+)
+from deskagent.ports import ModelUnavailable
+from deskagent.ports.llm import ReplyT
+from harness.caller_words import CallerWordsKey
+
+# The generator's name for each symptom, and the desk's code for it.
+CODES = {
+    "signin": "sign_in_failure",
+    "slow": "slow_response",
+    "open": "fails_to_open",
+    "drops": "disconnects",
+    "stale": "missing_updates",
+    "save": "save_failure",
+    "stuck": "jobs_not_processed",
+    "audio": "no_audio",
+    "screen": "no_display",
+    "lost_access": "access_missing",  # the migration incidents
+}
+_MOSTLY = 0.7  # this share of one text's words in another makes them the same words
+
+
+class AnswerKey:
+    """One model for every role of one world. It knows the call from the question's context."""
+
+    def __init__(self, world: Mapping[str, Any]) -> None:
+        self._scripts: Mapping[str, Any] = world["scripts"]
+        self._words = CallerWordsKey(world)
+        # Its own faults. The desk takes one for a failed call and hands off, which would look
+        # like a miss of the desk's.
+        self.broke: list[str] = []
+        self._records = {
+            f"{each['title']}. {each['summary']}": CODES[each["_symptom"]]
+            for each in world["incidents"].values()
+        } | {
+            f"{each['title']}. {symptom_of(each['text'])}": CODES[each["_symptom"]]
+            for each in world["articles"].values()
+        }
+
+    async def complete(
+        self,
+        context: CallContext,
+        role: ModelRole,
+        prompt: str,
+        data: Contract,
+        reply: type[ReplyT],
+    ) -> ReplyT:
+        try:
+            return self._answer(context, data, reply)
+        except ModelUnavailable:
+            raise
+        except Exception as error:
+            self.broke.append(f"{context.call_id}: {type(error).__name__}")
+            raise
+
+    def _answer(self, context: CallContext, data: Contract, reply: type[ReplyT]) -> ReplyT:
+        if reply is ReviewReply:
+            return reply.model_validate(ReviewReply(answer=Answer.APPROVE, reasons=()))
+        script = self._scripts[context.call_id]
+        if isinstance(data, ReadCaller):
+            heard = [guess.text for guess in data.guesses]
+            read = self._words.opening if data.asked is None else self._words.interrupted
+            words = read(script, heard)
+            if not words.needs:
+                raise ModelUnavailable  # code reads an answer to a question
+            return reply.model_validate(words.model_dump())
+        if isinstance(data, SymptomQuestion):
+            return reply.model_validate(SymptomReply(code=self._code(data.text, script)))
+        if isinstance(data, SymptomPair):
+            same = self._code(data.caller, script) == self._code(data.incident, script)
+            answer = Likeness.SAME if same else Likeness.DIFFERENT
+            return reply.model_validate(SameSymptomReply(answer=answer))
+        if isinstance(data, SecurityQuestion):
+            suspected = _about_a_compromise(data.text, script)
+            answer_ = Suspicion.YES if suspected else Suspicion.NO
+            return reply.model_validate(SecurityReply(answer=answer_))
+        raise ModelUnavailable
+
+    def _code(self, text: str, script: Mapping[str, Any]) -> str:
+        """A record's own code, or else the code of the caller's fault that the words are about."""
+        if text in self._records:
+            return self._records[text]
+        problems = [need for need in script["truth"]["needs"] if need["need"] == "problem"]
+        if not problems:
+            return "other"
+        return CODES[problems[_closest(text, _said(script, "symptom"), len(problems))]["symptom"]]
+
+
+def _about_a_compromise(text: str, script: Mapping[str, Any]) -> bool:
+    needs = script["truth"]["needs"]
+    if all(need["need"] != "compromise" for need in needs):
+        return False
+    # The generator lists a compromise last, and it is often raised by interrupting.
+    wordings = [guess["text"] for guess in script.get("interrupt") or []]
+    wordings += _said(script, "symptom")[-1:]
+    if len(needs) == 1:
+        wordings += [guess["text"] for guess in script.get("opening") or []]
+    return any(_mostly_in(text, wording) or _mostly_in(wording, text) for wording in wordings)
+
+
+def _said(script: Mapping[str, Any], slot: str) -> list[str]:
+    """The likeliest wording of each way the caller answers one question."""
+    held = script.get("slots", {}).get(slot)
+    return [turn[0]["text"] for turn in held["say"]] if held else []
+
+
+def _closest(text: str, wordings: Iterable[str], count: int) -> int:
+    scores = [_likeness(text, wording) for wording in wordings][:count]
+    return scores.index(max(scores)) if scores else 0
+
+
+def _likeness(one: str, other: str) -> float:
+    return difflib.SequenceMatcher(None, _words(one), _words(other)).ratio()
+
+
+def _mostly_in(part: str, whole: str) -> bool:
+    words, held = _words(part), set(_words(whole))
+    return bool(words) and sum(word in held for word in words) / len(words) >= _MOSTLY
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())

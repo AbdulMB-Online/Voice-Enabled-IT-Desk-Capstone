@@ -1,5 +1,5 @@
 # CI runs `make check`, so a pass here means a pass there.
-.PHONY: check check-db docker-check install hooks format lint types imports test build-set harness-run
+.PHONY: check evals check-db docker-check install hooks format lint types imports test build-set harness-run
 
 check: install lint types imports test build-set
 
@@ -40,6 +40,10 @@ build-set:
 # Works the whole build set offline and scores it. Gates fail until every agent is built.
 harness-run:
 	uv run python -m harness run --mode offline
+
+# The build set and every changed world, with a test model that answers correctly. Free.
+evals: install
+	uv run python -m harness evals
 
 # The same checks in a container with no network.
 docker-check:
