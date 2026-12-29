@@ -63,6 +63,17 @@ def test_run_command_writes_the_list_of_possible_incidents(
     assert json.loads((tmp_path / "run" / "possible_incidents.json").read_text("utf-8")) == []
 
 
+def test_run_command_goes_on_when_the_list_cannot_be_written(
+    run: Callable[..., int], tmp_path: Path
+) -> None:
+    run()
+    listed = tmp_path / "run" / "possible_incidents.json"
+    listed.unlink()
+    listed.mkdir()
+
+    assert run("--recover") == 0
+
+
 def test_run_command_says_that_no_agent_only_stands_in(
     run: Callable[..., int], capsys: pytest.CaptureFixture[str]
 ) -> None:

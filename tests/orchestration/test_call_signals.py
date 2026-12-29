@@ -38,10 +38,12 @@ class Sorts:
 
 
 class Desk:
-    def __init__(self, sorter: Sorts | None = None) -> None:
+    def __init__(
+        self, sorter: Sorts | None = None, listed: MemoryPossibleIncidents | None = None
+    ) -> None:
         self.stores = MemoryStores()
         ports = self.stores.ports()
-        self.listed = MemoryPossibleIncidents()
+        self.listed = listed or MemoryPossibleIncidents()
         self.signals = CallSignals(
             sorter=sorter or Sorts(),
             reader=ports.records,
@@ -139,3 +141,29 @@ async def test_refresh_with_the_store_down_raises_nothing() -> None:
     await desk.signals.refresh()
 
     assert desk.groups() == []
+
+
+async def test_note_after_a_restart_keeps_the_calls_already_listed() -> None:
+    before = Desk()
+    await before.note("CALL-1")
+    await before.note("CALL-2", hours=1)
+    after = Desk(listed=before.listed)  # an empty store, as after a crash without a database
+
+    await after.note("CALL-3", hours=2)
+
+    assert after.groups() == [["CALL-1", "CALL-2", "CALL-3"]]
+
+
+async def test_note_two_needs_about_one_fault_count_as_one_signal_with_the_most_of_both() -> None:
+    need = {"service": detail("SVC-1"), "symptom": detail("files will not save", "heard")}
+    two = the_facts(need, {**need, "scope": detail(5)}, location=detail({"site_id": "SITE-1"}))
+    linked = NeedResult(Outcome.LINK_INCIDENT, CaseType.INCIDENT, reference="INC-1")
+    handed_off = NeedResult(Outcome.SECURE_HANDOFF, CaseType.INCIDENT)
+    desk = Desk()
+    info = CallInfo(call_id=CallId("CALL-1"), started_at=START, channel="phone")
+
+    await desk.signals.note(info, two, [(2, linked), (1, handed_off)])
+    await desk.note("CALL-2")
+
+    first = desk.listed.all()[0].calls[0]
+    assert (first.affected_count, first.reference) == (5, "INC-1")

@@ -20,7 +20,7 @@ from deskagent.contracts import (
     SiteId,
 )
 from deskagent.domain.call.report import NeedResult
-from deskagent.domain.signals.possible import possible_incidents
+from deskagent.domain.signals.possible import as_one, possible_incidents, signals_of
 from deskagent.domain.signals.reports import FaultReport, fault_reports
 from deskagent.ports import PortError, PossibleIncidentList, RecordsReader, RecordsWriter
 
@@ -65,11 +65,32 @@ class CallSignals:
         """Raises nothing: the call already has its result, and this is only advice."""
         if facts is None:
             return
-        for report in fault_reports(facts, results):
+        for fault, signals in (await self._sorted(info, facts, results)).items():
             try:
-                await self._record(info, report)
+                self._seen.add(fault)
+                await self._writer.add_signal(as_one(signals))
+                await self._compare(fault)
             except Exception as error:  # noqa: BLE001
                 _log_failure(error, info.call_id)
+
+    async def _sorted(
+        self,
+        info: CallInfo,
+        facts: CallFacts,
+        results: Sequence[tuple[int | None, NeedResult]],
+    ) -> dict[Fault, list[IncidentSignal]]:
+        """The call's signals by fault, leaving out what could not be sorted."""
+        found: dict[Fault, list[IncidentSignal]] = {}
+        for report in fault_reports(facts, results):
+            try:
+                code = await self._sorter.code(info.call_id, report.symptom)
+            except Exception as error:  # noqa: BLE001
+                _log_failure(error, info.call_id)
+                continue
+            if code is not None:
+                fault = (report.service_id, report.site_id, code)
+                found.setdefault(fault, []).append(_signal(info, report, code))
+        return found
 
     async def refresh(self) -> None:
         """For signals a database took only later."""
@@ -79,19 +100,21 @@ class CallSignals:
             except PortError as error:
                 _log_failure(error, None)
 
-    async def _record(self, info: CallInfo, report: FaultReport) -> None:
-        code = await self._sorter.code(info.call_id, report.symptom)
-        if code is None:
-            return
-        fault = (report.service_id, report.site_id, code)
-        self._seen.add(fault)
-        await self._writer.add_signal(_signal(info, report, code))
-        await self._compare(fault)
-
     async def _compare(self, fault: Fault) -> None:
         async with self._comparing:
-            signals = await self._reader.signals(*fault, datetime.min, datetime.max)
-            self._found.replace(*fault, possible_incidents(signals, self._window, self._minimum))
+            stored = await self._reader.signals(*fault, datetime.min, datetime.max)
+            # Without a database a restart empties the store, but not the list on the disk.
+            known = {each.call_id: each for each in (*self._listed(fault), *stored)}
+            groups = possible_incidents(tuple(known.values()), self._window, self._minimum)
+            self._found.replace(*fault, groups)
+
+    def _listed(self, fault: Fault) -> tuple[IncidentSignal, ...]:
+        return tuple(
+            signal
+            for group in self._found.all()
+            if (group.service_id, group.site_id, group.symptom_code) == fault
+            for signal in signals_of(group)
+        )
 
 
 def _signal(info: CallInfo, report: FaultReport, code: str) -> IncidentSignal:

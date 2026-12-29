@@ -7,7 +7,7 @@
 **Decision**
 
 - **Which calls.** Every call about a fault, including one only the caller has (a count of 1) and a caller who couldn't be verified, when the caller confirmed both a service and a location. No extra question is asked, and the directory office is never used instead.
-- **Symptom code.** Sorted after the call is closed, with the `symptom` prompt, outside the call's time and step limits: at most one extra `triage` model call. A failure, or `other`, records no signal.
+- **Symptom code.** Sorted after the call is closed, with the `symptom` prompt, outside the call's time and step limits: at most one extra `triage` model call for each fault need. A failure, or `other`, records no signal.
 - **When they are compared.** By the orchestrator, straight after it records a signal, both before and after that call's start. Triage does not read signals. This departs from the build plan.
 - **Threshold.** 2 different calls within 4 hours. Both are config. No document gives a window.
 - **What is suggested.** Every such group on the same service, site and symptom code, except one where all the calls were linked to the same incident. That covers reports with no incident, separate incidents the desk opened, and a mix of linked and unlinked calls.
@@ -24,6 +24,8 @@
 5. Counts are listed per call and never added up, because two callers may be counting the same people.
 6. A group is a run of calls each within 4 hours of the one before it.
 7. The setting is `signals.mode`, `advisory` (the default) or `off`, the same in every run mode, live calls included.
+
+**Changed after review:** a live call compares nothing, whatever the setting, because its run holds one call and a group needs two. This narrows assumption 7. A call counts once for a fault, and the calls already listed are kept when a restart without a database has emptied the store.
 8. Recording or comparing that fails is logged and changes nothing else.
 
 Chosen while building: a signal needs a confirmed count only to say more than 1, and a symptom sorted as `access_missing` records nothing.
@@ -32,7 +34,7 @@ Chosen while building: a signal needs a confirmed count only to say more than 1,
 
 **Consequences**
 
-- With the setting on, a fault call can cost one more model call.
+- With the setting on, a fault call can cost one more model call for each fault need.
 - A fault whose code is `other` is never compared.
 - Calls without a confirmed location are missed, which will include many one-person faults.
 - "Turning it on or off changes no build-set outcome" is tested over the 230 build-set calls the scripted agents decide. The hook runs after a call is closed, which covers the rest.

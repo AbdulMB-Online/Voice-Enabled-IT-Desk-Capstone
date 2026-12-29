@@ -137,6 +137,8 @@ _CANNOT_ADD_MISSED = (
     "what the database missed could not be added to it, so no call was touched: use --recover "
     "again once it answers"
 )
+_logger = logging.getLogger(__name__)
+
 _STILL_MISSED = "what the database missed is in the run folder, in missed_history.jsonl"
 _REFUSED = "the database refused {count} of the entries in missed_history.jsonl"
 _NOT_EXPORTED = "the traces could not be exported when the run ended: they are in the database"
@@ -324,8 +326,10 @@ async def work_live_call(
                 context = CallContext(call_id=call_id, client=Agent.CONVERSATION)
                 await read_places(live.service.catalog, RequestContext(client=Agent.CONVERSATION))
                 try:
+                    # One call a run: there is never a second to compare it with.
+                    alone = replace(after, sorter=None)
                     kept, report, signals = await _work_calls(
-                        settings, live, team, folder, after, recover=False
+                        settings, live, team, folder, alone, recover=False
                     )
                 finally:
                     await caller.leave(context)
@@ -559,11 +563,16 @@ def call_signals(
 ) -> CallSignals | None:
     if sorter is None:
         return None
+    try:
+        found = FilePossibleIncidents(kept.possible_incidents)
+    except StoreUnavailable:  # it only advises, so no run stops for it
+        _logger.warning("possible incidents cannot be written, so faults are not compared")
+        return None
     return CallSignals(
         sorter=sorter,
         reader=backing.stores.records,
         writer=backing.stores.record_writes,
-        found=FilePossibleIncidents(kept.possible_incidents),
+        found=found,
         window=timedelta(hours=settings.window_hours),
         minimum=settings.minimum_calls,
     )

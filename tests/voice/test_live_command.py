@@ -100,6 +100,14 @@ def test_live_command_works_that_one_call(live: Live, tmp_path: Path) -> None:
     assert (code, [entry["call_id"] for entry in entries]) == (0, ["CALL-B033"])
 
 
+def test_live_command_compares_no_faults_as_one_call_can_match_none(
+    live: Live, tmp_path: Path
+) -> None:
+    live()
+
+    assert not (runs(tmp_path)[0] / "possible_incidents.json").exists()
+
+
 def test_live_command_gives_the_address_of_the_page(
     live: Live, capsys: pytest.CaptureFixture[str]
 ) -> None:

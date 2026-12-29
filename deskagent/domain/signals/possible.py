@@ -20,6 +20,33 @@ def possible_incidents(
     return tuple(_suggested(run) for run in runs if len(run) >= minimum and not _all_linked(run))
 
 
+def as_one(signals: Sequence[IncidentSignal]) -> IncidentSignal:
+    """A call counts once for a fault, however many of its needs report it: with the most
+    people any of them counted, and a reference if any of them has one."""
+    return signals[0].model_copy(
+        update={
+            "affected_count": max(each.affected_count for each in signals),
+            "reference": next((each.reference for each in signals if each.reference), None),
+        }
+    )
+
+
+def signals_of(group: PossibleIncident) -> tuple[IncidentSignal, ...]:
+    """The signals a listed group was made from."""
+    return tuple(
+        IncidentSignal(
+            call_id=call.call_id,
+            started_at=call.started_at,
+            service_id=group.service_id,
+            site_id=group.site_id,
+            symptom_code=group.symptom_code,
+            affected_count=call.affected_count,
+            reference=call.reference,
+        )
+        for call in group.calls
+    )
+
+
 def _all_linked(run: Sequence[IncidentSignal]) -> bool:
     """Every call already reports to the same record, so there is nothing to tell anyone. An
     incident the desk opens has a new reference, so only a link can be shared."""
