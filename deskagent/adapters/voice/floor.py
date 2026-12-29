@@ -327,6 +327,7 @@ class Floor:
             tuple(events) or (NoInputEvent(),),
             began=None if late else self._began,
             stopped=speech.quiet_since if speech is not None else None,
+            unsaid=late or self._began is None,
         )
 
     def _talked(self, ago: float = 0.0) -> _Speech:

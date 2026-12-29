@@ -37,9 +37,9 @@ class FakeVoice:
             raise SpeechLost
         if self._late:
             late, self._late = self._late, ()
-            return Heard(late)
+            return Heard(late, unsaid=True)
         if self._gone:
-            return Heard((HangupEvent(),))
+            return Heard((HangupEvent(),), unsaid=True)
         self.asked.append(Asked(words, patience, keypad))
         answer = self.answers.pop(0) if self.answers else Heard((NoInputEvent(),))
         if isinstance(answer, SpeechSwitched):

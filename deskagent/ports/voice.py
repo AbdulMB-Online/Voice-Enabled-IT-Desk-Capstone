@@ -22,6 +22,7 @@ class Heard:
     events: tuple[CallerEvent, ...]
     began: float | None = None  # when the first sound of our words was played
     stopped: float | None = None  # when the caller finished speaking, if they spoke
+    unsaid: bool = False  # none of our words were heard, because the caller was speaking
 
     @property
     def silent(self) -> bool:

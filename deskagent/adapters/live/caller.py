@@ -102,7 +102,12 @@ class LiveCaller:
         await self._tell_the_service(context, turn)
         told = isinstance(turn, InformTurn | HoldTurn)  # nothing is asked, so no wait
         patience = self._pace.step if isinstance(turn, InstructTurn) else self._pace.answer
-        return (await self._ask(context, turn.say, turn, None if told else patience)).events
+        heard = await self._ask(context, turn.say, turn, None if told else patience)
+        if not told or not heard.unsaid or _hung_up(heard):
+            return heard.events
+        # Nobody asks this again, as they would a question.
+        again = await self._ask(context, turn.say, turn, None)
+        return heard.events + (() if again.silent else again.events)
 
     def has_spoken(self, context: CallContext) -> bool:
         """Also yes once a vendor was replaced: only a yes to a question asked since then counts."""
@@ -140,7 +145,7 @@ class LiveCaller:
             self._switches = self._voice.switches
         await self._trace_the_wait(context, heard, held_at)
         self._stopped = heard.stopped
-        if not any(isinstance(event, HangupEvent) for event in heard.events):
+        if not _hung_up(heard):
             self._holding.begin()
         return heard
 
@@ -196,6 +201,10 @@ class LiveCaller:
         held = None if held_at is None else _milliseconds(held_at - self._stopped)
         reply = max(_milliseconds(heard.began - self._stopped), held or 0)
         await self._tracer.record(context, ReplyTimeTrace(reply_ms=reply, holding_ms=held))
+
+
+def _hung_up(heard: Heard) -> bool:
+    return any(isinstance(event, HangupEvent) for event in heard.events)
 
 
 def _keypad_for(turn: AgentTurn | None) -> Slot | None:

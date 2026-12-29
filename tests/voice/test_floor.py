@@ -295,6 +295,22 @@ def test_late_words_come_back_in_place_of_the_next_question() -> None:
     assert after_an_answer(then) == (said("wait no", over=True), 1)
 
 
+def test_words_kept_back_by_late_speech_are_reported_unsaid() -> None:
+    async def then(call: Call) -> bool:
+        call.speaks(0.1, "thanks")
+        await asyncio.sleep(3)
+        return (await call.floor.ask("Next?", None, None)).unsaid
+
+    assert after_an_answer(then) is True
+
+
+@pytest.mark.parametrize(("start", "unsaid"), [(0.05, True), (1.0, False)])
+def test_words_stopped_before_their_first_sound_are_reported_unsaid(
+    start: float, unsaid: bool
+) -> None:
+    assert ask(lambda call: call.speaks(start, "thanks"))[0].unsaid is unsaid
+
+
 def test_late_noise_does_not_stop_the_next_question() -> None:
     async def then(call: Call) -> str:
         call.speaks(0.1, None)

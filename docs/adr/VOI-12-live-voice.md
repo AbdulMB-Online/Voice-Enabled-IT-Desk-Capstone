@@ -74,6 +74,7 @@
 - **Words the recognizer never settled on cannot be a yes.** That includes words a vendor passes on when its connection closes mid-sentence, even if a clear "yes" follows. The reply counts as an interruption, which neither the agents nor the gateway take for one. The details in it may still be used, and are read back.
 - **A caller who never says a word, or who takes the app when it is offered, is handed off with `no_response`** before the agents start. One who only answers the offer ("no, I'm still here") is greeted once more.
 - **A question that is cut off is asked again twice at most.** A vendor that drops and comes back in every sentence never counts as failed, so the question would start over for ever. Two repeats cover a new recognizer and a new voice in one question. After that speech counts as lost, and the call is handed off.
+- **Something the desk only tells the caller is said again, once, if none of it was heard.** Late speech, even "thanks", takes the place of the next words. Agents ask a question again, but nobody would repeat a reference or the next owner, and the transcript would show them as said. Words the caller talks over are not repeated.
 - **The clip was made on our own computer** from a public-domain voice, so no vendor was used for it.
 
 **Rejected**

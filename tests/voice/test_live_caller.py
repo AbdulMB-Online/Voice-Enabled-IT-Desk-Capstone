@@ -473,6 +473,63 @@ async def test_late_speech_is_reported_and_then_given_back() -> None:
     assert (spoken, await call.turn(WRITE)) == (True, (OVER_US,))
 
 
+TOLD = InformTurn(say="Your reference is IT-1001.")
+
+
+async def test_told_words_that_late_speech_kept_back_are_said_after_it() -> None:
+    call = await LiveCall(script=(NO,)).started()
+    call.voice.speaks_late(OVER_US)
+
+    events = await call.turn(TOLD)
+
+    assert (events, [asked.words for asked in call.voice.asked], len(call.scripted.turns)) == (
+        (OVER_US,),
+        [TOLD.say],
+        1,
+    )
+
+
+async def test_told_words_are_said_again_only_once() -> None:
+    unsaid = Heard((OVER_US,), unsaid=True)
+    call = await LiveCall(unsaid, unsaid, unsaid, script=(NO,)).started()
+
+    events = await call.turn(TOLD)
+
+    assert (events, len(call.voice.asked)) == ((OVER_US, OVER_US), 2)
+
+
+async def test_told_words_the_caller_talked_over_are_not_said_again() -> None:
+    call = await LiveCall(said(OVER_US), script=(NO,)).started()
+
+    await call.turn(TOLD)
+
+    assert len(call.voice.asked) == 1
+
+
+async def test_told_words_are_not_said_again_to_a_caller_who_left() -> None:
+    call = await LiveCall(Heard((OVER_US, HangupEvent()), unsaid=True), script=(NO,)).started()
+
+    events = await call.turn(TOLD)
+
+    assert (events, len(call.voice.asked)) == ((OVER_US, HangupEvent()), 1)
+
+
+async def test_hang_up_while_told_words_are_said_again_is_reported() -> None:
+    unsaid = Heard((OVER_US,), unsaid=True)
+    call = await LiveCall(unsaid, said(HangupEvent()), script=(NO,)).started()
+
+    assert await call.turn(TOLD) == (OVER_US, HangupEvent())
+
+
+async def test_question_that_late_speech_kept_back_is_left_to_the_agents() -> None:
+    call = await LiveCall(script=(NO,)).started()
+    call.voice.speaks_late(OVER_US)
+
+    await call.turn(ASK)
+
+    assert call.voice.asked == []
+
+
 # Holding phrases and the wait
 
 
