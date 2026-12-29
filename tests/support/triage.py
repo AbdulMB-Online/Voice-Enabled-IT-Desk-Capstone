@@ -28,9 +28,12 @@ CONFIG = TriageConfig(
         {"removed by the workspace owner", "removed by the owner", "ended by the workspace owner"}
     ),
     status_words=frozenset({"status", "check"}),
-    access_words=frozenset({"access"}),
+    access_words=frozenset({"access", "into"}),
+    workspace_words=frozenset({"workspace"}),
+    permission_words=frozenset({"permission", "permissions"}),
     access_group=GroupId("GRP-ACCESS"),
     iam_group=GroupId("GRP-IAM"),
+    desk_group=GroupId("GRP-DESK"),
     symptom_codes=frozenset({"save_failure", "slow_response"}),
     security=load_triage_config().security,
 )

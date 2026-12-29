@@ -21,8 +21,11 @@ GOOD = {
     "owner_decision_markers": ["removed by the owner"],
     "status_words": ["status", "check"],
     "access_words": ["access"],
+    "workspace_words": ["workspace"],
+    "permission_words": ["permission"],
     "access_group": "GRP-ACCESS",
     "iam_group": "GRP-IAM",
+    "desk_group": "GRP-DESK",
     "symptom_codes": ["slow_response"],
     "security": json.loads(DEFAULT_FILE.read_text(encoding="utf-8"))["security"],
 }

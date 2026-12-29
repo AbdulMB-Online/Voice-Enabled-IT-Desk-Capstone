@@ -1,15 +1,17 @@
-"""Triage for status, access, lost access, shared problems, compromise and resets (VOI-20, 22, 23).
+"""Triage for status, access, lost access, shared and own problems, and security (VOI-20, 22, 23).
 
 It reads in stages through its own guarded ports and hands what it read to the pure decision
 functions in `deskagent.domain.triage`. A model only sorts a symptom into one of the listed
 codes, compares two descriptions that the codes cannot, or looks for a compromise the words
-missed. Authority is checked on the ticket's
-routing record before the ticket is read, and anything doubtful is a handoff.
+missed. Article steps are never a model's: they are read from the article. Authority is checked
+on the ticket's routing record before the ticket is read, and anything doubtful is a handoff.
 """
 
 from dataclasses import dataclass
 
 from deskagent.contracts import (
+    Article,
+    ArticleStatus,
     BlockReason,
     CallContext,
     CallFacts,
@@ -19,6 +21,8 @@ from deskagent.contracts import (
     Decision,
     DetailStatus,
     DetailWanted,
+    Device,
+    DeviceId,
     Employee,
     EmployeeId,
     EmployeeNumber,
@@ -36,17 +40,21 @@ from deskagent.contracts import (
     Service,
     SiteId,
     Slot,
+    StepTried,
     Ticket,
     TicketRef,
+    Unresolved,
 )
 from deskagent.domain.authority import Authority, TicketRequester, for_ticket
 from deskagent.domain.triage.access_history import History, classify_history
+from deskagent.domain.triage.articles import applies_to, symptom_of
 from deskagent.domain.triage.authority_handoff import refuse_request_for_other, refuse_ticket
 from deskagent.domain.triage.classify import NeedKind, classify_need, mentions
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.domain.triage.decide_access import AccessCase, decide_access
 from deskagent.domain.triage.decide_incident import IncidentCase, decide_incident
 from deskagent.domain.triage.decide_status import StatusCase, decide_status
+from deskagent.domain.triage.devices import named_device
 from deskagent.domain.triage.incident_match import (
     Verdict,
     compare_codes,
@@ -68,6 +76,12 @@ from deskagent.domain.triage.security_question import (
     SecurityReply,
     Suspicion,
 )
+from deskagent.domain.triage.self_help import (
+    SelfHelpCase,
+    decide_existing,
+    decide_self_help,
+    open_problem_tickets,
+)
 from deskagent.domain.triage.symptom import (
     Likeness,
     SameSymptomReply,
@@ -81,6 +95,7 @@ from deskagent.ports import (
     CatalogReader,
     DirectoryReader,
     IncidentReader,
+    KnowledgeReader,
     LLMPort,
     ModelRefused,
     ModelUnavailable,
@@ -109,6 +124,7 @@ class TriagePorts:
     tickets: TicketReader
     personal: PersonalRecordsReader
     incidents: IncidentReader
+    knowledge: KnowledgeReader
     llm: LLMPort
 
 
@@ -129,6 +145,9 @@ class Triage:
         self._ports = ports
         self._config = config
         self._cleared: set[str] = set()  # words the model has already said are no concern
+        # One answer for the same words all call, so a later turn cannot change what was decided.
+        self._codes: dict[str, str] = {}
+        self._likeness: dict[tuple[str, str], Likeness] = {}
 
     async def urgent(
         self, context: CallContext, facts: CallFacts, book: PolicyBook
@@ -178,8 +197,11 @@ class Triage:
         caller: EmployeeId | None,
         *,
         declined: bool = False,
+        tried: tuple[StepTried, ...] = (),
+        unresolved: Unresolved | None = None,
     ) -> Decision:
-        """`declined` is the caller's no to the note a decision proposed."""
+        """`declined` is the caller's no to the note a decision proposed, `tried` the article
+        steps they answered, and `unresolved` their words for a laptop."""
         need = _need(facts, need_number)
         kind = classify_need(need, self._config.status_words, self._config.access_words)
         case_type = _CASE_OF[kind]
@@ -200,7 +222,12 @@ class Triage:
             if kind is NeedKind.ACCESS:
                 return await self._access(context, facts, need, book, caller, declined)
             if kind is NeedKind.INCIDENT:
-                return await self._incident(context, facts, need, book, caller, declined)
+                decision = await self._incident(context, facts, need, book, caller, declined)
+                if decision is not None:
+                    return decision
+                return await self._self_help(
+                    context, facts, need, book, caller, declined, tried, unresolved
+                )
         except (Blocked, NotAuthorized) as refused:
             if isinstance(refused, Blocked) and refused.reason is BlockReason.CANNOT_KEEP_RECORDS:
                 return hand_off(book, case_type, HandoffReason.DEPENDENCY_DOWN, *marks)
@@ -308,7 +335,7 @@ class Triage:
             return refused
         resource = await self._ports.catalog.resource(context, need.resource.value)
         entitlements = await self._ports.personal.entitlements(context, caller)
-        if self._lost(entitlements, resource.resource_id):
+        if self._history(entitlements, resource.resource_id) is History.LOST:
             return await self._lost_access(context, facts, need, book, caller, resource, declined)
         case = AccessCase(
             need_number=need.number,
@@ -346,14 +373,14 @@ class Triage:
             caller, target, book, need.number, facts.revision, case_type
         )
 
-    def _lost(self, entitlements: tuple[Entitlement, ...], resource_id: ResourceId) -> bool:
+    def _history(self, entitlements: tuple[Entitlement, ...], resource_id: ResourceId) -> History:
         found = classify_history(
             entitlements,
             resource_id,
             self._config.no_decision_markers,
             self._config.owner_decision_markers,
         )
-        return found.history is History.LOST
+        return found.history
 
     async def _lost_access(
         self,
@@ -402,6 +429,17 @@ class Triage:
     def _about_access(self, need: Need) -> bool:
         return any(mentions(said, self._config.access_words) for said in _said(need))
 
+    def _lost_an_unnamed_workspace(self, need: Need) -> bool:
+        """ "Access" alone is not enough: a service can have it in its name."""
+        return any(
+            mentions(said, self._config.permission_words)
+            or (
+                mentions(said, self._config.workspace_words)
+                and mentions(said, self._config.access_words)
+            )
+            for said in _said(need)
+        )
+
     async def _lost_fault(
         self,
         context: CallContext,
@@ -413,17 +451,9 @@ class Triage:
         declined: bool,
     ) -> Decision:
         """Lost access that Conversation recorded as a fault."""
-        unconfirmed = _first_unagreed(
-            (Slot.PRINCIPAL, need.principal.status if need.principal else None),
-            (Slot.DEADLINE, need.deadline.status if need.deadline else None),
-        )
-        if unconfirmed is not None:
-            return _ask(need.number, facts.revision, unconfirmed)
-        refused = await self._refused_for_other(
-            context, facts, need, book, caller, CaseType.INCIDENT
-        )
-        if refused is not None:
-            return refused
+        deadline = need.deadline
+        if deadline is not None and not _agreed(Slot.DEADLINE, deadline.status):
+            return _ask(need.number, facts.revision, Slot.DEADLINE)
         resource = await self._ports.catalog.resource(context, resource_id)
         return await self._lost_access(context, facts, need, book, caller, resource, declined)
 
@@ -435,14 +465,35 @@ class Triage:
         book: PolicyBook,
         caller: EmployeeId,
         declined: bool,
-    ) -> Decision:
+    ) -> Decision | None:
+        """None for a problem only the caller has."""
         marks = (need.number, facts.revision)
+        status = need.principal.status if need.principal else None
+        if not _agreed(Slot.PRINCIPAL, status):
+            return _ask(*marks, Slot.PRINCIPAL)
+        refused = await self._refused_for_other(
+            context, facts, need, book, caller, CaseType.INCIDENT
+        )
+        if refused is not None:
+            return refused
+        counted = need.scope is not None and need.scope.confirmed
+        shared = need.scope is not None and need.scope.confirmed and need.scope.value >= 2
+        if need.resource is None and not shared and self._lost_an_unnamed_workspace(need):
+            # For the caller alone, the workspace's history decides what this is.
+            return _ask(*marks, Slot.RESOURCE if counted else Slot.SCOPE)
         if need.resource is not None and self._may_be_lost_access(need):
             entitlements = await self._ports.personal.entitlements(context, caller)
-            if self._lost(entitlements, need.resource.value):
-                counted = need.scope is not None and need.scope.confirmed
+            history = self._history(entitlements, need.resource.value)
+            not_owed = history in (History.NEVER_HELD, History.OWNER_REMOVED)
+            if not_owed and not shared and self._about_access(need):
+                if not counted:  # it may be a shared fault
+                    return _ask(*marks, Slot.SCOPE)
+                return cannot_decide(book, CaseType.INCIDENT, *marks)  # it takes a new request
+            if history in (History.LOST, History.UNCLEAR):
                 if not counted and not self._about_access(need):  # it may be a shared fault
                     return _ask(*marks, Slot.SCOPE)
+                if history is History.UNCLEAR:
+                    return cannot_decide(book, CaseType.INCIDENT, *marks)
                 return await self._lost_fault(
                     context, facts, need, book, caller, need.resource.value, declined
                 )
@@ -459,8 +510,8 @@ class Triage:
             return _ask(*marks, Slot.SYMPTOM)
         if need.scope is None:
             return _ask(*marks, Slot.SCOPE)
-        if need.scope.value < 2:  # not shared (section 2): isolated problems are VOI-23
-            return cannot_decide(book, CaseType.INCIDENT, *marks)
+        if need.scope.value < 2:  # not shared (section 2)
+            return None
         if facts.location is None:
             return _ask(*marks, Slot.LOCATION)
         service = await self._ports.catalog.service(context, need.service.value)
@@ -481,6 +532,94 @@ class Triage:
             match=None if match is Verdict.NO_MATCH else match,
         )
         return decide_incident(case, book)
+
+    async def _self_help(
+        self,
+        context: CallContext,
+        facts: CallFacts,
+        need: Need,
+        book: PolicyBook,
+        caller: EmployeeId,
+        declined: bool,
+        tried: tuple[StepTried, ...],
+        unresolved: Unresolved | None,
+    ) -> Decision:
+        """An open ticket of the caller's gets a note. Otherwise the steps of the one article
+        that fits their laptop and symptom."""
+        marks = (need.number, facts.revision)
+        deadline = need.deadline
+        if deadline is not None and not _agreed(Slot.DEADLINE, deadline.status):
+            return _ask(*marks, Slot.DEADLINE)
+        assert need.service is not None and need.symptom is not None  # asked for before this
+        service = await self._ports.catalog.service(context, need.service.value)
+        case = SelfHelpCase(
+            need_number=need.number,
+            facts_revision=facts.revision,
+            caller=caller,
+            service=service,
+            article=None,
+            tried=tried,
+            deadline=deadline.value if deadline else None,
+        )
+        listed = await self._ports.tickets.tickets_for(context, caller)
+        waiting = open_problem_tickets(listed, caller, service.service_id, self._config)
+        if need.resource is not None:
+            own = open_problem_tickets(listed, caller, need.resource.value, self._config)
+            # The Critic takes the workspace named as the subject, so it would refuse a note on
+            # the service's ticket, and a second ticket beside it.
+            if waiting and not own:
+                return cannot_decide(book, CaseType.INCIDENT, *marks)
+            waiting = own
+        if waiting:
+            # The Critic refuses a note when another open ticket, of any type, could be meant.
+            subject = need.resource.value if need.resource else service.service_id
+            beside = sum(
+                found.subject_id == subject and found.state in self._config.open_states
+                for found in listed
+            )
+            if beside > len(waiting):
+                return cannot_decide(book, CaseType.INCIDENT, *marks)
+            return decide_existing(case, waiting, book, declined=declined)
+        devices = await self._ports.personal.devices(context, caller)
+        device = _laptop(devices, need, unresolved)
+        if device is None:
+            words_given = unresolved is not None and unresolved.slot is Slot.DEVICE
+            unagreed = need.device is None or not _agreed(Slot.DEVICE, need.device.status)
+            if len(devices) > 1 and unagreed and not words_given:
+                return _ask(*marks, Slot.DEVICE)
+            return cannot_decide(book, CaseType.INCIDENT, *marks)
+        article = await self._article(context, service, device, need.symptom.value)
+        if article is Verdict.CANNOT_TELL:
+            return cannot_decide(book, CaseType.INCIDENT, *marks)
+        if article is not Verdict.NO_MATCH:
+            case = case.model_copy(update={"article": article})
+        return decide_self_help(case, book, self._config)
+
+    async def _article(
+        self, context: CallContext, service: Service, device: Device, symptom: RedactedText
+    ) -> Article | Verdict:
+        """The one current article for this laptop that describes the caller's symptom."""
+        listed = await self._ports.knowledge.articles(context, service.service_id)
+        current = [found for found in listed if found.status is ArticleStatus.CURRENT]
+        read = [await self._ports.knowledge.article(context, found.kb_id) for found in current]
+        covers = [(found, applies_to(found.text, device)) for found in read]
+        if any(fit is None for _, fit in covers):  # it could be the one, so no other is picked
+            return Verdict.CANNOT_TELL
+        fits = [found for found, fit in covers if fit]
+        if not fits:
+            return Verdict.NO_MATCH
+        caller_code = await self._code(context, symptom)
+        answers: list[tuple[Article, Likeness]] = []
+        for found in fits:
+            said = symptom_of(found.text)
+            if said is None:  # it could be the one, so no other is picked
+                return Verdict.CANNOT_TELL
+            text = RedactedText(f"{found.title}. {said}")  # never the whole article
+            answer = compare_codes(caller_code, await self._code(context, text))
+            if answer is None:
+                answer = await self._compare(context, symptom, text)
+            answers.append((found, answer))
+        return judge(answers)
 
     async def _match(
         self,
@@ -516,6 +655,8 @@ class Triage:
         return None if found.missing else found.components
 
     async def _code(self, context: CallContext, text: RedactedText) -> str:
+        if text in self._codes:
+            return self._codes[text]
         codes = tuple(sorted(self._config.symptom_codes))
         reply = await self._ports.llm.complete(
             context,
@@ -524,12 +665,15 @@ class Triage:
             SymptomQuestion(text=text, codes=codes),
             SymptomReply,
         )
-        return normalise(reply.code, codes)
+        self._codes[text] = normalise(reply.code, codes)
+        return self._codes[text]
 
     async def _compare(
         self, context: CallContext, caller: RedactedText, incident: RedactedText
     ) -> Likeness:
         """For a fault outside the codes: ask about the two descriptions themselves."""
+        if (caller, incident) in self._likeness:
+            return self._likeness[caller, incident]
         reply = await self._ports.llm.complete(
             context,
             ModelRole.TRIAGE,
@@ -537,6 +681,7 @@ class Triage:
             SymptomPair(caller=caller, incident=incident),
             SameSymptomReply,
         )
+        self._likeness[caller, incident] = reply.answer
         return reply.answer
 
 
@@ -550,6 +695,20 @@ def _only_asks_for_a_reset(need: Need) -> bool:
     """A ticket, a workspace, a service or other people make it something else."""
     named = (need.ticket_ref, need.resource, need.service)
     return all(detail is None for detail in named) and (need.scope is None or need.scope.value < 2)
+
+
+def _laptop(
+    devices: tuple[Device, ...], need: Need, unresolved: Unresolved | None
+) -> Device | None:
+    """The caller's only laptop, or the one they identified among their own."""
+    if len(devices) == 1:
+        return devices[0]
+    if need.device is not None and _agreed(Slot.DEVICE, need.device.status):
+        wanted: DeviceId = need.device.value
+        return next((d for d in devices if d.device_id == wanted), None)
+    if unresolved is None or unresolved.slot is not Slot.DEVICE:
+        return None
+    return named_device(unresolved.said, devices)
 
 
 def _need(facts: CallFacts, number: Count) -> Need:

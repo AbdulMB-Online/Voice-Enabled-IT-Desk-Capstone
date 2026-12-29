@@ -15,6 +15,9 @@ from support.critic import CONFIG, SaysYes
 from support.incident_facts import IN_SCOPE as SHARED_PROBLEMS
 from support.incident_facts import AnswerKey
 from support.incident_facts import facts as incident_facts
+from support.self_help import IN_SCOPE as OWN_PROBLEMS
+from support.self_help import SelfHelpCaller, first_need
+from support.self_help import facts as self_help_facts
 from support.service import mock_service
 from support.small_queue import write_queue
 from support.stores import INFO
@@ -70,6 +73,7 @@ BUILT = sorted(
     or call_id in INCIDENTS
     or call_id in CHECKED_FOR_IDENTITY
     or call_id in SECURITY
+    or call_id in OWN_PROBLEMS
 )
 CITATIONS = {"citations_valid", "required_evidence"}  # VOI-24 adds them
 
@@ -78,6 +82,8 @@ def scripted(call_id: str) -> tuple[Scripted, LLMPort]:
     """What the caller said, and the model answers for it."""
     if call_id in SECURITY:  # the words decide, so no model is needed
         return security_call(call_id), NoModel()
+    if call_id in OWN_PROBLEMS:
+        return self_help_call(call_id), AnswerKey(first_need(call_id)["symptom"])
     if call_id not in INCIDENTS:
         return scripted_call(call_id), NoModel()
     script = DATASET["scripts"][call_id]
@@ -91,6 +97,12 @@ def scripted(call_id: str) -> tuple[Scripted, LLMPort]:
         facts=facts, caller=script["caller"], channel=facts.channel, declines_note=False
     )
     return call, AnswerKey(symptom)
+
+
+def self_help_call(call_id: str) -> Scripted:
+    facts = self_help_facts(call_id)
+    caller = DATASET["scripts"][call_id]["caller"]
+    return Scripted(facts=facts, caller=caller, channel=facts.channel, declines_note=False)
 
 
 def security_call(call_id: str) -> Scripted:
@@ -116,8 +128,9 @@ def security_call(call_id: str) -> Scripted:
 
 def build_set_agents(setup: CallSetup) -> CallAgents:
     ports_for, (script, llm) = setup.ports_for, scripted(setup.call_id)
+    talks = SelfHelpCaller if setup.call_id in OWN_PROBLEMS else ScriptedConversation
     return CallAgents(
-        conversation=ScriptedConversation(ports_for(Agent.CONVERSATION), script.facts),
+        conversation=talks(ports_for(Agent.CONVERSATION), script.facts),
         identity=Identity(ports_for(Agent.IDENTITY)),
         triage=PluggedInTriage(ports_for(Agent.TRIAGE), llm, load_triage_config(), setup.book),
         ticket=PluggedInTicket(ports_for(Agent.TICKET), setup.call_id, setup.book),

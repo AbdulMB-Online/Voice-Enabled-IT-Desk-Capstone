@@ -195,6 +195,18 @@ async def test_call_a_step_cut_short_is_not_recorded_as_tried() -> None:
     assert test.triage.requests[1].tried == ()
 
 
+async def test_call_words_nobody_could_place_reach_the_critic() -> None:
+    said = Unresolved(slot=Slot.DEVICE, said="the vale 14")
+    test = CallTest(
+        decisions=[wants(Slot.DEVICE), proceed()],
+        steps=[ends(GoalEnd.UNRESOLVED, unresolved=said)],
+    )
+
+    await test.work()
+
+    assert test.critic.reviewed[0].unresolved == said
+
+
 async def test_call_words_nobody_could_place_reach_triage() -> None:
     said = Unresolved(slot=Slot.DEVICE, said="my old laptop")
     test = CallTest(
@@ -914,6 +926,23 @@ async def test_call_a_new_location_reopens_only_incidents(
     assert [r.need_number for r in test.triage.requests] == asked
 
 
+async def test_call_a_location_first_given_later_does_not_reopen_a_written_incident() -> None:
+    placed = the_facts({}, {}, revision=2, location=detail({"site_id": "SITE-NORTH"}))
+    test = CallTest(
+        facts=the_facts({}, {}),
+        decisions=[
+            proceed(case_type=CaseType.INCIDENT),
+            wants(Slot.RESOURCE),
+            proceed(None),
+        ],
+        steps=[None, GoalResult(end=GoalEnd.CHANGED, facts=placed)],
+    )
+
+    await test.work()
+
+    assert test.writes == [("note", "IT-1001")]
+
+
 # Limits
 
 
@@ -1034,3 +1063,16 @@ async def test_call_the_handoff_step_names_its_actor() -> None:
     await test.work()
 
     assert (await test.steps())[-1].actor is Agent.TICKET
+
+
+async def test_call_the_callers_laptop_is_remembered_when_other_facts_change() -> None:
+    said = Unresolved(slot=Slot.DEVICE, said="my old laptop")
+    later = the_facts({"resource": detail("RES-1")}, revision=2)
+    test = CallTest(
+        decisions=[wants(Slot.DEVICE), wants(Slot.RESOURCE), proceed(None)],
+        steps=[ends(GoalEnd.UNRESOLVED, unresolved=said), reached(later)],
+    )
+
+    await test.work()
+
+    assert test.triage.requests[2].unresolved == said

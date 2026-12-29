@@ -1,10 +1,10 @@
 # Triage: status, access, lost access, shared problems and security
 
-Decides what to do about one need on a call. Why it works this way: [VOI-20](../adr/VOI-20-triage-status-access.md), [VOI-22](../adr/VOI-22-incident-matching.md) and [VOI-23](../adr/VOI-23-security-lost-access-self-help.md). Isolated problems are still to come (VOI-23).
+Decides what to do about one need on a call. Why it works this way: [VOI-20](../adr/VOI-20-triage-status-access.md), [VOI-22](../adr/VOI-22-incident-matching.md) and [VOI-23](../adr/VOI-23-security-lost-access-self-help.md).
 
 ```python
 config = load_triage_config()                       # deskagent/config/triage.json; refuses a bad file
-triage = Triage(TriagePorts(directory, catalog, tickets, personal, incidents, llm), config)
+triage = Triage(TriagePorts(directory, catalog, tickets, personal, incidents, knowledge, llm), config)
 book = PolicyBook.for_call(snapshot, rules, facts.started_at)
 handoff = await triage.urgent(context, facts, book)     # a compromise, or None
 decision = await triage.decide(context, facts, need_number, book, verified_caller)
@@ -19,7 +19,7 @@ decision = await triage.decide(context, facts, need_number, book, verified_calle
 |---|---|---|
 | Status | A ticket reference or a principal, or only a workspace with a status word in the statement | `update_existing` (a note is proposed), or `status_only` once the note is declined |
 | Access | A workspace and an access level | `new_request`, `update_existing` on an open request, or `status_only` once declined. Access that was lost goes the way below |
-| Incident | A symptom or a service | `link_incident` or `open_incident` for a shared problem. A problem only the caller has hands off until VOI-23 |
+| Incident | A symptom or a service | `link_incident` or `open_incident` for a shared problem. A problem only the caller has goes to self-help |
 | Nothing recognisable | | `NeedMore(RESOURCE)` |
 
 ## Compromise and resets
@@ -65,7 +65,28 @@ A workspace whose latest grant was removed with no owner decision (DESK-ACCESS-2
 | None, and one such ticket | `update_existing` with a note, or `status_only` once declined |
 | Two incidents or two tickets, a wave that cannot be read, or a component that did not load | A handoff with `CANNOT_DECIDE` |
 
-A range, "and later", words after a number where punctuation or the end is expected, a sentence that leaves a wave out, a wave written in words, or any other number or number word after the first list, even in a later sentence, counts as unreadable. The policy fixes the count at one, so the [guard](guardrails.md) accepts it on a report about a workspace the caller confirmed, whatever count they confirmed. `domain/lost_report.py` says when, for the guard and the ticket agent alike. A stated deadline goes on the report as well as on a ticket (section 5).
+A range, "and later", words after a number where punctuation or the end is expected, a sentence that leaves a wave out, a wave written in words, or any other number or number word after the first list, even in a later sentence, counts as unreadable. The policy fixes the count at one, so the [guard](guardrails.md) accepts it on a report with no site about a workspace the caller confirmed, whatever count they confirmed. `domain/lost_report.py` says when, for the guard and the ticket agent alike. A stated deadline goes on the report as well as on a ticket (section 5). A removal with an unclear reason hands off, told as a fault too. A fault with no agreed count and no access words is asked how many are affected first, because it may be shared.
+
+## A problem only the caller has
+
+DESK-TRIAGE-2026 section 5. A need naming another person is refused before anything is read, as on every incident path. It needs a service, a symptom and a count of one, and reads the caller's own tickets and devices.
+
+An access fault on a named workspace the caller never held, or that its owner removed, hands off before any of this when the caller is the only one affected: only a new request can give it (DESK-ACCESS-2026 sections 3 and 4). Words about a workspace or permissions with no workspace named (`workspace_words` with `access_words`, or `permission_words`) ask which one first. With no confirmed count, both ask how many are affected before that, and a count of two or more stays a shared problem.
+
+1. **An open incident ticket** of the caller's for the workspace they named, or else the service, gets a note. Two or more hand off, and so does any other open ticket of any type on the same workspace or service, because the Critic would refuse the note. A named workspace with a ticket only on its service hands off, because the Critic would refuse both a note and a second ticket.
+2. **The laptop.** The only one on record, or else the one the caller identifies. Triage asks `NeedMore(DEVICE)` and matches `unresolved` words against their own devices. A reply counts only when every word besides the laptop's name is known to be harmless or a fault. "Using", "on" and "this is" must come right before the name, so "I am using this one" settles nothing. Still unclear hands off.
+3. **The article.** Current ones for the service whose condition line the laptop meets (`domain/triage/articles.py`), then the symptom, compared as for incidents.
+4. **One step at a time,** as `NeedMore` with a `StepWanted`. `decide` takes the answers in `tried`.
+
+| What happened | Decision |
+|---|---|
+| A step fixed it | `resolved_self_help`: a resolved ticket for `GRP-DESK` (`desk_group`) with the article |
+| Every step failed, or no article fits | `route_specialist`: an open ticket for the service's group |
+| No answer to a step | A handoff with `NO_RESPONSE` |
+| Two articles fit, or a symptom or condition line cannot be read | A handoff with `CANNOT_DECIDE` |
+| The model failed | A handoff with `DEPENDENCY_DOWN` |
+
+Conversation cannot speak a step yet, so on a whole call these still hand off.
 
 ## What a refusal looks like
 
@@ -119,12 +140,16 @@ A need with a principal and an access level, or a principal and an access word w
 | `domain/triage/decide_access.py`, `decide_status.py` | The decisions, as pure functions over records already read |
 | `domain/triage/incident_match.py`, `decide_incident.py` | The four match tests, and link or open |
 | `domain/triage/lost_access.py` | Reading wave numbers, the covering incident, and link, note or ticket |
+| `domain/triage/articles.py`, `devices.py` | Who an article is for and its steps, and which laptop the caller means |
+| `domain/triage/self_help.py` | Note, next step, resolved or specialist |
 | `domain/triage/symptom.py` | What the model is asked about symptoms, and its replies |
 | `domain/triage/authority_handoff.py`, `rules.py` | The refusal, and turning rule IDs into references or a handoff |
 | `agents/triage.py` | The staged reads and the error handling |
 | `agents/triage_config.py` | Loads `deskagent/config/triage.json` |
 
 ## Tests
+
+`tests/component/test_triage_self_help_build_set.py` runs Triage on every build-set call where only the caller has the problem, answering each step as the script says.
 
 `tests/component/test_triage_build_set.py` runs Triage on every S and A build-set call through the guard gateway, with the shipped `triage.json`, and compares each decision with its label. The facts come from `tests/support/triage_facts.py`, which reads the caller scripts. Production code never does.
 
