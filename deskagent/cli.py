@@ -148,21 +148,30 @@ def _init_db(settings: Settings) -> int:
     return 0
 
 
+_NOTHING_WORKED = (
+    ConfigError,
+    DatabaseNotReady,
+    ModelsNotReady,
+    PortError,
+    QueueAlreadyWorked,
+    RunFolderError,
+)
+
+
+def _nothing_worked(error: Exception) -> int:
+    kind = {ConfigError: "config", DatabaseNotReady: "database"}.get(type(error), "run")
+    print(f"{kind} error: {error}", file=sys.stderr)
+    return EXIT_BAD_CONFIG
+
+
 def _run(settings: Settings, arguments: argparse.Namespace) -> int:
     folder, out = arguments.run_dir, arguments.out
     try:
         worked = asyncio.run(
             work_queue(settings, folder, recover=arguments.recover, record_to=arguments.record_to)
         )
-    except ConfigError as error:
-        print(f"config error: {error}", file=sys.stderr)
-        return EXIT_BAD_CONFIG
-    except DatabaseNotReady as error:
-        print(f"database error: {error}", file=sys.stderr)
-        return EXIT_BAD_CONFIG
-    except (RunFolderError, QueueAlreadyWorked, ModelsNotReady, PortError) as error:
-        print(f"run error: {error}", file=sys.stderr)
-        return EXIT_BAD_CONFIG
+    except _NOTHING_WORKED as error:
+        return _nothing_worked(error)
     except KeyboardInterrupt:
         print("stopped: use --recover with the same --run-dir to finish the run", file=sys.stderr)
         return EXIT_STOPPED

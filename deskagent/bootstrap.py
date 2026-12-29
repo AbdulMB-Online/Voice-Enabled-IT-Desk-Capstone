@@ -257,29 +257,57 @@ async def work_queue(
                 await _add_missed_before(backing, reopen_run(folder, info))
             else:
                 await refuse_worked_service(backing.service.queue, settings.calls.at_once)
-            models = ModelReport(backing.stores.traces, backing.clock)
-            async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
-                team = DeskTeam(
-                    load_triage_config(), load_settings(), load_spoken(), load_critic_config(), llm
-                )
-                kept = (reopen_run if recover else create_run)(folder, info)
-                kept.write_history(backing.persistence.history(finished=False))
-                if backing.trace_file is not None:
-                    backing.trace_file.start(kept.traces)
-                if backing.missed is not None:
-                    backing.missed.file.start(kept.missed_history)
-                runner = await make_runner(settings, backing, team, kept)
-                report = await runner.run(recover=recover)
-            # The result first: nothing about the history may cost a run its submission.
-            kept.write_model_use(models.use.as_dict())
-            submission = kept.write_submission(report.entries)
-            if backing.missed is not None:
-                await _add_missed_after(backing.missed, backing.persistence)
-                await _export_traces(backing, kept)
-        history = backing.persistence.history(finished=True)
-        kept.write_history(history)
-        to_check = len(await kept.unconfirmed.all())
-        return Worked(report, submission, models.use, history, to_check)
+            async with _open_team(settings, backing, record_to) as (team, models):
+                kept, report = await _work_calls(settings, backing, team, folder, recover=recover)
+            submission = await _keep_results(backing, kept, report, models)
+        return await _end(backing, kept, report, submission, models)
+
+
+@asynccontextmanager
+async def _open_team(
+    settings: Settings, backing: Backing, record_to: Path | None = None
+) -> AsyncIterator[tuple[DeskTeam, ModelReport]]:
+    models = ModelReport(backing.stores.traces, backing.clock)
+    async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
+        team = DeskTeam(
+            load_triage_config(), load_settings(), load_spoken(), load_critic_config(), llm
+        )
+        yield team, models
+
+
+async def _work_calls(
+    settings: Settings, backing: Backing, team: AgentTeam, folder: Path, *, recover: bool
+) -> tuple[RunFolder, RunReport]:
+    kept = (reopen_run if recover else create_run)(folder, _info(settings))
+    kept.write_history(backing.persistence.history(finished=False))
+    if backing.trace_file is not None:
+        backing.trace_file.start(kept.traces)
+    if backing.missed is not None:
+        backing.missed.file.start(kept.missed_history)
+    runner = await make_runner(settings, backing, team, kept)
+    return kept, await runner.run(recover=recover)
+
+
+async def _keep_results(
+    backing: Backing, kept: RunFolder, report: RunReport, models: ModelReport
+) -> Path:
+    """The result first: nothing about the history may cost a run its submission."""
+    kept.write_model_use(models.use.as_dict())
+    submission = kept.write_submission(report.entries)
+    if backing.missed is not None:
+        await _add_missed_after(backing.missed, backing.persistence)
+        await _export_traces(backing, kept)
+    return submission
+
+
+async def _end(
+    backing: Backing, kept: RunFolder, report: RunReport, submission: Path, models: ModelReport
+) -> Worked:
+    """Once the stores are closed, so what was lost while closing them counts too."""
+    history = backing.persistence.history(finished=True)
+    kept.write_history(history)
+    to_check = len(await kept.unconfirmed.all())
+    return Worked(report, submission, models.use, history, to_check)
 
 
 def _history_to_go_on_with(settings: Settings, folder: Path) -> RunHistory:
