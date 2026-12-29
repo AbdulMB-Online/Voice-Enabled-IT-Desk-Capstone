@@ -169,6 +169,26 @@ def test_score_place_is_right_by_its_building_or_site(accept: list[str]) -> None
     assert misses(said, made) == []
 
 
+PEOPLE = {"E12": "EMP-1", "E13": "EMP-2"}
+
+
+@pytest.mark.parametrize(("number", "expected"), [("E12", []), ("E13", [("principal", "wrong")])])
+def test_score_person_is_right_by_their_number_when_the_script_has_only_their_id(
+    number: str, expected: list[tuple[str, str]]
+) -> None:
+    said = script("ada park asked me to call", STATUS, principal=["adapark", "emp1"])
+
+    held = score({"C1": said}, {"C1": read({"principal": number})}, PEOPLE)
+
+    assert [(miss.detail, miss.kind) for miss in held.misses] == expected
+
+
+def test_score_person_the_company_does_not_have_is_wrong() -> None:
+    said = script("ada park asked me to call", STATUS, principal=["adapark", "emp1"])
+
+    assert misses(said, read({"principal": "E99"})) == [("principal", "wrong")]
+
+
 def test_score_misheard_name_is_left_to_a_person() -> None:
     said = script("access to lark spare glen", ACCESS, resource=GLEN)
 
