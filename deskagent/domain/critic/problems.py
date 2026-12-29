@@ -29,6 +29,7 @@ from deskagent.contracts import (
     TicketState,
     TicketType,
 )
+from deskagent.domain.call.tried import last_results
 from deskagent.domain.critic.case import agreed, failed, read_back
 from deskagent.domain.critic.config import CriticConfig
 from deskagent.domain.critic.laptop import laptop_named
@@ -169,17 +170,23 @@ def _is_at(facts: CallFacts, site_id: SiteId | None) -> bool:
 def _steps_agree(
     steps: Iterable[ResolutionStep], article_id: ArticleId | None, resolved: bool
 ) -> bool:
-    """The last step fixed it, or none did and the caller answered each time."""
+    """The last step fixed it, or none did. The caller answered each time, and no step was given
+    after one they could not or would not do."""
     if article_id is None:
         return True  # nothing was tried, and a resolved ticket is refused for having no article
     results = [
         step.detail.test
-        for step in steps
+        for step in last_results(steps)
         if isinstance(step.detail, InstructStep) and step.detail.article_id == article_id
     ]
     if resolved:
         return results[-1:] == [AttemptResult.FIXED]
-    return bool(results) and set(results) == {AttemptResult.STILL_FAILING}
+    ended = {AttemptResult.STILL_FAILING, AttemptResult.COULD_NOT_TRY}
+    return (
+        bool(results)
+        and results[-1] in ended
+        and set(results[:-1]) <= {AttemptResult.STILL_FAILING}
+    )
 
 
 def _article_may_be_given(action: TicketAction, need: Need, records: ProblemRecords) -> bool:

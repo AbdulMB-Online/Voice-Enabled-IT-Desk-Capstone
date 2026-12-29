@@ -199,11 +199,12 @@ class StepResult(StrEnum):
 
 
 class AttemptResult(StrEnum):
-    """What the caller reported after trying an article step."""
+    """What the caller reported after being given an article step."""
 
     FIXED = "fixed"
     STILL_FAILING = "still_failing"
     NO_ANSWER = "no_answer"
+    COULD_NOT_TRY = "could_not_try"  # unable or unwilling: never told as a step that failed
 
 
 class GoalEnd(StrEnum):

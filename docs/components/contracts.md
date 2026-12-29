@@ -27,6 +27,8 @@ One example of each, apart from the stores, traces, agent requests and run files
 ## Things to know when using them
 
 - **`ReviewRequest.unresolved`** holds the caller's own words for a laptop, so the Critic can match them itself and need not trust Triage's choice. It is None until the Orchestrator passes them.
+- **`AttemptResult.COULD_NOT_TRY`** means the caller was unable or unwilling to do the step. Never tell it as a step that failed.
+- **A `GoalResult` with `DECLINED`** may carry the attempt `STILL_FAILING`, and no other: the caller was asked to record a fix and said that it did not last. The step log then holds two results for the step, and the last one counts (`domain/call/tried.py`).
 - **Stale approvals.** Compare `action.fingerprint` with `Confirmation.action_fingerprint`, `proposal.fingerprint` with `CriticVerdict.proposal_fingerprint`, and both `facts_revision` values with `CallFacts.revision`. The contracts carry these; the guard gateway has to check them.
 - **Caller text and digits are `SecretStr`.** Dumping a contract writes `**********` in their place, so a dump cannot be replayed.
 - **Service responses** need `model_validate(..., extra="ignore")` in the adapter.

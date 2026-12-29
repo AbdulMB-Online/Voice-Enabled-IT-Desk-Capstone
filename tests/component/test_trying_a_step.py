@@ -37,9 +37,8 @@ def tried(result: AttemptResult) -> GoalResult:
     return GoalResult(end=GoalEnd.REACHED, facts=FACTS, attempt=result)
 
 
-FIXED, FAILING, NO_ANSWER = map(
-    tried, (AttemptResult.FIXED, AttemptResult.STILL_FAILING, AttemptResult.NO_ANSWER)
-)
+FIXED, FAILING = tried(AttemptResult.FIXED), tried(AttemptResult.STILL_FAILING)
+NO_ANSWER, NOT_TRIED = tried(AttemptResult.NO_ANSWER), tried(AttemptResult.COULD_NOT_TRY)
 
 
 async def test_step_is_said_word_for_word_and_asks_about_the_problem() -> None:
@@ -116,16 +115,30 @@ async def test_answer_that_does_not_settle_it_is_asked_about_again(
     [
         ("a bit better", "a bit better"),
         ("okay", "okay", "okay"),
-        ("I can't find that", "I can't find that"),
-        ("I'd rather not",),
+        ("I can't find that", "a bit better"),
         (speech("no", barge_in=True), speech("no", barge_in=True)),
     ],
-    ids=["unclear", "never said", "cannot do it", "refused", "spoke over us"],
+    ids=["unclear", "never said", "found it after all", "spoke over us"],
 )
 async def test_step_nobody_can_say_worked_or_failed_has_no_answer(
     replies: tuple[str | SpeechEvent, ...],
 ) -> None:
     assert await Talk(*replies).try_step(FACTS) == NO_ANSWER
+
+
+@pytest.mark.parametrize(
+    "replies",
+    [
+        ("I can't find that", "I can't find that"),
+        ("a bit better", "I can't do that"),
+        ("I'd rather not",),
+    ],
+    ids=["said twice", "said last", "refused"],
+)
+async def test_step_the_caller_cannot_or_will_not_do_was_not_tried(
+    replies: tuple[str, ...],
+) -> None:
+    assert await Talk(*replies).try_step(FACTS) == NOT_TRIED
 
 
 def step_model(answer: StepTold) -> ScriptedLLM:

@@ -43,8 +43,7 @@ _MAY_CHANGE = (Slot.SCOPE, Slot.LOCATION, Slot.SERVICE)
 _ATTEMPTS = {
     StepWent.FIXED: AttemptResult.FIXED,
     StepWent.STILL_FAILING: AttemptResult.STILL_FAILING,
-    # Until the contract can say so, a step nobody tried has no answer, and a person takes over.
-    StepWent.REFUSED: AttemptResult.NO_ANSWER,
+    StepWent.REFUSED: AttemptResult.COULD_NOT_TRY,
 }
 _TOLD = {
     StepTold.FIXED: StepWent.FIXED,
@@ -127,7 +126,9 @@ class StepGiver:
                 may_wait = False
                 continue
             tries_left -= 1
-        return GoalResult(end=GoalEnd.REACHED, facts=facts, attempt=AttemptResult.NO_ANSWER)
+        not_done = answer.went is StepWent.COULD_NOT and not over_us
+        attempt = AttemptResult.COULD_NOT_TRY if not_done else AttemptResult.NO_ANSWER
+        return GoalResult(end=GoalEnd.REACHED, facts=facts, attempt=attempt)
 
     def _tells_over_the_offer(self, reply: HeardReply, service: frozenset[str]) -> bool:
         """A failure still counts. "Yes" and "no" may be about the app, so they do not."""
