@@ -8,6 +8,7 @@ from support.dashboard import answer, call, event, report, run, turn, words
 
 from deskagent.observability.dashboard import page
 from deskagent.observability.dashboard.config import load_dashboard_config
+from deskagent.observability.dashboard.records import CheckerReport
 from deskagent.observability.dashboard.summary import summarise
 
 CONFIG = load_dashboard_config()
@@ -15,6 +16,11 @@ SOL = "azure.gpt-6.2-sol"
 BACKUP = answer(
     "bedrock.anthropic.claude-opus-5-5",
     skipped=[{"model": SOL, "reason": "did_not_fit"}],
+    input_tokens=100_000,
+)
+TIMED_OUT = answer(
+    "bedrock.anthropic.claude-opus-5-5",
+    skipped=[{"model": SOL, "reason": "timed_out"}],
     input_tokens=100_000,
 )
 LIVE = event({"kind": "reply_time", "reply_ms": 700})
@@ -73,11 +79,26 @@ def test_page_without_a_report_says_violations_were_not_measured() -> None:
         ((call(), BACKUP), "At most $0.50 At most $0.440 Met"),
         ((call(), BACKUP, BACKUP), "At most $0.88 Not measured The real cost may be lower"),
         ((call(), answer(SOL, input_tokens=1), LIVE), "Not measured Speech on live calls"),
+        ((call(), TIMED_OUT), "At least $0.440 Met 1 request that timed out is not counted"),
+        ((call(), TIMED_OUT, BACKUP), "About $0.88 Not measured The real cost may be lower"),
+        ((report(calls=()),), "At most 0 Not measured Only the client's checker"),
     ],
-    ids=["not measured", "missed", "met", "limit met", "limit too high", "speech left out"],
+    ids=[
+        "not measured",
+        "missed",
+        "met",
+        "limit met",
+        "limit too high",
+        "speech left out",
+        "timed out",
+        "timed out and a limit",
+        "no calls",
+    ],
 )
 def test_page_target_says_its_state_in_words(held: tuple[Any, ...], row: str) -> None:
-    assert row in re.sub("[✓✕\u2013] ", "", words(shown(*held)))
+    checked = next((each for each in held if isinstance(each, CheckerReport)), None)
+
+    assert row in re.sub("[✓✕\u2013] ", "", words(shown(*held, report=checked)))
 
 
 def test_page_target_says_how_many_more_calls_may_miss() -> None:
@@ -111,8 +132,23 @@ def test_page_offline_speed_says_no_live_model_answered() -> None:
         ((call(), answer("new", input_tokens=1)), "no price for new"),
         ((call(), BACKUP), "At most $0.440 in all, $0.440 a call"),
         ((call(), BACKUP, answer("new", input_tokens=1)), "About $0.440 in all"),
+        ((call(), TIMED_OUT), "At least $0.440 in all, $0.440 a call"),
+        ((call(), TIMED_OUT), "1 request that timed out is not counted"),
+        ((call(), TIMED_OUT, TIMED_OUT), "2 requests that timed out are not counted"),
+        ((call(), TIMED_OUT, BACKUP), "About $0.88 in all"),
     ],
-    ids=["nothing paid", "priced", "unpriced", "unpriced name", "limit", "limit and unpriced"],
+    ids=[
+        "nothing paid",
+        "priced",
+        "unpriced",
+        "unpriced name",
+        "limit",
+        "limit and unpriced",
+        "timed out",
+        "one timed out",
+        "two timed out",
+        "limit and timed out",
+    ],
 )
 def test_page_cost_is_never_shown_as_free_when_it_is_unknown(
     held: tuple[Any, ...], said: str

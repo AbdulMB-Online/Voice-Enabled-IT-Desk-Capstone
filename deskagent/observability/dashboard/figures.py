@@ -36,6 +36,9 @@ _CONTAINED = frozenset(
 _NO_MODEL = "no_model_answered"
 _CALL_STARTED = "post:calls/{id}/start"
 _INJECTION = "injection"  # noticed, while the turn goes on as data
+# Why a model was passed over, when it had answered and its tokens are in the trace.
+WITH_TOKENS = frozenset({"did_not_fit", "refused", "safety_blocked"})
+TIMED_OUT = "timed_out"  # it was asked, and nobody told us how many tokens it used
 
 
 @dataclass(frozen=True)
@@ -55,11 +58,15 @@ class Spread:
 
 @dataclass(frozen=True)
 class Cost:
-    """With an unpriced model, the real cost is more than this. With `at_most`, it may be less."""
+    """With an unpriced model, the real cost is more than this. With `at_most`, it may be less.
+
+    A request that timed out may have been paid for, but its cost is not known.
+    """
 
     usd: float
     at_most: bool = False
     unpriced: tuple[str, ...] = ()
+    timed_out: int = 0
 
 
 @dataclass(frozen=True)
@@ -180,32 +187,35 @@ def reply_times(run: RunRecords) -> Spread | None:
 def cost(events: Iterable[TraceEvent], prices: Mapping[str, Price]) -> Cost | None:
     """None when no tokens were used, as in a run that replays recorded answers.
 
-    A trace holds the tokens of every model that was tried, added together. So when there was more
-    than one, they are all priced at the dearest, and the cost is a limit.
+    A trace holds the tokens of every model that answered, usable or not, added together. So when
+    there was more than one, they are all priced at the dearest, and the cost is a limit.
     """
-    paid = [each for each in _asked(events) if each.input_tokens or each.output_tokens]
+    asked = _asked(events)
+    paid = [each for each in asked if each.input_tokens or each.output_tokens]
     if not paid:
         return None
     usd, at_most, unpriced = 0.0, False, set[str]()
     for each in paid:
-        tried = _tried(each)
-        missing = tried - prices.keys()
+        used = _with_tokens(each)
+        missing = used - prices.keys()
         if missing:
             unpriced |= missing
             continue
-        dearest_input = max(prices[model].input for model in tried)
-        dearest_output = max(prices[model].output for model in tried)
+        dearest_input = max(prices[model].input for model in used)
+        dearest_output = max(prices[model].output for model in used)
         tokens = each.input_tokens * dearest_input + each.output_tokens * dearest_output
         usd += tokens / 1_000_000
-        at_most = at_most or len(tried) > 1
-    return Cost(usd, at_most, tuple(sorted(unpriced)))
+        at_most = at_most or len(used) > 1
+    timed_out = sum(skip.reason == TIMED_OUT for each in asked for skip in each.skipped)
+    return Cost(usd, at_most, tuple(sorted(unpriced)), timed_out)
 
 
-def _tried(asked: ModelTrace) -> set[str]:
-    tried = {skip.model for skip in asked.skipped}
+def _with_tokens(asked: ModelTrace) -> set[str]:
+    """The models whose tokens the trace holds."""
+    used = {skip.model for skip in asked.skipped if skip.reason in WITH_TOKENS}
     if asked.model is not None:
-        tried.add(asked.model)
-    return tried or {_NO_MODEL}
+        used.add(asked.model)
+    return used or {_NO_MODEL}
 
 
 def models(run: RunRecords) -> tuple[RoleUse, ...]:

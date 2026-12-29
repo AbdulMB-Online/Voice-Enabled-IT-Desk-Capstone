@@ -1,6 +1,6 @@
 {
   "watch_seconds": 5,
-  "prices_checked": "2026-12-28",
+  "prices_checked": "2026-12-29",
   "prices": {
     "azure.gpt-6-luna": {
       "input": 0.1,
@@ -10,7 +10,7 @@
     "azure.gpt-6.1-terra": {
       "input": 1.0,
       "output": 5.0,
-      "source": "https://developers.openai.com/api/docs/pricing, standard"
+      "source": "https://prices.azure.com/api/retail/prices, global standard"
     },
     "azure.gpt-6.2-sol": {
       "input": 2.0,
@@ -40,7 +40,7 @@
       "baseline": "3 a quarter",
       "unit": "count",
       "at_most": 0,
-      "why_not_measured": "Only the client's checker can see these, and this run has no checker report"
+      "why_not_measured": "Only the client's checker can see these, and this run has no checker report or no calls"
     },
     {
       "measure": "first_contact_resolution",

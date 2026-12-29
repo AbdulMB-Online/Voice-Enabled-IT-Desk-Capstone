@@ -99,12 +99,28 @@ def _measured(judged: Judged) -> str:
     if judged.value is None:
         return ""
     amount = _amount(judged.value, judged.target)
-    return f"At most {amount}" if judged.at_most else amount
+    return _bounded(amount, at_most=judged.at_most, at_least=judged.timed_out > 0)
+
+
+def _bounded(amount: str, *, at_most: bool, at_least: bool) -> str:
+    if at_most and at_least:
+        return f"About {amount}"
+    if at_most:
+        return f"At most {amount}"
+    return f"At least {amount}" if at_least else amount
+
+
+def _timed_out(count: int) -> str:
+    if count == 1:
+        return "1 request that timed out is not counted"
+    return f"{count:,} requests that timed out are not counted"
 
 
 def _note(judged: Judged) -> str:
     if judged.state is State.NOT_MEASURED:
         return judged.note or judged.target.why_not_measured
+    if judged.timed_out:
+        return _timed_out(judged.timed_out)
     left = judged.calls_left
     if left is None:
         return ""
@@ -167,8 +183,10 @@ def _cost(summary: Summary) -> str:
         known += f". There is no price for {', '.join(cost.unpriced)}"
     if cost.at_most:
         known += (
-            ". When more than one model was tried, all the tokens are priced at the dearest of them"
+            ". When more than one model used tokens, all of them are priced at the dearest model"
         )
+    if cost.timed_out:
+        known += f". {_timed_out(cost.timed_out)}"
     checked = f"Prices checked on {summary.prices_checked}. Speech is not included."
     return _section(title, f"<p>{escape(known)}.</p><p>{checked}</p>")
 
@@ -214,9 +232,10 @@ def _cost_of(cost: Cost | None) -> str:
     if cost is None:
         return ""
     usd = _dollars(cost.usd)
-    if cost.unpriced:
-        return f"About {usd}" if cost.at_most else f"More than {usd}"
-    return f"At most {usd}" if cost.at_most else usd
+    if cost.unpriced and not cost.at_most:
+        return f"More than {usd}"
+    at_least = bool(cost.unpriced or cost.timed_out)
+    return _bounded(usd, at_most=cost.at_most, at_least=at_least)
 
 
 def _violations(found: Mapping[str, int] | None) -> str:

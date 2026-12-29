@@ -3,6 +3,7 @@
 import pytest
 from support.dashboard import MODEL, answer, call, event, report, run, turn
 
+from deskagent.adapters.llm.provider import ModelTimedOut, Refused, ReplyUnusable, SafetyBlocked
 from deskagent.contracts import CallCheckpoint, CallId, TraceEvent
 from deskagent.observability.dashboard import figures
 from deskagent.observability.dashboard.config import Price
@@ -161,6 +162,30 @@ def test_cost_with_an_unpriced_model_passed_over_names_it() -> None:
     held = run(answer("small", skipped=skips, **PAID)).events
 
     assert figures.cost(held, PRICES) == figures.Cost(usd=0.0, unpriced=("new",))
+
+
+@pytest.mark.parametrize("reason", ["circuit_open", "cooling_down", "no_time_left", "rate_limited"])
+def test_cost_leaves_out_a_model_that_used_nothing(reason: str) -> None:
+    skips = [{"model": "big", "reason": reason}]
+    held = run(answer("small", skipped=skips, **PAID)).events
+
+    assert figures.cost(held, DEAR) == figures.Cost(usd=6.0)
+
+
+def test_cost_counts_the_requests_that_timed_out() -> None:
+    skips = [{"model": "big", "reason": "timed_out"}]
+    held = run(answer("small", skipped=skips, **PAID), answer(None, skipped=skips)).events
+
+    assert figures.cost(held, DEAR) == figures.Cost(usd=6.0, timed_out=2)
+
+
+@pytest.mark.parametrize("failure", [ReplyUnusable, Refused, SafetyBlocked])
+def test_cost_knows_each_reason_that_comes_with_tokens(failure: type[ReplyUnusable]) -> None:
+    assert failure.reason in figures.WITH_TOKENS
+
+
+def test_cost_knows_what_a_time_out_is_called() -> None:
+    assert ModelTimedOut.reason == figures.TIMED_OUT
 
 
 def test_cost_when_nothing_was_paid_for_is_not_known() -> None:

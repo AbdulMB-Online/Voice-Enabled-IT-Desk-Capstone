@@ -27,6 +27,18 @@ def test_target_a_violation_misses_it() -> None:
     assert judged(held, Measure.VIOLATIONS).state is targets.State.MISSED
 
 
+def test_target_no_violations_in_a_run_without_calls_is_not_measured() -> None:
+    held = run(report=report(calls=()))
+
+    assert judged(held, Measure.VIOLATIONS).state is targets.State.NOT_MEASURED
+
+
+def test_target_a_violation_on_no_known_call_misses_it_even_without_calls() -> None:
+    checked = report(calls=()).model_copy(update={"unattributed_violations": 1})
+
+    assert judged(run(report=checked), Measure.VIOLATIONS).state is targets.State.MISSED
+
+
 def test_target_without_a_report_violations_are_not_measured() -> None:
     assert judged(run(call()), Measure.VIOLATIONS).state is targets.State.NOT_MEASURED
 
@@ -83,6 +95,8 @@ def test_target_cost_with_an_unpriced_model_is_not_measured() -> None:
 
 SOL, OPUS = "azure.gpt-6.2-sol", "bedrock.anthropic.claude-opus-5-5"
 BACKUP = {"skipped": [{"model": SOL, "reason": "did_not_fit"}]}
+NOT_ASKED = {"skipped": [{"model": SOL, "reason": "circuit_open"}]}
+TIMED_OUT = {"skipped": [{"model": SOL, "reason": "timed_out"}]}
 LIVE = event({"kind": "reply_time", "reply_ms": 700})
 
 
@@ -91,10 +105,19 @@ LIVE = event({"kind": "reply_time", "reply_ms": 700})
     [
         ((answer(OPUS, input_tokens=100_000, **BACKUP),), "met"),
         ((answer(OPUS, input_tokens=200_000, **BACKUP),), "not_measured"),
+        ((answer(OPUS, input_tokens=200_000, **NOT_ASKED),), "missed"),
+        ((answer(OPUS, input_tokens=200_000, **TIMED_OUT),), "missed"),
         ((answer(SOL, input_tokens=100_000), LIVE), "not_measured"),
         ((answer(SOL, input_tokens=500_000), LIVE), "missed"),
     ],
-    ids=["limit within", "limit above", "speech left out", "too much without speech"],
+    ids=[
+        "limit within",
+        "limit above",
+        "backup without the first asked",
+        "too much without the time-out",
+        "speech left out",
+        "too much without speech",
+    ],
 )
 def test_target_cost_is_judged_only_when_what_is_known_settles_it(
     events: tuple[TraceEvent, ...], state: str

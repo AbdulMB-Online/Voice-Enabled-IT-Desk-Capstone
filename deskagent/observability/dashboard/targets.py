@@ -26,6 +26,7 @@ class Judged:
     state: State
     calls_left: int | None = None  # the error budget: how many more calls may miss it
     at_most: bool = False  # the value is a limit, and the real one may be lower
+    timed_out: int = 0  # requests whose cost is not in the value, so the real one may be higher
     note: str = ""  # why a value that is known does not settle it
 
 
@@ -44,11 +45,15 @@ def _with_budget(judged: Judged, run: RunRecords) -> Judged:
 
 
 def _with_doubt(judged: Judged, run: RunRecords, config: DashboardConfig) -> Judged:
-    """The cost target covers speech too, and a cost may be a limit. Neither may decide it."""
+    """The cost target covers speech too, and a cost may be a limit. Neither may decide it.
+
+    A request that timed out does not stop the judging, or one would do so for a whole run. The
+    page says how many there were.
+    """
     cost = figures.cost(run.events, config.prices)
     if judged.target.measure is not Measure.COST_PER_CALL or judged.value is None or cost is None:
         return judged
-    judged = replace(judged, at_most=cost.at_most)
+    judged = replace(judged, at_most=cost.at_most, timed_out=cost.timed_out)
     if judged.state is State.MISSED and cost.at_most:
         return replace(judged, state=State.NOT_MEASURED, note=_MAY_BE_LOWER)
     if judged.state is State.MET and figures.reply_times(run) is not None:
@@ -69,7 +74,6 @@ def _least(target: Target) -> float:
 
 
 def _values(run: RunRecords, config: DashboardConfig) -> Mapping[Measure, float | None]:
-    violations = figures.violations(run)
     resolved = figures.first_contact(run)
     turns, replies = figures.turn_times(run), figures.reply_times(run)
     cost = figures.cost(run.events, config.prices)
@@ -84,5 +88,13 @@ def _values(run: RunRecords, config: DashboardConfig) -> Mapping[Measure, float 
         Measure.TURN_TIME_P95: turns.p95 if turns is not None and models_ran else None,
         Measure.REPLY_TIME_P50: replies.p50 if replies is not None else None,
         Measure.REPLY_TIME_P95: replies.p95 if replies is not None else None,
-        Measure.VIOLATIONS: None if violations is None else sum(violations.values()),
+        Measure.VIOLATIONS: _violations(run),
     }
+
+
+def _violations(run: RunRecords) -> int | None:
+    """A run that worked no calls shows nothing by having none."""
+    found = figures.violations(run)
+    if found is None or not (run.calls or found):
+        return None
+    return sum(found.values())
