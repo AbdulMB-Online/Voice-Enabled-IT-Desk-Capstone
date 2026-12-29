@@ -28,6 +28,10 @@ calls:
   rounds_without_progress: 3
   quote_seconds: 3
   model_summary: false  # on: a model may rewrite the details of the call summary
+signals:  # faults compared across calls, to advise the desk lead: docs/components/signals.md
+  mode: advisory
+  window_hours: 4
+  minimum_calls: 2
 database:  # used only when both logins are set: docs/components/database.md
   connect_timeout_seconds: 2
   connections: 5

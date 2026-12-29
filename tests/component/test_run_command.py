@@ -55,6 +55,14 @@ def test_run_command_writes_one_entry_for_each_call(
     assert [entry["next_owner"] for entry in submission(tmp_path)] == ["Q-APP-FOLLOWUP"] * 3
 
 
+def test_run_command_writes_the_list_of_possible_incidents(
+    run: Callable[..., int], tmp_path: Path
+) -> None:
+    run()
+
+    assert json.loads((tmp_path / "run" / "possible_incidents.json").read_text("utf-8")) == []
+
+
 def test_run_command_says_that_no_agent_only_stands_in(
     run: Callable[..., int], capsys: pytest.CaptureFixture[str]
 ) -> None:

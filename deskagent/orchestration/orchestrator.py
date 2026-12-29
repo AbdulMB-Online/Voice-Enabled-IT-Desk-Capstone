@@ -48,6 +48,7 @@ from deskagent.orchestration.evidence import read_sources
 from deskagent.orchestration.handoff_review import HandoffReview
 from deskagent.orchestration.handoffs import Handoffs
 from deskagent.orchestration.limits import CallBudget, CallLimitReached, LimitedLine
+from deskagent.orchestration.signals import CallSignals
 from deskagent.orchestration.step_log import StepLog
 from deskagent.orchestration.summaries import SummaryDrafter
 from deskagent.orchestration.team import AgentTeam, CallAgents, CallSetup
@@ -88,11 +89,13 @@ class Orchestrator:
         wording: CitationWording,
         timer: Timer,
         summaries: SummaryDrafter | None = None,  # None keeps the template
+        signals: CallSignals | None = None,  # None compares no faults across calls
     ) -> None:
         self._gateway = gateway
         self._wording = wording
         self._timer = timer
         self._summaries = summaries
+        self._signals = signals
         self._outage = outage
         self._team = team
         self._overlays = overlays
@@ -149,6 +152,8 @@ class Orchestrator:
         if call.line.ended:
             await self._checkpoints.close(info.call_id)
             entry = await self._redraft(call, entry)
+            if self._signals is not None:  # once closed, so nothing it finds can reach the call
+                await self._signals.note(info, call.facts, call.results)
         return entry
 
     async def _redraft(self, call: OpenCall, entry: SubmissionEntry) -> SubmissionEntry:

@@ -182,6 +182,8 @@ from deskagent.contracts.stores import (
     Dependencies,
     IncidentSignal,
     JournalEntry,
+    PossibleIncident,
+    SignalledCall,
 )
 from deskagent.contracts.submission import (
     Citation,
@@ -347,6 +349,7 @@ __all__ = [
     "Policy",
     "PolicyId",
     "PolicySummary",
+    "PossibleIncident",
     "Proceed",
     "PushResult",
     "Queue",
@@ -378,6 +381,7 @@ __all__ = [
     "ServiceId",
     "ServiceMatches",
     "Session",
+    "SignalledCall",
     "Site",
     "SiteId",
     "SkippedModel",

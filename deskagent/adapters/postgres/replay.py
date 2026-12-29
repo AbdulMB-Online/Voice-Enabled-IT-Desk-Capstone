@@ -5,7 +5,14 @@ import logging
 from deskagent.adapters.postgres.database import StatementRefused
 from deskagent.adapters.postgres.records import PostgresRecords
 from deskagent.adapters.postgres.traces import PostgresTraceSink
-from deskagent.ports import MissedCall, MissedEntry, MissedHistory, MissedStep, StoreConflict
+from deskagent.ports import (
+    MissedCall,
+    MissedEntry,
+    MissedHistory,
+    MissedSignal,
+    MissedStep,
+    StoreConflict,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -41,5 +48,7 @@ class Replay:
             await self._records.append_step(entry.call_id, entry.step)
         elif isinstance(entry, MissedCall):
             await self._records.save_call(entry.record)
+        elif isinstance(entry, MissedSignal):
+            await self._records.add_signal(entry.signal)
         else:
             await self._traces.add(entry.event_id, entry.event)

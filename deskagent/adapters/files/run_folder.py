@@ -27,6 +27,7 @@ _INFO, _CALLS, _JOURNAL, _SUBMISSION = "run.json", "calls", "journal", "submissi
 _MODELS, _HISTORY, _TRACES = "models.json", "history.json", "traces.jsonl"
 _MISSED = "missed_history.jsonl"  # there while the database misses something
 _UNCONFIRMED = "unconfirmed_handoffs.json"  # there once a handoff was not confirmed
+_POSSIBLE = "possible_incidents.json"  # there when faults are compared across calls
 
 # A run from before VOI-9. Its results and its journal are whole, so it can still be recovered.
 _BEFORE_HISTORIES = RunHistory(
@@ -53,6 +54,10 @@ class RunFolder:
     @property
     def missed_history(self) -> Path:
         return self.submission.with_name(_MISSED)
+
+    @property
+    def possible_incidents(self) -> Path:
+        return self.submission.with_name(_POSSIBLE)
 
     def write_history(self, history: RunHistory) -> None:
         """Written at the start too, so a run that was cut short is known to be one."""

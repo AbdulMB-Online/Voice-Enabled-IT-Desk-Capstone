@@ -41,6 +41,10 @@ calls:
   rounds_without_progress: 3
   quote_seconds: 3
   model_summary: false
+signals:  # faults compared across calls, to advise the desk lead: docs/components/signals.md
+  mode: advisory
+  window_hours: 4
+  minimum_calls: 2
 database:
   connect_timeout_seconds: 2
   connections: 5
