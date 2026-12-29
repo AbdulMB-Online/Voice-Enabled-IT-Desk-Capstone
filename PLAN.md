@@ -47,7 +47,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-15 | Identity: verification and authority checks | VOI-5 | Two attempts at most. The third is never sent. A denial is final | Done |
 | VOI-16 | Silence, interruptions and injection screening | VOI-14 | The silence and interruption calls in the build set behave as the voice policy says | Done |
 | VOI-17 | Notifier | VOI-9, VOI-21 | One email per new incident, tested against a stub that fails in different ways. A fault test shows the fallback channels being used when ClickSend is down | To do |
-| VOI-18 | Dashboard | VOI-9 | Shows outcomes, handoffs, violations, latency, cost and which model answered | To do |
+| VOI-18 | Dashboard | VOI-9 | Shows outcomes, handoffs, violations, latency, cost and which model answered | In review |
 | VOI-29 | Test Conversation with the real model | VOI-7 | Real model answers for the build-set openings are replayed offline, every miss is listed, and each known limit is fixed or kept with a reason | In progress. The recorder, the scoring and the fixes are in review. Recording needs model keys |
 
 ### Sanket

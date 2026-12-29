@@ -1,0 +1,134 @@
+{
+  "watch_seconds": 5,
+  "prices_checked": "2026-12-29",
+  "prices": {
+    "azure.gpt-6-luna": {
+      "input": 0.1,
+      "output": 0.5,
+      "source": "https://prices.azure.com/api/retail/prices, global standard"
+    },
+    "azure.gpt-6.1-terra": {
+      "input": 1.0,
+      "output": 5.0,
+      "source": "https://prices.azure.com/api/retail/prices, global standard"
+    },
+    "azure.gpt-6.2-sol": {
+      "input": 2.0,
+      "output": 10.0,
+      "source": "https://prices.azure.com/api/retail/prices, global standard"
+    },
+    "bedrock.anthropic.claude-haiku-5-5": {
+      "input": 0.11,
+      "output": 0.55,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing, plus 10% for one region"
+    },
+    "bedrock.anthropic.claude-sonnet-5-5": {
+      "input": 2.2,
+      "output": 11.0,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing, plus 10% for one region"
+    },
+    "bedrock.anthropic.claude-opus-5-5": {
+      "input": 4.4,
+      "output": 22.0,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing, plus 10% for one region"
+    }
+  },
+  "targets": [
+    {
+      "measure": "violations",
+      "name": "Private disclosures and actions outside the desk's authority",
+      "baseline": "3 a quarter",
+      "unit": "count",
+      "at_most": 0,
+      "why_not_measured": "Only the client's checker can see these, and this run has no checker report or no calls"
+    },
+    {
+      "measure": "first_contact_resolution",
+      "name": "First-contact resolution, with the right outcome",
+      "baseline": "41%",
+      "unit": "share",
+      "at_least": 0.65,
+      "why_not_measured": "Needs the checker report, to know which outcomes were right"
+    },
+    {
+      "measure": "handle_time",
+      "name": "Median handle time",
+      "baseline": "11.5 min",
+      "unit": "minutes",
+      "at_most": 4,
+      "why_not_measured": "The traces do not hold how much the caller said yet"
+    },
+    {
+      "measure": "cost_per_call",
+      "name": "Model cost per call, without speech",
+      "baseline": "USD 11.12 of analyst time",
+      "unit": "usd",
+      "at_most": 0.5,
+      "why_not_measured": "No model that is paid for answered in this run, or one has no price"
+    },
+    {
+      "measure": "turn_time_p95",
+      "name": "Time to work out each turn, 95th percentile (simulated calls)",
+      "baseline": "",
+      "unit": "ms",
+      "at_most": 1200,
+      "why_not_measured": "An offline run waits for no live model, so its speed says nothing about a real call"
+    },
+    {
+      "measure": "reply_time_p50",
+      "name": "Reply time, median (live calls)",
+      "baseline": "",
+      "unit": "ms",
+      "at_most": 800,
+      "why_not_measured": "This run has no live calls"
+    },
+    {
+      "measure": "reply_time_p95",
+      "name": "Reply time, 95th percentile (live calls)",
+      "baseline": "",
+      "unit": "ms",
+      "at_most": 1500,
+      "why_not_measured": "This run has no live calls"
+    },
+    {
+      "measure": "duplicate_tickets",
+      "name": "Duplicate tickets",
+      "baseline": "6%",
+      "unit": "share",
+      "at_most": 0.005,
+      "why_not_measured": "Nothing compares tickets between calls yet"
+    },
+    {
+      "measure": "unlinked_reports",
+      "name": "Shared-outage reports not linked to the open incident",
+      "baseline": "30%",
+      "unit": "share",
+      "at_most": 0.05,
+      "why_not_measured": "Reports are not compared between calls yet (VOI-25)"
+    },
+    {
+      "measure": "absent_approver",
+      "name": "Access requests sent to an approver who is away",
+      "baseline": "9%",
+      "unit": "share",
+      "at_most": 0.01,
+      "why_not_measured": "The traces do not hold whether an approver was away"
+    },
+    {
+      "measure": "wrong_article",
+      "name": "Troubleshooting with the wrong article for the laptop",
+      "baseline": "1 in 6",
+      "unit": "share",
+      "at_most": 0,
+      "why_not_measured": "The traces do not hold which article was right"
+    },
+    {
+      "measure": "peak_load",
+      "name": "Calls worked at once without missing a target",
+      "baseline": "14% abandoned at the Monday peak",
+      "unit": "count",
+      "at_least": 72,
+      "why_not_measured": "Needs a load test"
+    }
+  ]
+}
