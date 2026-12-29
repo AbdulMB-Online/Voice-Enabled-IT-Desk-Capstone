@@ -200,6 +200,10 @@ _Avoid_: password issue, account recovery
 A fault that is not a **Shared problem**, worked through with the caller using a knowledge article.
 _Avoid_: single-user incident, self-help case
 
+**Could not try**:
+What came of a self-help step the caller was unable or unwilling to do. The step was given but not tried, so it is never told as one that failed.
+_Avoid_: skipped, still failing
+
 **Migration wave**:
 The numbered group a resource was moved in during the platform cutover.
 _Avoid_: batch, phase

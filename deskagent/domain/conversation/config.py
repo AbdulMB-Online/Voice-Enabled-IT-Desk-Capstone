@@ -23,3 +23,5 @@ class ConversationSettings:
     app_reply_words: frozenset[str]  # all that a reply about only the app, or the line, holds
     trouble_signs: frozenset[str]  # words or phrases that say something is going wrong
     reply_words: frozenset[str]  # ordinary words that add nothing to an answer
+    step_secrets: frozenset[str]  # a self-help step that names one is never said
+    step_harmless: frozenset[str]  # what sounds like one of those and is not
