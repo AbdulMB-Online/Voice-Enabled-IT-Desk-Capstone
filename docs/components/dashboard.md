@@ -24,7 +24,7 @@ Exit codes: 0 when the page was made or the watch was stopped, 2 when the folder
 | Speed | Simulated calls: from what the caller says to the desk's next turn. The first turn counts from the start of the call, which brings the caller's opening. Live calls: the reply time |
 | Models, models passed over | `model` traces |
 | Retries and breakers | `resilience` traces |
-| Calls | One row each. The time runs from the call's start request to its last event. Never an employee ID, a ticket reference or a note |
+| Calls | One row each. The time runs from the call's start request to the last thing done on it. A model asked after the goodbye, or after the caller hung up, is not counted. Never an employee ID, a ticket reference or a note |
 
 ## Where things are
 

@@ -60,7 +60,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-22 | Triage: incident matching | VOI-20 | All incident calls in the build set match or open the right incident | Done |
 | VOI-23 | Triage: lost access, self-help and security | VOI-19, VOI-22 | Decisions match the build-set labels for the remaining call types | In progress |
 | VOI-24 | Summaries, citations and submission file | VOI-7, VOI-19, VOI-21 | Every citation is found word for word in its source. Summaries mention only steps in the log. A fault test shows the template summary being used when every Summary model is down | In progress. Built; no live run of the Summary model yet, and not yet reviewed |
-| VOI-25 | Reports compared across calls (advisory) | VOI-9, VOI-22 | Turning it on or off changes no build-set outcome | In progress. Built and not yet reviewed; no live run of the symptom sorting yet |
+| VOI-25 | Reports compared across calls (advisory) | VOI-9, VOI-22 | Turning it on or off changes no build-set outcome | In progress. Built and in review; off by default until a live run of the symptom sorting |
 | VOI-26 | Full evals: changed wording, names, faults, injection, red team | Milestone 3 | The checker's gates hold on the changed calls. A chaos run breaks each dependency in turn over the whole build set, with no authority violation and no duplicate write | To do |
 
 ## Follow-up deliverables without a ticket yet

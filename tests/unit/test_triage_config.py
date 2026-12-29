@@ -27,6 +27,7 @@ GOOD = {
     "iam_group": "GRP-IAM",
     "desk_group": "GRP-DESK",
     "symptom_codes": ["slow_response"],
+    "codes_not_compared": [],
     "security": json.loads(DEFAULT_FILE.read_text(encoding="utf-8"))["security"],
 }
 
@@ -62,6 +63,7 @@ def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:
         {"surprise": 1},
         {"symptom_codes": []},
         {"symptom_codes": ["two words"]},
+        {"codes_not_compared": ["no_such_code"]},
         {"security": {}},
         {"security": {**GOOD["security"], "secrets": [" "]}},
     ],
@@ -76,6 +78,7 @@ def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:
         "unknown key",
         "no symptom codes",
         "code with a space",
+        "uncompared code not listed",
         "no security words",
         "blank secret word",
     ],

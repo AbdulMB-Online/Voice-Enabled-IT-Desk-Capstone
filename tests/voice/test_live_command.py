@@ -101,8 +101,9 @@ def test_live_command_works_that_one_call(live: Live, tmp_path: Path) -> None:
 
 
 def test_live_command_compares_no_faults_as_one_call_can_match_none(
-    live: Live, tmp_path: Path
+    live: Live, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("DESK_SIGNALS__MODE", "advisory")
     live()
 
     assert not (runs(tmp_path)[0] / "possible_incidents.json").exists()

@@ -1,5 +1,7 @@
 """Sorting one symptom into a code once its call is over (VOI-25)."""
 
+from dataclasses import replace
+
 import pytest
 
 from deskagent.adapters.fake import ScriptedLLM
@@ -35,3 +37,10 @@ async def test_code_with_every_triage_model_down_is_nothing() -> None:
     llm.expect_failure(ModelRole.TRIAGE, "symptom", SymptomReply, ModelUnavailable())
 
     assert await sorted_as(llm) is None
+
+
+async def test_code_the_config_does_not_compare_is_nothing() -> None:
+    config = replace(load_triage_config(), codes_not_compared=frozenset({"save_failure"}))
+    sorter = SymptomSorter(answering("save_failure"), config)
+
+    assert await sorter.code(CallId("CALL-1"), RedactedText("files will not save")) is None

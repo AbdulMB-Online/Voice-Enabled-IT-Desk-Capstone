@@ -317,3 +317,19 @@ def test_rows_call_the_report_leaves_out_was_not_checked() -> None:
     held = run(call("CALL-2"), report=report(calls=("CALL-1",)))
 
     assert figures.rows(held, PRICES)[0].violations is None
+
+
+def last_turn(**detail: object) -> TraceEvent:
+    return event({"kind": "turn", "words": 5, **detail}, at_ms=1000, took=100)
+
+
+@pytest.mark.parametrize(
+    "over",
+    [last_turn(act="close"), last_turn(act="ask", replies=["hangup"])],
+    ids=["said goodbye", "caller hung up"],
+)
+def test_rows_time_leaves_out_a_model_asked_after_the_call_was_over(over: TraceEvent) -> None:
+    after = event({**MODEL, "model": "small"}, at_ms=9000)
+    events = (request("post:calls/{id}/start", 0), over, after)
+
+    assert figures.rows(run(call(), *events), PRICES)[0].seconds == 1.1

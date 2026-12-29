@@ -19,4 +19,5 @@ class TriageConfig:
     iam_group: GroupId  # owns an incident ticket for access lost with no owner decision
     desk_group: GroupId  # owns a problem resolved on the call
     symptom_codes: frozenset[str]  # the kinds of fault two descriptions are compared by
+    codes_not_compared: frozenset[str]  # faults others at a site would not share
     security: SecuritySigns  # what shows a compromise or asks for a reset

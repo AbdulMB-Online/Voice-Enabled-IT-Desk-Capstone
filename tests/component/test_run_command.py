@@ -55,7 +55,21 @@ def test_run_command_writes_one_entry_for_each_call(
     assert [entry["next_owner"] for entry in submission(tmp_path)] == ["Q-APP-FOLLOWUP"] * 3
 
 
-def test_run_command_writes_the_list_of_possible_incidents(
+@pytest.fixture
+def signals_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DESK_SIGNALS__MODE", "advisory")
+
+
+def test_run_command_as_shipped_writes_no_list_of_possible_incidents(
+    run: Callable[..., int], tmp_path: Path
+) -> None:
+    run()
+
+    assert not (tmp_path / "run" / "possible_incidents.json").exists()
+
+
+@pytest.mark.usefixtures("signals_on")
+def test_run_command_with_signals_on_writes_the_list_of_possible_incidents(
     run: Callable[..., int], tmp_path: Path
 ) -> None:
     run()
@@ -63,6 +77,7 @@ def test_run_command_writes_the_list_of_possible_incidents(
     assert json.loads((tmp_path / "run" / "possible_incidents.json").read_text("utf-8")) == []
 
 
+@pytest.mark.usefixtures("signals_on")
 def test_run_command_goes_on_when_the_list_cannot_be_written(
     run: Callable[..., int], tmp_path: Path
 ) -> None:

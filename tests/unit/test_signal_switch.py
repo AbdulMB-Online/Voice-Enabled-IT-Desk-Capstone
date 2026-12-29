@@ -1,4 +1,4 @@
-"""Comparing faults across calls is on unless the settings turn it off (VOI-25)."""
+"""Comparing faults across calls is off unless the settings turn it on (VOI-25)."""
 
 import pytest
 
@@ -14,8 +14,8 @@ def shipped() -> SignalSettings:
     return load_settings(mode="offline", service_url=URL).signals
 
 
-def test_signals_as_shipped_are_advisory_for_two_calls_in_four_hours() -> None:
-    assert shipped() == SignalSettings(mode="advisory", window_hours=4, minimum_calls=2)
+def test_signals_as_shipped_are_off_until_a_live_run_has_been_made() -> None:
+    assert shipped() == SignalSettings(mode="off", window_hours=4, minimum_calls=2)
 
 
 @pytest.mark.parametrize(("mode", "expected"), [("off", type(None)), ("advisory", SymptomSorter)])

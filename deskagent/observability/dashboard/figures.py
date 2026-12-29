@@ -13,6 +13,7 @@ from deskagent.contracts import (
     GuardTrace,
     ModelTrace,
     Outcome,
+    ReplyKind,
     ReplyTimeTrace,
     RequestTrace,
     ResilienceTrace,
@@ -306,7 +307,27 @@ def _seconds(events: Sequence[TraceEvent]) -> float | None:
     began = _began(events)
     if began is None:
         return None
-    return (max(_ended(event) for event in events) - began).total_seconds()
+    return (_call_ended(events) - began).total_seconds()
+
+
+def _call_ended(events: Sequence[TraceEvent]) -> datetime:
+    """The last thing done on the call. A model may still be asked about a call that is over,
+    which is no part of its time."""
+    over = min((_ended(event) for event in events if _ends_the_call(event)), default=None)
+    after_it = (ModelTrace, ResilienceTrace)
+    return max(
+        _ended(event)
+        for event in events
+        if over is None or event.at <= over or not isinstance(event.detail, after_it)
+    )
+
+
+def _ends_the_call(event: TraceEvent) -> bool:
+    """The goodbye, or a turn the caller answered by hanging up."""
+    detail = event.detail
+    if not isinstance(detail, TurnTrace):
+        return False
+    return detail.act == "close" or ReplyKind.HANGUP in detail.replies
 
 
 def _began(events: Sequence[TraceEvent]) -> datetime | None:

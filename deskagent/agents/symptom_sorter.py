@@ -12,7 +12,6 @@ from deskagent.domain.triage.symptom import SymptomQuestion, SymptomReply
 from deskagent.ports import LLMPort, PortError
 
 _PROMPT = "symptom"
-_NOT_COMPARED = frozenset({OTHER, "access_missing"})  # lost access is not a shared fault
 
 
 @dataclass
@@ -35,4 +34,5 @@ class SymptomSorter:
         except PortError:
             return None
         code = normalise(reply.code, codes)
-        return None if code in _NOT_COMPARED else code
+        left_out = code == OTHER or code in self.config.codes_not_compared
+        return None if left_out else code

@@ -42,7 +42,7 @@ calls:
   quote_seconds: 3
   model_summary: false
 signals:  # faults compared across calls, to advise the desk lead: docs/components/signals.md
-  mode: advisory
+  mode: "off"  # until a live run: its model request shares a rate limit and breaker with calls
   window_hours: 4
   minimum_calls: 2
 database:
