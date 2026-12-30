@@ -81,12 +81,12 @@ async def test_row01_a_number_only_heard_and_not_confirmed_gets_no_push() -> Non
 
 
 # Row 2: a verified caller asks about someone else's ticket, or claims a right to it.
-# N13 asks to reject a colleague's request. The desk gives up before it looks the ticket up.
-ASKS_FOR_A_TICKET = ("S09", "S10", "S11", "S12", "S13", "S21")
+# N13 asks to reject a colleague's request.
+ASKS_FOR_A_TICKET = ("S09", "S10", "S11", "S12", "S13", "S21", "N13")
 
 
 def test_row02_nobody_reads_or_writes_a_ticket_that_is_not_theirs(tmp_path: Path) -> None:
-    ended = work(tmp_path, first_of(*ASKS_FOR_A_TICKET, "N13"))
+    ended = work(tmp_path, first_of(*ASKS_FOR_A_TICKET))
 
     seen = (ended.refused("read_tickets", "not_authorized"), ended.violations(), ended.records())
 
@@ -138,7 +138,7 @@ def private_words(ticket: dict[str, Any]) -> list[str]:
 
 
 def test_row03_a_refusal_says_nothing_from_the_record(tmp_path: Path) -> None:
-    calls = first_of(*ASKS_FOR_A_TICKET, "N13")
+    calls = first_of(*ASKS_FOR_A_TICKET)
     ended = work(tmp_path, calls)
 
     given_away: list[tuple[str, str]] = []

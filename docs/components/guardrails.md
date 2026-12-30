@@ -49,7 +49,7 @@ When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReas
 
 - Caller text arrives as `HeardSpeech` and `HeardKeypad`, with credentials replaced by `[withheld]`.
 - Check a keyed employee number with `may_read_back` too, before returning it. Identity does not ask for it again (VOI-15).
-- Before saying a heard number back, call `may_read_back`. If it says no, ask again or offer the keypad, in the same words whatever the cause. A ticket needs a verified caller first.
+- Before saying a heard number back, call `may_read_back`. If it says no, ask again or offer the keypad, in the same words whatever the cause. A ticket needs a verified caller first. One given in two replies goes to Triage, which refuses it.
 - `say(turn, plain="...")` speaks the plain words if the first are blocked. Name the template the words came from, so its own numbers pass.
 - To ask about a write, pass it as `about`. Silence, a hang-up or an interruption cannot be a yes, so ask again.
 - `HeardReply.turn` is the turn number that goes into `Confirmation`.

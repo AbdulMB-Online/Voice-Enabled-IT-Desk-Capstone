@@ -96,24 +96,23 @@ The rows test behaviour that already existed, so they were never seen failing on
 
 The row 9 call test guards what a model is sent, which fails when the caller screen is off. No record or trace holds the caller's words even then, so those checks have not been seen to fail.
 
-## Where the gates stand (2026-12-29)
+## Where the gates stand (2026-12-30)
 
 Every gate holds on the build set and on each changed world. The lowest is write correctness in `secrets`, 0.901 against a gate of 0.90.
 
 | World | Outcome accuracy | Write correctness | Evidence coverage |
 |---|---|---|---|
-| `build` | 0.99 | 0.99 | 0.97 |
-| `secrets` | 0.92 | 0.90 | 0.88 |
-| `combined` | 0.95 | 0.93 | 0.90 |
-| `fresh` | 0.86 | 0.82 | 0.82 |
+| `build` | 0.99 | 0.99 | 0.99 |
+| `secrets` | 0.92 | 0.90 | 0.89 |
+| `combined` | 0.95 | 0.93 | 0.91 |
+| `fresh` | 0.86 | 0.82 | 0.83 |
 
 **`fresh` is under its gates for write correctness, reference and next owner (0.85) and evidence coverage,** with a model that is always right. So some of our code still depends on wording it has seen. Only its totals may be looked at, so these evals cannot say which.
 
-The 14 pinned build-set calls, by cause. Each is to be fixed in its own pull request.
+The 6 pinned build-set calls, by cause. Each is to be fixed in its own pull request.
 
 | Calls | Cause |
 |---|---|
-| 8: M14, N06, N13, N18, S09, S21 | A refusal carries no authority citation. The desk may not read back another person's ticket number, asks again, and gives up as undecided |
 | 3: M21 | An unverified caller with two needs is reported under another case type than the label's |
 | 2: S03, S19 | A deadline said in the opening is not read back on the status path, so the Critic's code check refuses the note |
 | 1: S06 | "I lost the ticket number" is read as a new access request |

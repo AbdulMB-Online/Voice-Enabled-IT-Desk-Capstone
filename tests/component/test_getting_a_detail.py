@@ -289,6 +289,59 @@ async def test_ticket_that_may_not_be_read_back_gets_the_same_words_whatever_the
     assert talk.said == ["What is the ticket number?", KEYPAD]
 
 
+@pytest.mark.parametrize(
+    ("number", "ticket"),
+    [("one zero zero two", "IT-1002"), ("seven seven seven seven", "IT-7777")],
+    ids=["somebody else's", "missing"],
+)
+async def test_ticket_that_may_not_be_read_back_goes_to_triage_when_given_twice(
+    number: str, ticket: str
+) -> None:
+    """DESK-AUTH-2026 section 6 is Triage's to apply. Nobody agreed to the number, so it stays
+    only heard."""
+    talk = Talk(number, number)
+
+    result = await talk.get(Slot.TICKET_REF)
+
+    assert (result.end, result.unresolved, result.facts.needs[0].ticket_ref) == (
+        GoalEnd.UNRESOLVED,
+        Unresolved(slot=Slot.TICKET_REF, said=RedactedText(ticket)),
+        Detail(value=ticket, status=DetailStatus.HEARD, turn=2),
+    )
+
+
+async def test_ticket_in_the_opening_counts_as_given_once() -> None:
+    heard = the_facts({"ticket_ref": detail("IT-1002", "heard")})
+
+    result = await Talk("one zero zero two").get(Slot.TICKET_REF, heard)
+
+    assert result.end is GoalEnd.UNRESOLVED
+
+
+async def test_ticket_said_twice_in_one_reply_counts_as_given_once() -> None:
+    talk = Talk("one zero zero two one zero zero two", keyed(Slot.TICKET_REF, "1001"))
+
+    await talk.get(Slot.TICKET_REF)
+
+    assert talk.said == ["What is the ticket number?", KEYPAD]
+
+
+async def test_two_different_tickets_that_may_not_be_read_back_do_not_go_to_triage() -> None:
+    talk = Talk("one zero zero two", "seven seven seven seven")
+
+    result = await talk.get(Slot.TICKET_REF, tries=2)
+
+    assert result.end is GoalEnd.GAVE_UP
+
+
+async def test_ticket_given_twice_by_a_caller_not_verified_does_not_go_to_triage() -> None:
+    talk = Talk("one zero zero two", "one zero zero two", call="CALL-PUSH")
+
+    result = await talk.get(Slot.TICKET_REF, tries=2)
+
+    assert result.end is GoalEnd.GAVE_UP
+
+
 async def test_ticket_of_a_caller_not_verified_yet_is_asked_for_on_the_keypad() -> None:
     talk = Talk("one zero zero one", keyed(Slot.TICKET_REF, "1001"), call="CALL-PUSH")
 

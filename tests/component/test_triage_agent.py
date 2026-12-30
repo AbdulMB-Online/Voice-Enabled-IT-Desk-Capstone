@@ -24,7 +24,9 @@ from deskagent.contracts import (
     NeedMore,
     Outcome,
     Proceed,
+    RedactedText,
     Slot,
+    Unresolved,
 )
 from deskagent.contracts.enums import BlockReason, DetailStatus
 from deskagent.ports import Blocked, InvalidRequest, NotFound, ServiceUnreachable, TicketReader
@@ -89,10 +91,14 @@ def agent(
 
 
 async def decide(
-    triage: Triage, context: CallContext, given: CallFacts, caller: str | None = ANA
+    triage: Triage,
+    context: CallContext,
+    given: CallFacts,
+    caller: str | None = ANA,
+    unresolved: Unresolved | None = None,
 ) -> Decision:
     who = EmployeeId(caller) if caller else None
-    return await triage.decide(context, given, 1, real_book(STARTED), who)
+    return await triage.decide(context, given, 1, real_book(STARTED), who, unresolved=unresolved)
 
 
 class Stub:
@@ -456,4 +462,75 @@ async def test_decide_a_keyed_deadline_is_read_back_before_it_is_used() -> None:
 
     assert decision == NeedMore(
         need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.DEADLINE)
+    )
+
+
+def given_twice(ticket: str) -> tuple[CallFacts, Unresolved]:
+    """A number the desk may not read back, so the caller has not agreed to it."""
+    words = Unresolved(slot=Slot.TICKET_REF, said=RedactedText(ticket))
+    return facts(heard=("ticket_ref",), ticket_ref=ticket), words
+
+
+@pytest.mark.parametrize("ticket", ["IT-1002", "IT-7777"], ids=["somebody else's", "missing"])
+async def test_decide_a_ticket_given_twice_is_refused_with_the_authority_rule(ticket: str) -> None:
+    triage, context, _ = agent()
+    given, words = given_twice(ticket)
+
+    decision = await decide(triage, context, given, unresolved=words)
+
+    assert isinstance(decision, HandOff) and (
+        decision.reason,
+        [rule.policy_id for rule in decision.rules],
+    ) == (HandoffReason.NOT_AUTHORIZED, ["DESK-AUTH-2026"])
+
+
+async def test_decide_a_ticket_given_twice_but_never_agreed_to_is_not_read() -> None:
+    """The caller's own. The desk could have read its number back, so something is wrong."""
+    triage, context, _ = agent()
+    given, words = given_twice("IT-1001")
+
+    decision = await decide(triage, context, given, unresolved=words)
+
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
+
+
+async def test_decide_a_heard_ticket_is_asked_for_when_other_words_were_unresolved() -> None:
+    triage, context, _ = agent()
+    laptop = Unresolved(slot=Slot.DEVICE, said=RedactedText("the old one"))
+
+    decision = await decide(triage, context, given_twice("IT-1002")[0], unresolved=laptop)
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.TICKET_REF)
+    )
+
+
+@pytest.mark.parametrize("person", ["E10003", "E99999"], ids=["another person", "unknown"])
+async def test_decide_a_ticket_number_settles_whose_ticket_it_is(person: str) -> None:
+    """A name that was misheard, or never agreed to, does not cost the caller their own ticket."""
+    triage, context, _ = agent()
+    given = facts(heard=("principal",), ticket_ref="IT-1001", principal=person)
+
+    decision = await decide(triage, context, given)
+
+    assert isinstance(decision, Proceed) and decision.reference == "IT-1001"
+
+
+async def test_decide_naming_the_owner_of_a_ticket_does_not_open_it() -> None:
+    triage, context, _ = agent()
+    given = facts(heard=("principal",), ticket_ref="IT-1002", principal="E10003")
+
+    decision = await decide(triage, context, given)
+
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.NOT_AUTHORIZED
+
+
+async def test_decide_a_ticket_with_a_workspace_only_heard_still_asks_about_the_workspace() -> None:
+    triage, context, _ = agent()
+    given = facts(heard=("resource",), ticket_ref="IT-1001", resource="RES-1")
+
+    decision = await decide(triage, context, given)
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.RESOURCE)
     )

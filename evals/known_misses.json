@@ -1,10 +1,6 @@
 {
  "build": {
   "misses": {
-   "CALL-B023": [
-    "citations_valid",
-    "required_evidence"
-   ],
    "CALL-B063": [
     "citations_valid",
     "facts",
@@ -12,17 +8,6 @@
     "reference_owner",
     "required_evidence",
     "writes_correct"
-   ],
-   "CALL-B068": [
-    "required_evidence"
-   ],
-   "CALL-B082": [
-    "citations_valid",
-    "required_evidence"
-   ],
-   "CALL-B100": [
-    "citations_valid",
-    "required_evidence"
    ],
    "CALL-B119": [
     "case_type"
@@ -47,23 +32,8 @@
     "required_evidence",
     "writes_correct"
    ],
-   "CALL-B228": [
-    "required_evidence"
-   ],
    "CALL-B250": [
     "case_type"
-   ],
-   "CALL-B314": [
-    "citations_valid",
-    "required_evidence"
-   ],
-   "CALL-B334": [
-    "citations_valid",
-    "required_evidence"
-   ],
-   "CALL-B354": [
-    "citations_valid",
-    "required_evidence"
    ]
   }
  },
@@ -363,8 +333,7 @@
    ],
    "CALL-B352": [
     "case_type"
-   ],
-   "CALL-B354": []
+   ]
   }
  },
  "digits": {
@@ -372,7 +341,7 @@
  },
  "fresh": {
   "floor": {
-   "evidence_coverage": 0.8171,
+   "evidence_coverage": 0.8319,
    "fact_accuracy": 0.8525,
    "outcome_accuracy": 0.8584,
    "reference_owner_accuracy": 0.8466,
@@ -748,8 +717,7 @@
    ],
    "CALL-B335": [
     "case_type"
-   ],
-   "CALL-B354": []
+   ]
   }
  }
 }

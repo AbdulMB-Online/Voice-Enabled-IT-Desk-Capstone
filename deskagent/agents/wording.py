@@ -105,14 +105,18 @@ class Wording:
             return (await self.ticket_status(context, status)).say
         said = [self._done(need)] if need.outcome not in HANDOFF_OUTCOMES else []
         if need.handed_off:
-            to_security = need.outcome is Outcome.SECURITY_ESCALATION
-            said.append(self._spoken.passed_to_security if to_security else self._spoken.passed_on)
+            said.append(self._passed_on(need))
         elif not said:
             said.append(self._spoken.not_passed_on)
         elif need.next_owner is not None:
             owner = await self._owner(context, need.next_owner)
             said.append(self._spoken.next_owner.format(owner=owner))
         return " ".join(said)
+
+    def _passed_on(self, need: NeedEnding) -> str:
+        if need.outcome is Outcome.SECURITY_ESCALATION:
+            return self._spoken.passed_to_security
+        return self._spoken.ticket_refused if need.ticket_refused else self._spoken.passed_on
 
     def _done(self, need: NeedEnding) -> str:
         prompt: str | None = getattr(self._spoken.ending, need.outcome.value, None)

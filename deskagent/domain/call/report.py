@@ -54,6 +54,12 @@ class NeedResult:
     reason: HandoffReason | None = None  # why this need was handed off
     unsent: bool = False  # the queue already had a handoff, so this need's details never went
 
+    @property
+    def ticket_refused(self) -> bool:
+        """Somebody else's ticket, or none at all (DESK-AUTH-2026 section 6)."""
+        about_a_ticket = self.case_type is CaseType.STATUS_FOLLOWUP
+        return about_a_ticket and self.reason is HandoffReason.NOT_AUTHORIZED
+
 
 def from_proceed(decision: Proceed, need: Need, written: Written | None) -> NeedResult:
     return NeedResult(

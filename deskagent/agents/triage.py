@@ -201,7 +201,8 @@ class Triage:
         unresolved: Unresolved | None = None,
     ) -> Decision:
         """`declined` is the caller's no to the note a decision proposed, `tried` the article
-        steps they answered, and `unresolved` their words for a laptop."""
+        steps they answered, and `unresolved` their words for a laptop, or a ticket number they
+        gave twice that could not be read back."""
         need = _need(facts, need_number)
         kind = classify_need(need, self._config.status_words, self._config.access_words)
         case_type = _CASE_OF[kind]
@@ -214,6 +215,8 @@ class Triage:
         if caller is None:
             return hand_off(book, case_type, HandoffReason.NOT_AUTHORIZED, *marks)
         unconfirmed = _unconfirmed(facts, need, kind)
+        if unconfirmed is Slot.TICKET_REF and _given_twice(unresolved):
+            unconfirmed = None  # `_ticket` may only refuse it
         if unconfirmed is not None:  # a detail the caller has not agreed to is not acted on
             return _ask(*marks, unconfirmed)
         try:
@@ -253,7 +256,7 @@ class Triage:
     ) -> Decision:
         marks = (need.number, facts.revision)
         owner = caller
-        if need.principal is not None:
+        if need.principal is not None and need.ticket_ref is None:
             found = await self._ports.directory.find_by_number(
                 context, EmployeeNumber(need.principal.value)
             )
@@ -262,6 +265,8 @@ class Triage:
             owner = found.employee_id
         ticket = await self._ticket(context, need, caller, owner)
         if isinstance(ticket, Authority):
+            if ticket is Authority.ALLOWED:
+                return cannot_decide(book, CaseType.STATUS_FOLLOWUP, *marks)
             return refuse_ticket(ticket, book, CaseType.STATUS_FOLLOWUP, *marks)
         if ticket is None:
             return _ask(*marks, Slot.TICKET_REF)
@@ -277,7 +282,8 @@ class Triage:
     async def _ticket(
         self, context: CallContext, need: Need, caller: EmployeeId, owner: EmployeeId
     ) -> Ticket | Authority | None:
-        """The ticket to report on, an answer that is not ALLOWED, or None when several fit."""
+        """The ticket to report on, or None when several fit. An `Authority` when there is none to
+        report on: ALLOWED only for a number the caller never agreed to, which is not read."""
         if need.ticket_ref is not None:
             ref = TicketRef(need.ticket_ref.value)
             try:
@@ -286,7 +292,9 @@ class Triage:
                 # A missing ticket and someone else's must look the same (DESK-AUTH-2026 section 6).
                 return Authority.NOT_AUTHORIZED
             allowed = await self._authority(context, caller, requester)
-            if allowed is not Authority.ALLOWED:
+            if allowed is not Authority.ALLOWED or not _agreed(
+                Slot.TICKET_REF, need.ticket_ref.status
+            ):
                 return allowed
             return await self._ports.tickets.ticket(context, ref)
         allowed = await self._authority(context, caller, owner)
@@ -691,6 +699,10 @@ def _said(need: Need) -> tuple[str, ...]:
     return tuple(dict.fromkeys((need.statement, symptom)))
 
 
+def _given_twice(unresolved: Unresolved | None) -> bool:
+    return unresolved is not None and unresolved.slot is Slot.TICKET_REF
+
+
 def _only_asks_for_a_reset(need: Need) -> bool:
     """A ticket, a workspace, a service or other people make it something else."""
     named = (need.ticket_ref, need.resource, need.service)
@@ -731,9 +743,11 @@ def _unconfirmed(facts: CallFacts, need: Need, kind: NeedKind) -> Slot | None:
     """
     used: tuple[tuple[Slot, DetailStatus | None], ...] = ()
     if kind is NeedKind.STATUS:
+        by_number = need.ticket_ref is not None  # and then its record says whose ticket it is
+        person = None if by_number else need.principal
         used = (
             (Slot.TICKET_REF, need.ticket_ref.status if need.ticket_ref else None),
-            (Slot.PRINCIPAL, need.principal.status if need.principal else None),
+            (Slot.PRINCIPAL, person.status if person else None),
             (Slot.RESOURCE, need.resource.status if need.resource else None),
         )
     if kind is NeedKind.ACCESS:
