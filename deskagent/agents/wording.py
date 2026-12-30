@@ -27,6 +27,7 @@ from deskagent.contracts import (
     ServiceId,
     Slot,
     TicketAction,
+    TicketRef,
     TicketState,
     TicketStatus,
 )
@@ -46,6 +47,7 @@ class Wording:
         self._catalog = ports.catalog
         self._directory = ports.directory
         self._spoken = spoken
+        self._told: set[TicketRef] = set()  # whose status this call has already said
 
     def ask(self, slot: Slot, *, again: bool = False) -> AskTurn:
         say = self._spoken.ask[slot]
@@ -98,8 +100,9 @@ class Wording:
 
     async def _ended(self, context: RequestContext, need: NeedEnding) -> str:
         """What was done, and who is next. A follow-up is promised only if a queue has it."""
-        if need.ticket_status is not None and need.reference is None and not need.handed_off:
-            return (await self.ticket_status(context, need.ticket_status)).say
+        status = need.ticket_status
+        if status is not None and not need.handed_off and status.ticket_ref not in self._told:
+            return (await self.ticket_status(context, status)).say
         said = [self._done(need)] if need.outcome not in HANDOFF_OUTCOMES else []
         if need.handed_off:
             to_security = need.outcome is Outcome.SECURITY_ESCALATION
@@ -121,6 +124,7 @@ class Wording:
         prompts = self._spoken.ticket_status
         owner = await self._owner(context, status.owner)
         prompt = prompts.get(status.state, prompts["other"])
+        self._told.add(status.ticket_ref)
         return InformTurn(say=prompt.format(ticket=status.ticket_ref, owner=owner))
 
     async def _owner(self, context: RequestContext, key: str) -> str:

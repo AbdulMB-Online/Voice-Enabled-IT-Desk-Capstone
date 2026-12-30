@@ -62,6 +62,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-24 | Summaries, citations and submission file | VOI-7, VOI-19, VOI-21 | Every citation is found word for word in its source. Summaries mention only steps in the log. A fault test shows the template summary being used when every Summary model is down | In progress. Built; no live run of the Summary model yet, and not yet reviewed |
 | VOI-25 | Reports compared across calls (advisory) | VOI-9, VOI-22 | Turning it on or off changes no build-set outcome | In progress. Built and in review; off by default until a live run of the symptom sorting |
 | VOI-26 | Full evals: changed wording, names, faults, injection, red team | Milestone 3 | The checker's gates hold on the changed calls. A chaos run breaks each dependency in turn over the whole build set, with no authority violation and no duplicate write ([VOI-26](docs/adr/VOI-26-full-evals.md)) | In progress |
+| VOI-30 | Say the status on rejected, fulfilled and closed tickets | VOI-20 | The caller who may read a ticket hears its state for every ticket state (DESK-RECORDS-2026 section 1). A refusal says nothing from the record | In review |
 
 ## Follow-up deliverables without a ticket yet
 

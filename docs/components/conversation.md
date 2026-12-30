@@ -70,7 +70,7 @@ A misheard word is only found when its first three letters survived, because tha
 
 **What is said** comes from `deskagent/config/spoken.json`. It is checked at startup: every prompt is there, holds no number of its own, has the right blanks, and stays under 40 words with everything filled in.
 
-**Saying goodbye.** What was done for each need, with its reference, and then the goodbye, in as few turns as fit under 40 words.
+**Saying goodbye.** What was done for each need, with its reference, and then the goodbye, in as few turns as fit under 40 words. A ticket the caller may hear about, whose status has not been said yet in this call, gets its status instead: a finished ticket is offered no note, so this is where its state is told (DESK-RECORDS-2026 section 1). A need that was handed off says nothing of the ticket's state.
 
 **Trying a step.** `StepGiver` in `agents/trying_steps.py` reads the article again, says one step word for word, and asks whether the original problem is gone: "Restart the media service. Then try Huddle Meetings again. Does it work now?"
 
