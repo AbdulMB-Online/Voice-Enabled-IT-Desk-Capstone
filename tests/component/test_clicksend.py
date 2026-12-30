@@ -137,6 +137,30 @@ async def test_clicksend_looks_on_the_next_page_when_one_is_full(
     assert await sender.was_sent(MESSAGE.marker, SENT_AT)
 
 
+def page(*subjects: str, last: int) -> Any:
+    """The other shape in ClickSend's documentation: the list inside a numbered page."""
+    return answered({"last_page": last, "data": [{"subject": subject} for subject in subjects]})
+
+
+@pytest.mark.parametrize(("subject", "expected"), [(MESSAGE.subject, True), ("Another", False)])
+async def test_clicksend_history_may_come_as_a_numbered_page(
+    server: ClickSendServer, sender: ClickSend, subject: str, expected: bool
+) -> None:
+    server.history = page(subject, last=1)
+
+    assert await sender.was_sent(MESSAGE.marker, SENT_AT) is expected
+
+
+async def test_clicksend_page_that_is_short_and_not_the_last_does_not_mean_not_sent(
+    server: ClickSendServer, sender: ClickSend
+) -> None:
+    """They may give fewer at once than we ask for."""
+    server.history = page("Another", last=9)
+
+    with pytest.raises(UnexpectedReply):
+        await sender.was_sent(MESSAGE.marker, SENT_AT)
+
+
 async def test_clicksend_history_too_long_to_read_is_no_answer(
     server: ClickSendServer, sender: ClickSend
 ) -> None:
@@ -191,6 +215,24 @@ async def test_clicksend_that_does_not_answer_in_time_may_have_sent_it(
 
     with pytest.raises(MessageOutcomeUnknown):
         await sender.send(MESSAGE)
+
+
+async def test_clicksend_that_says_it_ran_out_of_time_may_have_sent_it(
+    server: ClickSendServer, sender: ClickSend
+) -> None:
+    server.email_answer = answered(None, "TIMEOUT", 408)
+
+    with pytest.raises(MessageOutcomeUnknown):
+        await sender.send(MESSAGE)
+
+
+async def test_clicksend_history_that_ran_out_of_time_can_be_asked_for_again(
+    server: ClickSendServer, sender: ClickSend
+) -> None:
+    server.history = answered(None, "TIMEOUT", 408)
+
+    with pytest.raises(ServiceUnreachable):
+        await sender.was_sent(MESSAGE.marker, SENT_AT)
 
 
 async def test_clicksend_key_is_not_sent_on_to_another_address(

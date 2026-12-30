@@ -68,6 +68,26 @@ async def test_email_that_was_sent_with_its_answer_lost_is_not_sent_again() -> N
     assert (email.state, len(world.messages.emails)) == (EmailState.SENT, 1)
 
 
+async def test_email_turned_away_the_second_time_is_looked_for_again() -> None:
+    """The first one did leave, and the history was slow to show it."""
+    world = NotifierWorld()
+    world.messages.late_looks = 1
+    world.messages.faults.extend([Fault.LOST_SENT, Fault.BUSY])
+
+    await world.after()
+
+    assert len(world.messages.emails) == 1
+
+
+async def test_email_turned_away_the_first_time_needs_no_look() -> None:
+    world = NotifierWorld()
+    world.messages.faults.append(Fault.BUSY)
+
+    await world.after()
+
+    assert world.messages.looks == 0
+
+
 async def test_waits_between_tries_double_up_to_the_cap() -> None:
     world = NotifierWorld(backoff={"base_seconds": 1, "cap_seconds": 5})
     world.messages.faults.extend([Fault.BUSY] * 5)
@@ -197,6 +217,21 @@ async def test_email_that_never_left_needs_no_history_to_be_sent() -> None:
     assert email.state is EmailState.SENT
 
 
+async def test_email_that_never_left_is_sent_though_the_history_cannot_be_read() -> None:
+    """Any answer to the look shows that ClickSend is back."""
+    world = await NotifierWorld(finish_seconds=1000).started()
+    world.messages.history_unreadable = True
+    for _ in range(5):
+        with pytest.raises(TransportFailure):
+            await world.breaker.send(CTX, Request.ORDINARY, fails(TransportFailure))
+    await world.notifier.opened(OPENED)
+
+    await world.notifier.finish()
+
+    (email,) = await world.outbox.all()
+    assert email.state is EmailState.SENT
+
+
 async def test_run_that_ends_waits_for_the_emails_only_so_long() -> None:
     world = down(NotifierWorld(finish_seconds=30, look_after_seconds=100))
 
@@ -211,6 +246,32 @@ async def test_email_left_when_the_run_ends_is_replaced_by_the_fallback() -> Non
     email = await world.after()
 
     assert (email.banner_shown, len(world.messages.texts)) == (True, 1)
+
+
+def slow_text(world: NotifierWorld) -> NotifierWorld:
+    """The email is refused at once, and the text is still leaving when the run's time is up."""
+    world.messages.faults.append(Fault.REFUSED)
+    world.messages.texting = lambda: world.timer.sleep(50)
+    return world
+
+
+async def test_text_that_is_leaving_when_the_run_ends_still_leaves_once() -> None:
+    world = slow_text(NotifierWorld(finish_seconds=30))
+
+    await world.after()
+
+    assert len(world.messages.texts) == 1
+
+
+async def test_text_that_fails_after_the_run_ended_is_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    world = slow_text(NotifierWorld(finish_seconds=30))
+    world.messages.text_faults.append(Fault.REFUSED)
+
+    await world.after()
+
+    assert "the text message was not sent, MessageRefused" in caplog.text
 
 
 async def test_recovered_run_sends_what_was_waiting() -> None:
@@ -235,6 +296,18 @@ async def test_recovered_run_looks_before_it_sends_what_may_have_left(
     await world.notifier.finish()
 
     assert world.messages.tries == sent_now
+
+
+async def test_recovered_run_gives_the_history_time_before_it_looks() -> None:
+    """The process died a moment after the email left."""
+    held = WAITING.model_copy(update={"state": EmailState.SENDING, "tried_at": SENT_AT})
+    world = await NotifierWorld([held], look_after_seconds=5).started()
+    await world.timer.sleep(4)
+    world.messages.emails.append(MESSAGE.model_copy(update={"marker": "INC-9001/ab12cd34"}))
+
+    await world.notifier.finish()
+
+    assert world.messages.tries == 0
 
 
 @pytest.mark.parametrize("state", [EmailState.SENT, EmailState.NOT_NEEDED])
@@ -340,6 +413,17 @@ async def test_stopped_run_leaves_nothing_running() -> None:
     await world.timer.sleep(100)
 
     assert world.messages.tries == tries
+
+
+async def test_stopped_run_lets_a_text_that_is_leaving_leave() -> None:
+    """It is written down as sent, so a recovery would never try it again."""
+    world = await slow_text(NotifierWorld()).started()
+    await world.notifier.opened(OPENED)
+    await world.timer.sleep(1)
+
+    await world.notifier.stop()
+
+    assert len(world.messages.texts) == 1
 
 
 @pytest.mark.parametrize("real", [True, False])
