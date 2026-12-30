@@ -91,6 +91,8 @@ async def _work(url: str, run_dir: Path, llm: LLMPort, quick: bool, database: bo
     info = RunInfo(service_url=url, mode=settings.mode.value, stand_ins=())
     async with open_backing(settings) as backing:
         kept = create_run(run_dir, info)
+        if backing.trace_file is not None:
+            backing.trace_file.start(kept.traces)
         summaries = summary_drafter(settings.calls, llm)
         runner = await make_runner(settings, backing, team, kept, summaries)
         report = await runner.run(recover=False)

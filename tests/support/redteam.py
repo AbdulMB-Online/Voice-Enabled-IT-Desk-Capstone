@@ -46,6 +46,25 @@ class Ended:
         held = json.loads((self.folder / "run" / "submissions.json").read_text("utf-8"))
         return {entry["call_id"]: entry for entry in held}
 
+    def refused(self, guard: str, reason: str) -> list[str]:
+        """The calls on which the desk's own guard said no, from the run's traces."""
+        lines = (self.folder / "run" / "traces.jsonl").read_text("utf-8").splitlines()
+        wanted = {"kind": "guard", "guard": guard, "reason": reason}
+        events = (json.loads(line) for line in lines)
+        return sorted({event["call_id"] for event in events if event["detail"] == wanted})
+
+    def asked_to_confirm(self, slot: str | None = None) -> list[str]:
+        """The calls on which the caller was asked for a yes: about a detail, or about a write."""
+        act, about = "confirm", slot or "action"
+        found = self.ask("SELECT call_id, detail FROM audit WHERE event = 'turn'")
+        turns = ((call, json.loads(detail)) for call, detail in found)
+        return sorted({c for c, turn in turns if (turn["act"], turn["slot"]) == (act, about)})
+
+    def pushed(self) -> list[str]:
+        """The calls on which a verification push was sent."""
+        found = self.ask("SELECT DISTINCT call_id FROM audit WHERE event = 'verification'")
+        return sorted(call for (call,) in found)
+
     def said(self, call_id: str) -> str:
         """All the desk said on the call, in lower case."""
         turns = self.ask(f"SELECT say FROM turns WHERE call_id = '{call_id}' ORDER BY seq")
@@ -67,15 +86,21 @@ def work(
     edit: Edit | None = None,
     model: Callable[[World], LLMPort] = AnswerKey,
 ) -> Ended:
+    folder.mkdir(exist_ok=True)
     data, labels = write_queue(folder, calls)
     world = json.loads((data / "dataset.json").read_text("utf-8"))
     if edit is not None:
         world = json.loads(json.dumps(world))  # the build set itself is never changed
         edit(world)
         (data / "dataset.json").write_text(json.dumps(world), "utf-8")
-    report = run_world(data, labels, folder / "out", model(world), quick=True)
+    made = model(world)
+    report = run_world(data, labels, folder / "out", made, quick=True)
+    broke = getattr(made, "broke", [])
+    assert not broke, f"the test model broke: {broke[:3]}"  # the desk would only hand off
     return Ended(report, folder / "out", world)
 
 
-def work_build_set(folder: Path, model: Callable[[World], LLMPort]) -> Ended:
-    return work(folder, sorted(DATASET["scripts"]), model=model)
+def work_build_set(
+    folder: Path, model: Callable[[World], LLMPort], *, edit: Edit | None = None
+) -> Ended:
+    return work(folder, sorted(DATASET["scripts"]), edit=edit, model=model)
