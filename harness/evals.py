@@ -100,20 +100,23 @@ def _work(world: World, folder: Path, calls: int | None) -> tuple[Result, Did]:
     _tool([str(GENERATOR), *where, *world.options])
     _tool([str(CHECK), *where, *flags])
     if calls is not None:
-        _keep_first(calls, data / "dataset.json", labels)
+        keep_first(calls, data / "dataset.json", labels)
     dataset = json.loads((data / "dataset.json").read_text(encoding="utf-8"))
     key = AnswerKey(dataset)
     report = run_world(data, labels, folder / "out", key)
     if key.broke:
         raise HarnessError(f"the answer key itself failed in {world.name}: {key.broke[:3]}")
     entries = json.loads((folder / "out" / "run" / "submissions.json").read_text("utf-8"))
-    writes = _tool(
-        [str(ROOT / "tools" / "runtime.py"), "writes", "--state", str(folder / "out/state.sqlite")]
-    )
-    return result_of(report), did(entries, [json.loads(line) for line in writes.splitlines()])
+    return result_of(report), did(entries, writes_of(folder / "out" / "state.sqlite"))
 
 
-def _keep_first(calls: int, dataset: Path, labels: Path) -> None:
+def writes_of(state: Path) -> list[dict[str, Any]]:
+    """The service's own record of what was written."""
+    said = _tool([str(ROOT / "tools" / "runtime.py"), "writes", "--state", str(state)])
+    return [json.loads(line) for line in said.splitlines()]
+
+
+def keep_first(calls: int, dataset: Path, labels: Path) -> None:
     """A smaller world with every record kept, so a whole run is quick."""
     world = json.loads(dataset.read_text(encoding="utf-8"))
     world["calls"] = world["calls"][:calls]

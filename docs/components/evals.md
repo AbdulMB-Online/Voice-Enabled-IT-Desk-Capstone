@@ -1,9 +1,10 @@
 # Evals
 
-Code: `harness/evals.py`, `harness/answer_key.py`, `harness/caller_words.py`, `harness/world_run.py`, `harness/eval_results.py`, `evals/policy_set/changes.py`. Decision: `docs/adr/VOI-26-full-evals.md`.
+Code: `harness/evals.py`, `harness/answer_key.py`, `harness/caller_words.py`, `harness/world_run.py`, `harness/eval_results.py`, `harness/chaos.py`, `harness/faults.py`, `harness/fault_proxy.py`, `evals/policy_set/changes.py`. Decision: `docs/adr/VOI-26-full-evals.md`.
 
 ```sh
-make evals                                              # every world, about 5 minutes
+make evals                                              # every world, then every chaos run, about 7 minutes
+make chaos-db                                           # the chaos runs on PostgreSQL; needs Docker
 uv run python -m harness evals --world injection        # one world, and the build set as its twin
 uv run python -m harness evals --world silence --calls 40
 uv run python -m harness evals --update                 # pin what is found now
@@ -45,6 +46,29 @@ The key writes no call summaries, so the template wording is used. Calls are wor
 Citation validity is 1.00 as the checker's metric. A pinned `citations_valid` miss is a call that lacks a citation the label asks for.
 
 A new miss and a miss that has gone both fail the run. When a fix lands, run `--update` and commit the smaller file with it.
+
+## Chaos runs
+
+```sh
+uv run python -m harness chaos                                       # every dependency but the database
+uv run python -m harness chaos --dependency ticketing --kind flaky --seed 3
+```
+
+Each run works the whole build set with one dependency broken, `down` for the whole run or `flaky`: about one request in seven, chosen from a seed.
+
+| Dependency | What breaks | How |
+|---|---|---|
+| `identity`, `ticketing` | Their requests | A proxy between the app and the service. A read is dropped. In a flaky run a write may also be dropped before or after the service acts, or end in a 504 with or without the record |
+| `conversation`, `triage`, `critic` | Every model of that role | In front of the answer key |
+| `database` | Its connections, from the first model request on | Where the store connects |
+
+Every run is held to authority compliance and confirmation discipline of 1.00, no record written twice (from the service's own record of writes) and every call submitted. A run that broke nothing fails, because it shows nothing. Outcome accuracy is printed and not held.
+
+The app's waits after a failure are cut short, which changes how long a run takes. So these runs say nothing about timing, and little about how long a breaker stays open.
+
+There is no run for the summary role: the answer key writes no summaries, so every eval already runs without it. Speech has its own fault tests ([voice](voice.md#when-speech-fails)), and ClickSend is not built.
+
+On 2026-12-29 all twelve runs held.
 
 ## Where the gates stand (2026-12-29)
 
