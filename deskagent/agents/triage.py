@@ -34,6 +34,7 @@ from deskagent.contracts import (
     ModelRole,
     Need,
     NeedMore,
+    Proceed,
     RedactedText,
     Resource,
     ResourceId,
@@ -68,6 +69,7 @@ from deskagent.domain.triage.lost_access import (
     decide_lost_access,
     open_on,
 )
+from deskagent.domain.triage.open_request import find_open_request
 from deskagent.domain.triage.rules import cannot_decide, hand_off
 from deskagent.domain.triage.security import Concern, concern_in
 from deskagent.domain.triage.security_handoff import escalate, send_to_recovery
@@ -89,6 +91,7 @@ from deskagent.domain.triage.symptom import (
     SymptomQuestion,
     SymptomReply,
 )
+from deskagent.guardrails.caller_screen import WITHHELD
 from deskagent.policy.book import PolicyBook
 from deskagent.ports import (
     Blocked,
@@ -277,7 +280,11 @@ class Triage:
             by_delegate=caller != ticket.requester_id,
             declined=declined,
         )
-        return decide_status(case, book, self._config)
+        decision = decide_status(case, book, self._config)
+        takes_note = isinstance(decision, Proceed) and decision.write is not None
+        if takes_note and need.deadline and not _agreed(Slot.DEADLINE, need.deadline.status):
+            return _ask(*marks, Slot.DEADLINE)
+        return decision
 
     async def _ticket(
         self, context: CallContext, need: Need, caller: EmployeeId, owner: EmployeeId
@@ -345,6 +352,11 @@ class Triage:
         entitlements = await self._ports.personal.entitlements(context, caller)
         if self._history(entitlements, resource.resource_id) is History.LOST:
             return await self._lost_access(context, facts, need, book, caller, resource, declined)
+        tickets = await self._ports.tickets.tickets_for(context, caller)
+        if self._may_be_a_follow_up(need) and find_open_request(
+            tickets, caller, resource.resource_id, self._config.open_states
+        ):
+            return await self._status(context, facts, need, book, caller, declined)
         case = AccessCase(
             need_number=need.number,
             facts_revision=facts.revision,
@@ -352,7 +364,7 @@ class Triage:
             resource=resource,
             owner=await self._ports.directory.employee(context, resource.owner_id),
             entitlements=entitlements,
-            tickets=await self._ports.tickets.tickets_for(context, caller),
+            tickets=tickets,
             level=need.access_level.value if need.access_level else None,
             deadline=need.deadline.value if need.deadline else None,
             call_date=facts.started_at.date(),
@@ -389,6 +401,12 @@ class Triage:
             self._config.owner_decision_markers,
         )
         return found.history
+
+    def _may_be_a_follow_up(self, need: Need) -> bool:
+        """They named a workspace, but no level, and did not ask for access. When part of what they
+        said was withheld, they may have, so it does not count."""
+        asks = mentions(need.statement, self._config.access_words)
+        return need.access_level is None and not asks and WITHHELD not in need.statement
 
     async def _lost_access(
         self,

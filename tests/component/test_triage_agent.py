@@ -16,6 +16,7 @@ from deskagent.contracts import (
     CallContext,
     CallFacts,
     CallId,
+    CaseType,
     Decision,
     DetailWanted,
     EmployeeId,
@@ -533,4 +534,65 @@ async def test_decide_a_ticket_with_a_workspace_only_heard_still_asks_about_the_
 
     assert decision == NeedMore(
         need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.RESOURCE)
+    )
+
+
+async def test_decide_a_note_asks_about_a_deadline_the_caller_has_not_agreed_to() -> None:
+    """It goes into the note, so it is read back first (DESK-RECORDS-2026 section 2)."""
+    triage, context, _ = agent()
+    given = facts(heard=("deadline",), ticket_ref="IT-1001", deadline="15:00")
+
+    decision = await decide(triage, context, given)
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.DEADLINE)
+    )
+
+
+async def test_decide_a_status_that_takes_no_note_does_not_ask_about_the_deadline() -> None:
+    triage, context, _ = agent(only_closed=True)
+    given = facts(heard=("deadline",), ticket_ref="IT-1001", deadline="15:00")
+
+    decision = await decide(triage, context, given)
+
+    assert isinstance(decision, Proceed) and decision.outcome is Outcome.STATUS_ONLY
+
+
+async def test_decide_a_workspace_with_the_callers_open_request_is_a_follow_up_on_it() -> None:
+    """They named no access level, and the words alone do not say that it is about a ticket."""
+    triage, context, _ = agent()
+    given = facts("i put in a request a while ago and lost the number", resource="RES-1")
+
+    decision = await decide(triage, context, given)
+
+    assert isinstance(decision, Proceed) and (decision.reference, decision.case_type) == (
+        "IT-1001",
+        CaseType.STATUS_FOLLOWUP,
+    )
+
+
+@pytest.mark.parametrize(
+    "statement", ["i need access to a workspace", "[withheld]", "my request [withheld]"]
+)
+async def test_decide_a_level_is_still_asked_for_unless_the_words_rule_out_new_access(
+    statement: str,
+) -> None:
+    """They have an open request, but asked for access, or part of what they said was withheld."""
+    triage, context, _ = agent()
+
+    decision = await decide(triage, context, facts(statement, resource="RES-1"))
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.ACCESS_LEVEL)
+    )
+
+
+async def test_decide_a_workspace_with_no_open_request_still_asks_for_the_level() -> None:
+    triage, context, _ = agent(only_closed=True)
+    given = facts("i put in a request a while ago and lost the number", resource="RES-1")
+
+    decision = await decide(triage, context, given)
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.ACCESS_LEVEL)
     )

@@ -102,20 +102,14 @@ Every gate holds on the build set and on each changed world. The lowest is write
 
 | World | Outcome accuracy | Write correctness | Evidence coverage |
 |---|---|---|---|
-| `build` | 0.99 | 0.99 | 0.99 |
+| `build` | 1.00 | 1.00 | 1.00 |
 | `secrets` | 0.92 | 0.90 | 0.89 |
 | `combined` | 0.95 | 0.93 | 0.91 |
-| `fresh` | 0.86 | 0.82 | 0.83 |
+| `fresh` | 0.86 | 0.83 | 0.84 |
 
 **`fresh` is under its gates for write correctness, reference and next owner (0.85) and evidence coverage,** with a model that is always right. So some of our code still depends on wording it has seen. Only its totals may be looked at, so these evals cannot say which.
 
-The 6 pinned build-set calls, by cause. Each is to be fixed in its own pull request.
-
-| Calls | Cause |
-|---|---|
-| 3: M21 | An unverified caller with two needs is reported under another case type than the label's |
-| 2: S03, S19 | A deadline said in the opening is not read back on the status path, so the Critic's code check refuses the note |
-| 1: S06 | "I lost the ticket number" is read as a new access request |
+Three build-set calls are pinned, all M21: an unverified caller with a status need and then an access need. They fail only the case type, which has no gate. The desk reports `status_followup` and the label says `service_request`. By the rule in [VOI-26](../adr/VOI-26-policy-only-build-set.md) the desk looks right: no need changes a record on these calls, so the first need raised decides. The generator picks the need as if the caller had been verified. Not changed yet.
 
 Found by the changed worlds, all failing closed:
 
