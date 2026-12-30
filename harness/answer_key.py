@@ -12,8 +12,9 @@ from typing import Any
 
 from deskagent.agents.caller_reading import ReadCaller
 from deskagent.contracts import CallContext, Contract, ModelRole
+from deskagent.domain.conversation.step_question import StepQuestion, StepReply, StepTold
 from deskagent.domain.critic.question import Answer, ReviewReply
-from deskagent.domain.triage.articles import symptom_of
+from deskagent.domain.triage.articles import steps_of, symptom_of
 from deskagent.domain.triage.security_question import (
     SecurityQuestion,
     SecurityReply,
@@ -50,6 +51,7 @@ class AnswerKey:
     """One model for every role of one world. It knows the call from the question's context."""
 
     def __init__(self, world: Mapping[str, Any]) -> None:
+        self._articles = world["articles"]
         self._scripts: Mapping[str, Any] = world["scripts"]
         self._words = CallerWordsKey(world)
         # Its own faults. The desk takes one for a failed call and hands off, which would look
@@ -100,7 +102,17 @@ class AnswerKey:
             suspected = _about_a_compromise(data.text, script)
             answer_ = Suspicion.YES if suspected else Suspicion.NO
             return reply.model_validate(SecurityReply(answer=answer_))
+        if isinstance(data, StepQuestion):
+            return reply.model_validate(StepReply(answer=self._step_went(data, script)))
+        # A question added to the desk since: unanswered, it would only lower the score.
+        self.broke.append(f"{context.call_id}: no answer for {reply.__name__}")
         raise ModelUnavailable
+
+    def _step_went(self, asked: StepQuestion, script: Mapping[str, Any]) -> StepTold:
+        """As the service's caller says: only the steps of one article fix the fault."""
+        article = script.get("fix_article")
+        fixes = article is not None and asked.step in steps_of(self._articles[article]["text"])
+        return StepTold.FIXED if fixes else StepTold.STILL_FAILING
 
     def _code(self, text: str, script: Mapping[str, Any]) -> str:
         """A record's own code, or else the code of the caller's fault that the words are about."""

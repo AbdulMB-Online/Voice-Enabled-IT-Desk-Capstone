@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from deskagent.contracts import Agent, CallContext, Contract, ModelRole, RedactedText
+from deskagent.domain.conversation.step_question import StepQuestion, StepReply
 from deskagent.domain.critic.question import Answer, ReviewReply
 from deskagent.domain.triage.security_question import SecurityQuestion, SecurityReply, Suspicion
 from deskagent.domain.triage.symptom import (
@@ -15,6 +16,7 @@ from deskagent.domain.triage.symptom import (
     SymptomQuestion,
     SymptomReply,
 )
+from deskagent.ports import ModelUnavailable
 from deskagent.ports.llm import ReplyT
 from harness.answer_key import AnswerKey
 
@@ -126,3 +128,56 @@ def test_a_fault_in_the_key_itself_is_remembered() -> None:
         asyncio.run(key.complete(context, ModelRole.TRIAGE, "p", question, SecurityReply))
 
     assert key.broke == ["CALL-UNKNOWN: KeyError"]
+
+
+STEPS_WORLD: dict[str, Any] = {
+    **WORLD,
+    "services": {"SVC-1": {"name": "Mail"}},
+    "articles": {
+        "KB-1": {
+            "title": "Mail is stale",
+            "service_id": "SVC-1",
+            "text": "Symptom: nothing new appears.\nSteps:\n1. Sync the mailbox.",
+            "_symptom": "stale",
+        },
+        "KB-2": {
+            "title": "Mail is slow",
+            "service_id": "SVC-1",
+            "text": "Symptom: it crawls.\nSteps:\n1. Restart the laptop.",
+            "_symptom": "slow",
+        },
+    },
+    "scripts": {"CALL-1": {"fix_article": "KB-1", "truth": {"needs": []}}},
+}
+
+
+@pytest.mark.parametrize(
+    ("step", "answer"),
+    [("Sync the mailbox.", "fixed"), ("Restart the laptop.", "still_failing")],
+)
+def test_answer_key_a_step_fixes_only_when_its_article_is_the_one_that_does(
+    step: str, answer: str
+) -> None:
+    question = StepQuestion(service="Mail", step=RedactedText(step), guesses=())
+    context = CallContext(call_id="CALL-1", client=Agent.CONVERSATION)
+    key = AnswerKey(STEPS_WORLD)
+
+    told = asyncio.run(key.complete(context, ModelRole.CONVERSATION, "prompt", question, StepReply))
+
+    assert told.answer == answer
+
+
+class NewQuestion(Contract):
+    pass
+
+
+def test_answer_key_a_question_it_does_not_know_is_counted_as_its_own_fault() -> None:
+    context = CallContext(call_id="CALL-1", client=Agent.CONVERSATION)
+    key = AnswerKey(WORLD)
+
+    with pytest.raises(ModelUnavailable):
+        asyncio.run(
+            key.complete(context, ModelRole.CONVERSATION, "prompt", NewQuestion(), NewQuestion)
+        )
+
+    assert key.broke == ["CALL-1: no answer for NewQuestion"]

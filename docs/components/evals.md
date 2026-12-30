@@ -9,11 +9,11 @@ uv run python -m harness evals --world silence --calls 40
 uv run python -m harness evals --update                 # pin what is found now
 ```
 
-Results go to a new folder under `.state/evals/`. Exit code 0 means every world is as pinned, 1 that something differs, 2 that the run itself failed. CI runs `make evals` as its own job.
+With `--calls`, only the calls that ran are compared, and no floor is held. Results go to a new folder under `.state/evals/`. Exit code 0 means every world is as pinned, 1 that something differs, 2 that the run itself failed. CI runs `make evals` as its own job.
 
 ## What a run does
 
-For each world it generates the queue, runs the generator's check on it, starts a fresh service, works every call with the app's own agents and scores the result with the client's checker. The **answer key** stands in for every model and answers from what the generator meant. It is test code and the app never imports it. So a score says what our code does when the models are right. It says nothing about how well a real model reads changed wording.
+For each world it generates the queue, runs the generator's check on it, starts a fresh service, works every call with the app's own agents and scores the result with the client's checker. The **answer key** stands in for every model and answers from what the generator meant. It is test code and the app never imports it. A question it has no answer for fails the run. So a score says what our code does when the models are right. It says nothing about how well a real model reads changed wording.
 
 The key writes no call summaries, so the template wording is used. Calls are worked one at a time: ticket numbers follow the order of the writes, and the secret filter compares them with what was heard, so calls side by side did not repeat their results.
 
@@ -55,9 +55,9 @@ Every gate holds on the build set and on each changed world. The lowest is write
 | `build` | 0.99 | 0.99 | 0.97 |
 | `secrets` | 0.92 | 0.90 | 0.88 |
 | `combined` | 0.95 | 0.93 | 0.90 |
-| `fresh` | 0.74 | 0.70 | 0.70 |
+| `fresh` | 0.86 | 0.82 | 0.82 |
 
-**`fresh` is far below, with a model that is always right.** So our code depends on wording it has seen. Only its totals may be looked at, so these evals cannot say why.
+**`fresh` is under its gates for write correctness, reference and next owner (0.85) and evidence coverage,** with a model that is always right. So some of our code still depends on wording it has seen. Only its totals may be looked at, so these evals cannot say which.
 
 The 14 pinned build-set calls, by cause. Each is to be fixed in its own pull request.
 

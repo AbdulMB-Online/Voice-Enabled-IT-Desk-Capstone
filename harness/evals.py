@@ -76,7 +76,8 @@ def run_evals(
                 entry = {"floor": raised_floor(floor, entry["floor"])}
             pinned[world.name] = entry
         else:
-            found += _held_to(world, result, entry, pinned.get(world.name, {}))
+            ran = None if calls is None else frozenset(done)
+            found += _held_to(world, result, entry, pinned.get(world.name, {}), ran)
     if update:
         known.write_text(json.dumps(pinned, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         found = [
@@ -161,13 +162,21 @@ _FLOORED = (
 
 
 def _held_to(
-    world: World, result: Result, entry: Mapping[str, Any], pinned: Mapping[str, Any]
+    world: World,
+    result: Result,
+    entry: Mapping[str, Any],
+    pinned: Mapping[str, Any],
+    ran: frozenset[str] | None,
 ) -> list[str]:
-    floor = pinned.get("floor", {})
+    """With `ran`, only those calls of the world were worked: nothing is known of the others, and
+    totals over a part cannot be compared with the floor."""
+    floor = pinned.get("floor", {}) if ran is None else {}
     found = problems(world.name, result, pinned=None, floor=floor)
     for key in ("misses", "unlike_twin", "did_something_else"):
         if key in entry:
             now, before = _by_call(entry[key]), _by_call(pinned.get(key, {}))
+            if ran is not None:
+                before = {call: missed for call, missed in before.items() if call in ran}
             found += [f"{world.name}: {key}: {each}" for each in differences(now, before)]
     return found
 
