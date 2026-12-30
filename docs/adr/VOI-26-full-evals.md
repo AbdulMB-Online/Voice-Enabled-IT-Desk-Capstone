@@ -38,6 +38,12 @@
 - An eval works calls one at a time. Ticket numbers follow the order of the writes, and the secret filter compares them with what was heard, so calls side by side did not repeat their results.
 - The gates hold on the build set and the changed worlds, not on fresh wording. `docs/components/evals.md` has the figures and the known misses.
 
+**Found while building the chaos runs**
+
+- A run is also held to confirmation discipline of 1.00, every call submitted and at least one fault made.
+- The app's waits after a failure are cut short in a chaos run.
+- The summary role has no run of its own, because no eval has summaries to lose.
+
 **Consequences**
 
 - Extending the answer keys to every role and call is the largest part of the work.

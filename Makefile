@@ -1,5 +1,5 @@
 # CI runs `make check`, so a pass here means a pass there.
-.PHONY: check evals check-db docker-check install hooks format lint types imports test build-set harness-run
+.PHONY: check evals chaos-db check-db docker-check install hooks format lint types imports test build-set harness-run
 
 check: install lint types imports test build-set
 
@@ -41,9 +41,20 @@ build-set:
 harness-run:
 	uv run python -m harness run --mode offline
 
-# The build set and every changed world, with a test model that answers correctly. Free.
+# The build set and every changed world, then one dependency broken at a time, with a test model
+# that answers correctly. Free.
 evals: install
 	uv run python -m harness evals
+	uv run python -m harness chaos
+
+# The chaos runs that take PostgreSQL away, in a throwaway Docker database.
+chaos-db: install
+	docker compose -f compose.test.yaml up --detach --wait
+	DESK_DATABASE__URL=postgresql://deskagent_app:test-only@127.0.0.1:55432/deskagent \
+	DESK_DATABASE__TRACE_READER_URL=postgresql://deskagent_reader:test-only@127.0.0.1:55432/deskagent \
+	DESK_DATABASE__ADMIN_URL=postgresql://deskagent_admin:test-only@127.0.0.1:55432/deskagent \
+	uv run python -m harness chaos --dependency database; result=$$?; \
+	docker compose -f compose.test.yaml down --volumes; exit $$result
 
 # The same checks in a container with no network.
 docker-check:

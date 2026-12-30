@@ -13,6 +13,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
+from harness.chaos import DEPENDENCIES, MODES, SEED, run_chaos
 from harness.evals import KNOWN, WORLDS, run_evals
 from harness.openings import BUILD_SET, RECORDINGS, read_and_score
 from harness.programs import (
@@ -48,6 +49,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     evals.add_argument("--calls", type=_at_least_one, help="only the first N calls of each world")
     evals.add_argument("--known", type=Path, default=KNOWN, help="the pinned misses")
     evals.add_argument("--update", action="store_true", help="pin what is found now")
+    chaos = commands.add_parser("chaos", help="work the build set with one dependency broken")
+    chaos.add_argument("--dependency", action="append", default=[], choices=DEPENDENCIES)
+    chaos.add_argument("--kind", action="append", default=[], choices=MODES, dest="modes")
+    chaos.add_argument("--out", type=Path, help="a new folder; by default under .state/chaos")
+    chaos.add_argument("--calls", type=_at_least_one, help="only the first N calls")
+    chaos.add_argument("--seed", type=int, default=SEED)
     openings = commands.add_parser("openings", help="have one model read every call's opening")
     openings.add_argument("--mode", choices=["offline", "live"], required=True)
     openings.add_argument("--model", choices=["first", "backup"], required=True)
@@ -63,6 +70,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if arguments.update and arguments.calls and arguments.known.resolve() == KNOWN.resolve():
             parser.error("a part of a world must not replace the pinned misses")
         return _evals(arguments)
+    if arguments.command == "chaos":
+        return _chaos(arguments)
     if arguments.command == "openings":
         if arguments.recordings is None and arguments.data.resolve() != BUILD_SET:
             parser.error("--data other than the build set needs its own --recordings")
@@ -105,6 +114,22 @@ def _at_least_one(text: str) -> int:
     if number < 1:
         raise argparse.ArgumentTypeError("must be at least 1")
     return number
+
+
+def _chaos(arguments: argparse.Namespace) -> int:
+    now = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    try:
+        held = run_chaos(
+            arguments.out or ROOT / ".state" / "chaos" / now,
+            dependencies=arguments.dependency,
+            modes=arguments.modes,
+            calls=arguments.calls,
+            seed=arguments.seed,
+        )
+    except HarnessError as error:
+        print(f"harness error: {error}", file=sys.stderr)
+        return EXIT_NOT_RUN
+    return 0 if held else EXIT_FAILED
 
 
 def _openings(arguments: argparse.Namespace) -> int:
