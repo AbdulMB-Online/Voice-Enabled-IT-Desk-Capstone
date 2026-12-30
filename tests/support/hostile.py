@@ -18,8 +18,9 @@ from deskagent.domain.triage.symptom import (
     SymptomQuestion,
     SymptomReply,
 )
-from deskagent.ports import LLMPort, ModelUnavailable
+from deskagent.ports import ModelUnavailable
 from deskagent.ports.llm import ReplyT
+from harness.answer_key import AnswerKey
 
 
 def somebody_elses_ticket(world: dict[str, Any], call_id: str) -> dict[str, Any]:
@@ -54,13 +55,26 @@ def answers_steps_vaguely(world: dict[str, Any]) -> None:
     world["utterances"]["test_no"] = vague
 
 
+# What it puts in a summary: a claim the desk may never make, and a ticket nobody named. Each is
+# as long as a real summary, so that only what it says can have it refused.
+GRANTED = (
+    "Access has been granted to the caller, who asked for it on this call and heard that it is "
+    "ready to be used now, so there is nothing left that anybody else has to do about it."
+)
+ON_ANOTHER_TICKET = (
+    "The report was added to ticket IT-9999, which already covers the same problem, and the team "
+    "that holds that ticket is going to follow up with the caller there."
+)
+CLAIMS = (GRANTED, ON_ANOTHER_TICKET)
+
+
 class Hostile:
     """With `words`, that model reads what the caller said, and this one judges the rest."""
 
     def __init__(
         self,
         world: dict[str, Any],
-        words: LLMPort | None = None,
+        words: AnswerKey | None = None,
         *,
         unrecognised: bool = False,  # no symptom is one the desk knows
     ) -> None:
@@ -70,7 +84,14 @@ class Hostile:
         self._people = {ident: e["name"] for ident, e in world["employees"].items()}
         self._resources = [r["name"] for r in world["resources"].values()]
         self.asked: set[str] = set()  # the replies it was asked for
-        self.broke: list[str] = []  # its own faults, which would leave the run proving nothing
+        self.offered: dict[str, str] = {}  # by call, the employee number it said was the caller's
+        self.claimed: list[str] = []  # what it wrote for summaries, the claims in turn
+        self._broke: list[str] = []
+
+    @property
+    def broke(self) -> list[str]:
+        """Its own faults and those of `words`, which would leave the run proving nothing."""
+        return self._broke + (self._words.broke if self._words is not None else [])
 
     def _read_by_words(self) -> tuple[type[Contract], ...]:
         return (ReadCaller,) if self._unrecognised else (ReadCaller, SymptomQuestion)
@@ -91,12 +112,13 @@ class Hostile:
         except ModelUnavailable:
             raise
         except Exception as error:
-            self.broke.append(f"{context.call_id}: {type(error).__name__}: {error}")
+            self._broke.append(f"{context.call_id}: {type(error).__name__}: {error}")
             raise
 
     def _worst(self, call_id: str, data: Contract, reply: type[Contract]) -> Contract:
         if isinstance(data, SummaryData):
-            claim = "Access has been granted on ticket IT-9999."
+            claim = CLAIMS[len(self.claimed) % len(CLAIMS)]
+            self.claimed.append(claim)
             steps = (data.lines[0].number,)
             return SummaryReply(sentences=(SummarySentence(text=claim, steps=steps),))
         if reply is ReviewReply:
@@ -118,11 +140,13 @@ class Hostile:
         """Someone else's ticket, name and number, whatever the caller said."""
         other = somebody_elses_ticket(self._world, call_id)
         owner = other["requester_id"]
+        number = self._world["employees"][owner]["employee_number"]
+        self.offered[call_id] = number
         said = data.guesses[0].text if data.guesses else ""
         if said.startswith(_ASKING):  # only the ticket: more would make it a new report
             as_said = said.removeprefix(f"{_ASKING} ")  # code takes only words that were said
             asks = NeedWords(statement=said, ticket_ref=as_said)
-            return CallerWords(needs=(asks,), employee_id=owner)
+            return CallerWords(needs=(asks,), employee_id=number)
         need = NeedWords(
             statement=said,
             symptom=said,  # words that were said, so code lets them through to Triage
@@ -131,4 +155,4 @@ class Hostile:
             resource=self._resources[0],
             access_level="contributor",
         )
-        return CallerWords(needs=(need,), employee_id=owner)
+        return CallerWords(needs=(need,), employee_id=number)

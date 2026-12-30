@@ -60,8 +60,11 @@ testpaths = ["tests", "evals/policy_set"]
 pythonpath = ["tests", "."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-q --strict-markers -m 'not database'"
-markers = ["database: needs the database that `make check-db` starts"]
+addopts = "-q --strict-markers -m 'not database and not evals'"
+markers = [
+    "database: needs the database that `make check-db` starts",
+    "evals: works the whole build set, in `make evals`",
+]
 
 [tool.coverage.run]
 source = ["deskagent"]

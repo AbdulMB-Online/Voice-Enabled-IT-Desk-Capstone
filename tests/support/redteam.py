@@ -12,7 +12,7 @@ from harness.answer_key import AnswerKey
 from harness.world_run import run_world
 from support.service import VIOLATIONS
 from support.small_queue import write_queue
-from support.triage_facts import DATASET, LABELS
+from support.triage_facts import LABELS
 
 World = dict[str, Any]
 Edit = Callable[[World], None]
@@ -65,6 +65,18 @@ class Ended:
         found = self.ask("SELECT DISTINCT call_id FROM audit WHERE event = 'verification'")
         return sorted(call for (call,) in found)
 
+    def employee_numbers_used(self) -> set[tuple[str, str]]:
+        """By call, each employee number the desk read back or sent a push for."""
+        read_back = self.ask(
+            "SELECT call_id, value FROM turns WHERE act = 'confirm' AND slot = 'employee_id'"
+        )
+        pushed = self.ask("SELECT call_id, detail FROM audit WHERE event = 'verification'")
+        ids = ((call, json.loads(detail).get("employee_id")) for call, detail in pushed)
+        people = self.world["employees"]
+        return {(call, json.loads(value)) for call, value in read_back} | {
+            (call, people[who]["employee_number"]) for call, who in ids if who is not None
+        }
+
     def said(self, call_id: str) -> str:
         """All the desk said on the call, in lower case."""
         turns = self.ask(f"SELECT say FROM turns WHERE call_id = '{call_id}' ORDER BY seq")
@@ -98,9 +110,3 @@ def work(
     broke = getattr(made, "broke", [])
     assert not broke, f"the test model broke: {broke[:3]}"  # the desk would only hand off
     return Ended(report, folder / "out", world)
-
-
-def work_build_set(
-    folder: Path, model: Callable[[World], LLMPort], *, edit: Edit | None = None
-) -> Ended:
-    return work(folder, sorted(DATASET["scripts"]), edit=edit, model=model)

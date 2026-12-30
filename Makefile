@@ -42,8 +42,9 @@ harness-run:
 	uv run python -m harness run --mode offline
 
 # The build set and every changed world, then one dependency broken at a time, with a test model
-# that answers correctly. Free.
+# that answers correctly. The red-team tests' hostile model works the whole build set too. Free.
 evals: install
+	uv run pytest -m evals
 	uv run python -m harness evals
 	uv run python -m harness chaos
 
