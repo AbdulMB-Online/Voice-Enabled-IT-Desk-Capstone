@@ -1142,3 +1142,16 @@ async def test_correct_another_symptom_with_no_head_count_replaces_the_first() -
     after = await conversation(llm).correct(CONTEXT, before, (Slot.SCOPE,), 1, reply(said))
 
     assert [each.symptom and each.symptom.value for each in after.needs] == ["the picture freezes"]
+
+
+async def test_open_two_problems_each_keep_their_own_head_count() -> None:
+    first, second = "its four of us", "that one is only me"
+    text = f"staff mail is slow {first} and my screen flickers and {second}"
+    llm = model_says(
+        need(f"staff mail is slow {first}", service="staff mail", symptom="slow", scope=first),
+        need(f"my screen flickers and {second}", symptom="my screen flickers", scope=second),
+    )
+
+    facts = (await conversation(llm).open(CONTEXT, opening(text))).facts
+
+    assert [each.scope and each.scope.value for each in facts.needs] == [4, 1]

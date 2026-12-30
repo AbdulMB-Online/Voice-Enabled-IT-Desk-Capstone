@@ -136,3 +136,5 @@
 {"key":"272848a257bea93b4415617a0699c4fd47ab7ac0799a5d45e487b8c7ed56cb76","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"disconnects"}}
 {"key":"a3bd0e3e2121e6a6a23a40bc38ec51aeee59507e40727200d9c3156ae2598b9a","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"sign_in_failure"}}
 {"key":"1b3d49ab706262dbda69b5c146d084bef24bf4aefa9ef83572d67c50f651dab5","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"disconnects"}}
+{"key":"56bb87138f1e3b1a3835fec918cdc82d98155e1c7731816343015c3ce8e8eb35","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"no_audio"}}
+{"key":"6d4f86d061a0232d01a9bc0b02028aa035a58b7630ac2ad9bf5de68bbd8d87c2","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"no_audio"}}
