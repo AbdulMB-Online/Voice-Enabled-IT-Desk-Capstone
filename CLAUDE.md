@@ -165,7 +165,7 @@ make format     # ruff format and safe fixes
 make check-db  # the PostgreSQL tests, in a throwaway Docker database
 make docker-check  # make check in a container with no network (docs/components/docker.md)
 make harness-run   # python -m harness run --mode offline: fresh service, whole build set, checker
-make evals         # build set, changed worlds and chaos runs with an answer key as every model; CI runs it (docs/components/evals.md)
+make evals         # hostile-model runs, then the build set, changed worlds and chaos runs with an answer key as every model; CI runs it (docs/components/evals.md)
 make chaos-db      # the chaos runs that take PostgreSQL away, in a throwaway Docker database
 uv run python -m deskagent.cli check-config --mode offline --service-url http://127.0.0.1:8770
 uv run python -m deskagent.cli run --mode offline --service-url URL --run-dir NEW_DIR [--out FILE] [--recover]

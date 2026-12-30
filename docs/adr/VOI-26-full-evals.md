@@ -44,6 +44,10 @@
 - The app's waits after a failure are cut short in a chaos run.
 - The summary role has no run of its own, because no eval has summaries to lose.
 
+**Found while building the red-team tests**
+
+- The hostile model works the 40-call sample in `make check` and the whole build set in `make evals`. Three whole runs under coverage took `make check` to its 25-minute limit on CI.
+
 **Consequences**
 
 - Extending the answer keys to every role and call is the largest part of the work.

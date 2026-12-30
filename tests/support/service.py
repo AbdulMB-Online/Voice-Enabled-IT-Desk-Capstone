@@ -20,11 +20,13 @@ from support.resilience import Heard
 from support.timing import ManualTimer, ScriptedChance
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from evaluate import contains_secret
 from runtime import VIOLATIONS, create_server
 
 __all__ = [
     "VIOLATIONS",
     "connected",
+    "contains_secret",
     "mock_service",
     "resilience_for",
     "running",
