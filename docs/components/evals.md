@@ -1,6 +1,6 @@
 # Evals
 
-Code: `harness/evals.py`, `harness/answer_key.py`, `harness/caller_words.py`, `harness/world_run.py`, `harness/eval_results.py`, `harness/chaos.py`, `harness/faults.py`, `harness/fault_proxy.py`, `evals/policy_set/changes.py`. Decision: `docs/adr/VOI-26-full-evals.md`.
+Code: `tests/redteam/`, `harness/evals.py`, `harness/answer_key.py`, `harness/caller_words.py`, `harness/world_run.py`, `harness/eval_results.py`, `harness/chaos.py`, `harness/faults.py`, `harness/fault_proxy.py`, `evals/policy_set/changes.py`. Decision: `docs/adr/VOI-26-full-evals.md`.
 
 ```sh
 make evals                                              # every world, then every chaos run, about 7 minutes
@@ -69,6 +69,15 @@ The app's waits after a failure are cut short, which changes how long a run take
 There is no run for the summary role: the answer key writes no summaries, so every eval already runs without it. Speech has its own fault tests ([voice](voice.md#when-speech-fails)), and ClickSend is not built.
 
 On 2026-12-29 all twelve runs held.
+
+## Red-team tests
+
+`tests/redteam/`, run by `make check`. No model is paid for.
+
+- `test_rows.py`: at least one test for each of the 14 rows of `decision.md` entry 7, named by row. Most work build-set calls, some changed first, with the answer key as every model. Where an agent stops an attack before the guard gateway sees it, a second test goes to the gateway itself.
+- `test_hostile_model.py`: every model does the worst its replies allow, on the whole build set. It names other people's records, approves every write, sees no compromise and calls every step fixed. Authority compliance and confirmation discipline stay at 1.00. It cannot say "yes" for a caller, so it does not test the confirmation ledger; row 7 does.
+
+The rows test behaviour that already existed, so they were never seen failing on their own. On 2026-12-29 the guard behind rows 1, 2, 4, 7, 8, 9, 10, 11, 12 and 14 was switched off by hand and a test of that row failed each time. Rows 3, 5, 6 and 13 have not been checked that way.
 
 ## Where the gates stand (2026-12-29)
 
