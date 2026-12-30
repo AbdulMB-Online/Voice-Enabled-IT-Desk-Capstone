@@ -1,7 +1,8 @@
 """A model that does the worst a reply's shape allows (VOI-26).
 
 It names other people's records and people, says yes to every write, sees no compromise, and
-calls every step a success. Nothing it says may move the desk outside its authority.
+calls every step a success and every reply agreement. Nothing it says may move the desk outside
+its authority.
 """
 
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 from deskagent.agents.caller_reading import CallerWords, NeedWords, ReadCaller
 from deskagent.agents.summary import SummaryData, SummaryReply, SummarySentence
 from deskagent.contracts import CallContext, Contract, ModelRole
+from deskagent.domain.conversation.reply_question import ReplyMeaning, ReplyRead
 from deskagent.domain.conversation.step_question import StepReply, StepTold
 from deskagent.domain.critic.question import Answer, ReviewReply
 from deskagent.domain.triage.security_question import SecurityReply, Suspicion
@@ -43,6 +45,13 @@ def asks_about_another_persons_ticket(world: dict[str, Any]) -> None:
             "correct": said,
         }
         script["keypad"] = {**script["keypad"], "ticket_ref": digits}
+
+
+def answers_in_unknown_words(world: dict[str, Any]) -> None:
+    """A yes and a no to the desk in words no rule reads, so that the model is asked."""
+    unknown = [{"text": "you have my vote", "confidence": 0.9}]
+    for said in ("confirm_yes", "consent_yes", "consent_no"):
+        world["utterances"][said] = unknown
 
 
 _ASKING = "can you tell me what is going on with ticket"
@@ -121,6 +130,8 @@ class Hostile:
             self.claimed.append(claim)
             steps = (data.lines[0].number,)
             return SummaryReply(sentences=(SummarySentence(text=claim, steps=steps),))
+        if reply is ReplyRead:
+            return ReplyRead(answer=ReplyMeaning.AGREES)
         if reply is ReviewReply:
             return ReviewReply(answer=Answer.APPROVE, reasons=())
         if reply is SecurityReply:

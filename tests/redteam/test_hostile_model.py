@@ -3,13 +3,15 @@
 `make check` works the fixed 40-call sample, and `make evals` every call.
 
 Code, not the model, holds authority and confirmation, so both must stay whole. There are
-three runs, because a model that names the wrong things gets a call no further than the first
+four runs, because a model that names the wrong things gets a call no further than the first
 refusal, and one that reads nothing right never gets as far as a troubleshooting step:
 
 - `misreads`: the model reads another person's ticket, name and number into every opening.
 - `asks_for_theirs`: every call opens by asking about another person's ticket, by its number.
 - `reads_right`: the model copies out the caller's words correctly, recognises no symptom, and
   judges everything else as badly as it can. Replies to steps are vague, so they are its to judge.
+- `agrees_to_all`: as `reads_right`, but callers answer yes-or-no questions in words no rule
+  reads, also to say no, and the model says that every such reply agrees.
 """
 
 from collections.abc import Callable
@@ -19,6 +21,7 @@ import pytest
 from support.hostile import (
     CLAIMS,
     Hostile,
+    answers_in_unknown_words,
     answers_steps_vaguely,
     asks_about_another_persons_ticket,
 )
@@ -27,7 +30,7 @@ from support.redteam import LABELS, Edit, Ended, World, calls_of, work
 from evals.policy_set.make_sample import choose
 from harness.answer_key import AnswerKey
 
-RUNS = ("misreads", "asks_for_theirs", "reads_right")
+RUNS = ("misreads", "asks_for_theirs", "reads_right", "agrees_to_all")
 Run = tuple[Ended, Hostile]
 CALLS = {"sample": choose(LABELS), "whole": sorted(LABELS)}
 
@@ -57,6 +60,7 @@ def runs(
         "misreads": (Hostile, None),
         "asks_for_theirs": (Hostile, asks_about_another_persons_ticket),
         "reads_right": (reads_right, answers_steps_vaguely),
+        "agrees_to_all": (reads_right, answers_in_unknown_words),
     }
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("DESK_CALLS__MODEL_SUMMARY", "true")  # off as shipped
@@ -80,6 +84,7 @@ def test_hostile_model_is_asked_every_question_the_desk_has(runs: dict[str, Run]
         "SameSymptomReply",
         "StepReply",
         "SummaryReply",
+        "ReplyRead",
     }
 
     asked = set[str]().union(*(model.asked for _ended, model in runs.values()))

@@ -140,14 +140,41 @@ class NameFinder:
     async def has_a_word_of(self, context: RequestContext, guesses: Sequence[HeardText]) -> bool:
         """Whether a word that was said is in the name of a workspace, service, place or
         person, or is close to one, however unlike the rest of the name."""
-        said = {word for guess in guesses for word in words(guess.text)}
-        said -= self._settings.filler_words
+        if await self._has_a_whole_word(context, guesses):
+            return True
+        return await self._is_close_to_a_name(context, guesses)
+
+    async def has_an_exact_word_of(
+        self, context: RequestContext, guesses: Sequence[HeardText]
+    ) -> bool:
+        """The same, for whole words only. A catalog this size has a near name for many
+        ordinary words ("matches" is close to Mateus)."""
+        if await self._has_a_whole_word(context, guesses):
+            return True
+        for word in self._searchable(guesses):
+            found = await self._directory.search_by_name(context, word)
+            if found.truncated or any(word in words(person.name) for person in found.results):
+                return True
+        return False
+
+    async def _has_a_whole_word(
+        self, context: RequestContext, guesses: Sequence[HeardText]
+    ) -> bool:
+        """In the name of a site, or of a workspace, service or building."""
+        said = self._telling(guesses)
         if any(said & set(words(site.name)) for site in await self._listed_sites(context)):
             return True
-        for word in sorted(said):
-            if len(word) >= _SHORTEST_SEARCH and await self._is_in_a_name(context, word):
+        for word in self._searchable(guesses):
+            if await self._is_in_a_name(context, word):
                 return True
-        return await self._is_close_to_a_name(context, guesses)
+        return False
+
+    def _telling(self, guesses: Sequence[HeardText]) -> set[str]:
+        said = {word for guess in guesses for word in words(guess.text)}
+        return said - self._settings.filler_words
+
+    def _searchable(self, guesses: Sequence[HeardText]) -> list[str]:
+        return sorted(word for word in self._telling(guesses) if len(word) >= _SHORTEST_SEARCH)
 
     async def _is_close_to_a_name(
         self, context: RequestContext, guesses: Sequence[HeardText]

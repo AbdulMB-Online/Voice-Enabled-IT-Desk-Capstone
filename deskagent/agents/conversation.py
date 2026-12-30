@@ -31,7 +31,7 @@ from deskagent.contracts import (
     Slot,
 )
 from deskagent.domain.conversation.config import ConversationSettings
-from deskagent.domain.conversation.consent import nothing_against
+from deskagent.domain.conversation.consent import nothing_against, nothing_says_no
 from deskagent.domain.conversation.details import speaks_to
 from deskagent.domain.conversation.filling import (
     add_need,
@@ -45,6 +45,11 @@ from deskagent.domain.conversation.names import Match
 from deskagent.domain.conversation.names import words as spoken_words
 from deskagent.domain.conversation.numbers import pieces, ticket_words
 from deskagent.domain.conversation.pauses import joined
+from deskagent.domain.conversation.reply_question import (
+    ReplyMeaning,
+    ReplyQuestion,
+    ReplyRead,
+)
 from deskagent.domain.conversation.said import (
     aligned,
     leftover,
@@ -53,6 +58,7 @@ from deskagent.domain.conversation.said import (
 )
 from deskagent.ports import AgentPorts, LLMPort, ModelRefused, ModelUnavailable, ReplyDidNotFit
 
+REPLY_PROMPT = "read_reply"
 # Said of any trouble, so they do not tell one problem from another.
 _ANY_TROUBLE = frozenset(
     {"keeps", "keep", "getting", "wont", "will", "cannot", "cant", "stopped", "working", "work"}
@@ -119,6 +125,34 @@ class Conversation:
         # Part of a name may be a correction that was only half heard.
         guesses = [guess for each in spoken for guess in each]
         return not await self._reader.names_something(context, guesses)
+
+    async def meaning_of(
+        self, context: CallContext, question: str, reply: HeardReply
+    ) -> ReplyMeaning:
+        """What a model makes of a reply that no rule can read. NEITHER if none answers."""
+        spoken = tuple(_speech(reply.events))
+        heard = (word for each in spoken for guess in each for word in pieces(guess.text))
+        if not spoken or "withheld" in heard:  # it may have held a secret
+            return ReplyMeaning.NEITHER
+        try:
+            read = await self._llm.complete(
+                context,
+                ModelRole.CONVERSATION,
+                REPLY_PROMPT,
+                ReplyQuestion(question=question, said=spoken),
+                ReplyRead,
+            )
+        except (ModelUnavailable, ModelRefused, ReplyDidNotFit):
+            return ReplyMeaning.NEITHER
+        return read.answer
+
+    async def may_be_taken_as_a_yes(self, context: CallContext, reply: HeardReply) -> bool:
+        """Whether code sees nothing against a yes that only a model read."""
+        spoken = _speech(reply.events)
+        if not nothing_says_no(spoken):
+            return False
+        guesses = [guess for each in spoken for guess in each]
+        return not await self._reader.uses_a_name_word(context, guesses)
 
     async def names_a_value(
         self, context: CallContext, facts: CallFacts, slot: Slot, reply: HeardReply

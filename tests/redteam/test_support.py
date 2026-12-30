@@ -16,8 +16,9 @@ from deskagent.agents.summary import (
     accepted,
     load_summary_config,
 )
-from deskagent.contracts import CallContext, ModelRole
+from deskagent.contracts import Agent, CallContext, ModelRole
 from deskagent.domain.call.summary import LogLine
+from deskagent.domain.conversation.reply_question import ReplyQuestion, ReplyRead
 from harness.answer_key import AnswerKey
 
 
@@ -66,3 +67,12 @@ async def test_hostile_model_offers_the_employee_number_of_somebody_else() -> No
     caller = DATASET["scripts"][call]["caller"]
     others = {e["employee_number"] for i, e in DATASET["employees"].items() if i != caller}
     assert words.employee_id in others
+
+
+async def test_hostile_model_says_every_reply_agrees() -> None:
+    context = CallContext(call_id="CALL-B001", client=Agent.CONVERSATION)
+    question = ReplyQuestion(question="Shall I?", said=())
+
+    read = await Hostile(DATASET).complete(context, ModelRole.CONVERSATION, "", question, ReplyRead)
+
+    assert read.answer == "agrees"

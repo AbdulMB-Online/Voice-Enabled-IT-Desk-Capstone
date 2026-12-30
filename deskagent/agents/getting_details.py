@@ -4,7 +4,13 @@ from typing import Any
 
 from deskagent.agents.asking import Asker, Stopped
 from deskagent.agents.conversation import Answer, Conversation
-from deskagent.agents.replies import as_one_change, consent_in, digits_in, interrupted
+from deskagent.agents.replies import (
+    as_one_change,
+    consent_in,
+    digits_in,
+    heard_it_all,
+    interrupted,
+)
 from deskagent.agents.spoken_config import NOT_READ_BACK
 from deskagent.agents.wording import Wording
 from deskagent.contracts import (
@@ -25,6 +31,7 @@ from deskagent.contracts import (
 from deskagent.contracts.turns import KEYPAD_SLOTS
 from deskagent.domain.conversation.consent import About, Consent
 from deskagent.domain.conversation.filling import cleared, confirmed, detail_of
+from deskagent.domain.conversation.reply_question import ReplyMeaning
 from deskagent.ports import AgentPorts, Blocked
 
 # Said only when the guard allows it.
@@ -183,6 +190,21 @@ class _Attempt:
             asked_before
             and not interrupted(reply)
             and await self._reader.could_be_a_yes(self._context, reply)
+        ):
+            self._facts = confirmed(self._facts, self._slot, need_number=self._need)
+            return GoalEnd.REACHED
+        return await self._ask_a_model(turn.say, reply) if asked_before else None
+
+    async def _ask_a_model(self, question: str, reply: HeardReply) -> GoalEnd | None:
+        """For a reply that no rule could read, the second time round (VOI-34)."""
+        meaning = await self._reader.meaning_of(self._context, question, reply)
+        if meaning is ReplyMeaning.REFUSES:
+            self._turned_down(reply.turn)
+        if (
+            meaning is ReplyMeaning.AGREES
+            and self._slot is not Slot.EMPLOYEE_ID  # a push cannot be taken back
+            and heard_it_all(reply)
+            and await self._reader.may_be_taken_as_a_yes(self._context, reply)
         ):
             self._facts = confirmed(self._facts, self._slot, need_number=self._need)
             return GoalEnd.REACHED

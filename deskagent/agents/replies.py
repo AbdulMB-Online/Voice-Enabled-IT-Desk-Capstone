@@ -29,8 +29,13 @@ def consent_in(reply: HeardReply, about: About, question: str, *, numbers: bool 
         said = {word for e in speech for guess in e.nbest for word in pieces(guess.text)}
         words |= {word for word in said if mentions_number(word)}
     answer = consent([event.nbest for event in speech], about, frozenset(words))
-    heard_it_all = len(speech) == len(reply.events) and not any(e.barge_in for e in speech)
-    return Consent.UNCLEAR if answer is Consent.YES and not heard_it_all else answer
+    return Consent.UNCLEAR if answer is Consent.YES and not heard_it_all(reply) else answer
+
+
+def heard_it_all(reply: HeardReply) -> bool:
+    """Whether all they did was speak, after the question had ended."""
+    speech = [event for event in reply.events if isinstance(event, HeardSpeech)]
+    return len(speech) == len(reply.events) and not any(e.barge_in for e in speech)
 
 
 def digits_in(reply: HeardReply, slot: Slot) -> RedactedText | None:

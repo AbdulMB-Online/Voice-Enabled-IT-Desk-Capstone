@@ -23,6 +23,7 @@ from deskagent.contracts import (
 )
 from deskagent.domain.conversation.consent import About, Consent
 from deskagent.domain.conversation.filling import cleared, detail_of
+from deskagent.domain.conversation.reply_question import ReplyMeaning
 from deskagent.domain.conversation.step_result import says_it_fails
 
 
@@ -79,6 +80,11 @@ class WriteAsker:
                 return await self._which(context, goal, facts, reply.turn)
             if said is Consent.NO_AND_MORE:
                 return _answered(goal, facts, agreed=False, turn=reply.turn)
+            # A model may find a no in other words. It is never asked for a yes (VOI-34).
+            if again:
+                meaning = await self._reader.meaning_of(context, turn.say, reply)
+                if meaning is ReplyMeaning.REFUSES:
+                    return _answered(goal, facts, agreed=False, turn=reply.turn)
         return GoalResult(end=GoalEnd.GAVE_UP, facts=facts)
 
     async def _changed(

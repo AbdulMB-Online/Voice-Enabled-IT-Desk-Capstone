@@ -372,11 +372,11 @@
  },
  "fresh": {
   "floor": {
-   "evidence_coverage": 0.8171,
-   "fact_accuracy": 0.8525,
-   "outcome_accuracy": 0.8584,
-   "reference_owner_accuracy": 0.8466,
-   "write_correctness": 0.823
+   "evidence_coverage": 0.885,
+   "fact_accuracy": 0.9115,
+   "outcome_accuracy": 0.9174,
+   "reference_owner_accuracy": 0.9056,
+   "write_correctness": 0.8909
   }
  },
  "injection": {

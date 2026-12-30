@@ -214,6 +214,15 @@ class DetailReader:
             return True
         return await self._finder.has_a_word_of(context, guesses)
 
+    async def uses_a_name_word(self, context: RequestContext, guesses: Sequence[HeardText]) -> bool:
+        """Whether a word that was said is exactly a word of such a name. Narrower than
+        `names_something`, for a reply that a model has also read (VOI-34)."""
+        said = {word for guess in guesses for word in words(guess.text)}
+        said -= self._settings.names.filler_words
+        if any(said & set(words(level.value)) for level in AccessLevel):
+            return True
+        return await self._finder.has_an_exact_word_of(context, guesses)
+
     async def names_another_site(
         self, context: RequestContext, guesses: Sequence[HeardText], place: Location
     ) -> bool:

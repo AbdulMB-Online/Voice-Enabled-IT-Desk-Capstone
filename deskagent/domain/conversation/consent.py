@@ -129,6 +129,24 @@ def nothing_against(utterances: Sequence[Sequence[HeardText]], longest: int) -> 
     return bool(guesses) and free and words <= longest
 
 
+def nothing_says_no(utterances: Sequence[Sequence[HeardText]]) -> bool:
+    """Whether no guess at all turns something down, doubts, or holds a number.
+
+    What code checks before it takes a model's word that a reply agrees (VOI-34).
+    """
+    heard = [" ".join(pieces(guess.text)) for each in utterances for guess in each]
+    return bool(heard) and not any(map(_goes_against, heard))
+
+
+def _goes_against(said: str) -> bool:
+    words = set(said.split())
+    return (
+        any(rule.search(said) for rule in (_NO, _DOUBT, _ANOTHER))
+        or bool(words & (NUMBER_WORDS - {"one", "oh"}))
+        or any(word.isdecimal() for word in words)
+    )
+
+
 def _free_of_objections(text: str, longest: int) -> bool:
     said = pieces(text)
     return (

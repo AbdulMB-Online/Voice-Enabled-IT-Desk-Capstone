@@ -1,6 +1,6 @@
 # Conversation: read-backs, corrections and the keypad
 
-**Date:** 2026-12-24 · **Status:** Accepted by Dheepthi in the grilling session. The team reviews it in the pull request. It builds on [VOI-13](VOI-13-caller-facts.md), the [VOI-5 guard gateway](VOI-5-guard-gateway.md) and the [VOI-8 orchestrator](VOI-8-orchestrator.md).
+**Date:** 2026-12-24 · **Status:** Accepted by Dheepthi in the grilling session. The team reviews it in the pull request. It builds on [VOI-13](VOI-13-caller-facts.md), the [VOI-5 guard gateway](VOI-5-guard-gateway.md) and the [VOI-8 orchestrator](VOI-8-orchestrator.md). [VOI-34](VOI-34-model-reads-unclear-replies.md) amends how unclear replies are read.
 
 **Context:** VOI-13 turns speech into facts that are only heard. Nothing may use them until the caller agrees, and nothing may be written without a clear yes to that action and target. `DESK-VOICE-2026` asks for one question at a time, under 40 words, a read-back of names and numbers, the keypad when a number is not recognized, and that a corrected detail is used from then on.
 
