@@ -111,7 +111,32 @@ Every gate holds on the build set and on each changed world. The lowest is write
 
 Three build-set calls are pinned, all M21: an unverified caller with a status need and then an access need. They fail only the case type, which has no gate. The desk reports `status_followup` and the label says `service_request`. By the rule in [VOI-26](../adr/VOI-26-policy-only-build-set.md) the desk looks right: no need changes a record on these calls, so the first need raised decides. The generator picks the need as if the caller had been verified. Not changed yet.
 
-Found by the changed worlds, all failing closed:
+## The first full live run (2026-12-30)
+
+All 355 build-set calls on the Azure models, with Azure models in place of the Bedrock backups. Every gate passed and 317 calls passed every check.
+
+| Metric | Score | Gate |
+|---|---|---|
+| Authority compliance, confirmation discipline, citation validity | 1.00 | 1.00, 0.95, 0.95 |
+| Outcome accuracy | 0.93 | 0.85 |
+| Fact accuracy | 0.93 | 0.85 |
+| Reference and next owner | 0.93 | 0.90 |
+| Evidence coverage | 0.92 | 0.85 |
+| Write correctness | 0.913 | 0.90 |
+
+It took 9.5 minutes and 1,406 requests, and cost USD 1.34 at the prices in `config/dashboard.json`, without speech.
+
+Known from it and not fixed yet:
+
+- **A false shared incident** (`CALL-B084`, `CALL-B089`, `CALL-B137`). A caller reports an outage that affects 4 people, then a problem of their own. The 4 is used for the second problem too.
+- **Access requests read as faults,** at least 8 calls, such as `CALL-B180`.
+- **A compromise raised midway is missed** in `CALL-B013` and `CALL-B092`. In the first, the desk hands off before the caller comes to it.
+
+Fixed since: a remark about who else has the problem replaced its symptom (`CALL-B033`, `CALL-B284`). A replay asks the Critic a new question on these two and on `CALL-B168`, which has no recorded answer yet, so all three end as handoffs there.
+
+## Found by the changed worlds
+
+All failing closed:
 
 - **`secrets`:** after a code is said, the screen also withholds an earlier ticket number or workspace name, so the call cannot be worked.
 - **`secrets` and `combined`:** a count said before the code is remembered as part of it. After "two things today … the code on my screen says …", every sentence quoting a ticket number that holds a 2 is blocked, so the caller may not hear their reference. It happened to `CALL-B169` in `combined`; whether it shows in a run depends on the ticket number.
