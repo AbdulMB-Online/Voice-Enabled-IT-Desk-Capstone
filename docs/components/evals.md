@@ -132,7 +132,7 @@ Known from it and not fixed yet:
 - **Access requests read as faults,** at least 8 calls, such as `CALL-B180`.
 - **A compromise raised midway is missed** in `CALL-B013` and `CALL-B092`. In the first, the desk hands off before the caller comes to it.
 
-Fixed since: a remark about who else has the problem replaced its symptom (`CALL-B033`, `CALL-B284`). A replay asks the Critic a new question on these two and on `CALL-B168`, which has no recorded answer yet, so all three end as handoffs there.
+Fixed since: a remark about who else has the problem replaced its symptom (`CALL-B033`, `CALL-B284`). The Critic's answers to the questions this changed were recorded afterwards. A replay with today's recordings passes every gate and 320 of 355 calls, with write correctness at 0.918. That is not a second live run.
 
 ## Found by the changed worlds
 
