@@ -56,7 +56,11 @@ _COUNT_DENIED = re.compile(
     r"|those|these"
     r"|me and|me plus))* $"
 )
-_ONE_AS_A_WORD = re.compile(r"\bone of (?:them|us)\b|\bno one\b|\bthe only one\b")
+# "One" that is not a number. "That one is only me" is about a second problem.
+_ONE_AS_A_WORD = re.compile(
+    r"\bone of (?:them|us)\b|\bno one\b|\bthe only one\b"
+    r"|\b(?:that|this|the (?:other|first|second|last|next)) one\b"
+)
 # People besides the caller, so the caller is added.
 _OTHERS = re.compile(
     r"\d+ (?:others?|more|colleagues?|coworkers?)\b"

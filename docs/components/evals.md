@@ -128,11 +128,12 @@ It took 9.5 minutes and 1,406 requests, and cost USD 1.34 at the prices in `conf
 
 Known from it and not fixed yet:
 
-- **A false shared incident** (`CALL-B084`, `CALL-B089`, `CALL-B137`). A caller reports an outage that affects 4 people, then a problem of their own. The 4 is used for the second problem too.
 - **Access requests read as faults,** at least 8 calls, such as `CALL-B180`.
 - **A compromise raised midway is missed** in `CALL-B013` and `CALL-B092`. In the first, the desk hands off before the caller comes to it.
 
-Fixed since: a remark about who else has the problem replaced its symptom (`CALL-B033`, `CALL-B284`). The Critic's answers to the questions this changed were recorded afterwards. A replay with today's recordings passes every gate and 320 of 355 calls, with write correctness at 0.918. That is not a second live run.
+Fixed since: a remark about who else has the problem replaced its symptom (`CALL-B033`, `CALL-B284`). The Critic's answers to the questions this changed were recorded afterwards. A replay with the recordings of 2026-12-30 passes every gate and 323 of 355 calls, with write correctness at 0.927. That is not a second live run.
+
+Also fixed since: a false shared incident (`CALL-B084`, `CALL-B089`, `CALL-B137`). The caller said of a second problem "that one is only me". "One" was read as a number, so the count was unclear and was asked for again. The simulated caller has one answer about head counts for the whole call, and gave the first problem's.
 
 ## Found by the changed worlds
 
