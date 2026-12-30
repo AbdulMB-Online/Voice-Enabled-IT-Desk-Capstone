@@ -1,5 +1,6 @@
 """One incident's email, from waiting to settled."""
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -65,11 +66,14 @@ class Delivery:
         self._outbox = outbox
         self._banner = banner
         self._worded: IncidentMessage | None = None
+        self._texting: asyncio.Task[None] | None = None
 
     async def run(self) -> None:
         if self._email.state in (EmailState.REFUSED, EmailState.UNSURE):
             await self.fall_back()  # a crash may have come before it
             return
+        if self._email.state is EmailState.SENDING:  # left just before a crash, for all we know
+            await self._tools.timer.sleep(self._tools.settings.look_after_seconds)
         failures = 0
         while not await self._tried():
             failures += 1
@@ -104,16 +108,20 @@ class Delivery:
 
     async def _found(self) -> bool:
         """Whether the email whose answer was lost did leave."""
-        message, since, tools = await self._message(), self._email.tried_at, self._tools
+        message, tools = await self._message(), self._tools
+        since = self._email.tried_at or tools.clock.now()
+
+        async def look() -> bool:
+            try:
+                return await tools.sender.was_sent(message.marker, since)
+            except (MessageRefused, UnexpectedReply):
+                if self._email.state is EmailState.WAITING:
+                    return False  # nothing to find, and an answer of any kind closes the breaker
+                raise
+
         try:
-            return await tools.breaker.send(
-                _CONTEXT,
-                Request.READ,
-                lambda: tools.sender.was_sent(message.marker, since or tools.clock.now()),
-            )
+            return await tools.breaker.send(_CONTEXT, Request.READ, look)
         except (MessageRefused, UnexpectedReply):
-            if self._email.state is EmailState.WAITING:
-                return False
             raise _CannotTell from None
 
     async def _give_up(self, state: EmailState) -> bool:
@@ -122,14 +130,14 @@ class Delivery:
         return True
 
     async def _send(self) -> None:
-        message, tools = await self._message(), self._tools
+        message, tools, before = await self._message(), self._tools, self._email.state
         await self._change(
             state=EmailState.SENDING, tried_at=self._email.tried_at or tools.clock.now()
         )
         try:
             await tools.breaker.send(_CONTEXT, Request.ORDINARY, lambda: tools.sender.send(message))
         except (SenderBusy, ServiceUnreachable):
-            await self._note(state=EmailState.WAITING)  # nothing left, so no need to look
+            await self._note(state=before)  # this one never left, but an earlier one may have
             raise
 
     async def fall_back(self) -> None:
@@ -144,12 +152,22 @@ class Delivery:
                 self._warn("the banner was not shown", error)
             else:
                 await self._note(banner_shown=True)
-        if not self._email.texted:
-            await self._note(texted=True)
-            try:
-                await self._tools.sender.send_text(text)
-            except PortError as error:
-                self._warn("the text message was not sent", error)
+        if self._texting is None and not self._email.texted:
+            self._texting = asyncio.create_task(self._text(text))
+        if self._texting is not None:
+            # A text cut off halfway may or may not have left, so the end of the run waits for it.
+            await asyncio.shield(self._texting)
+
+    async def text_settled(self) -> None:
+        if self._texting is not None:
+            await self._texting
+
+    async def _text(self, text: str) -> None:
+        await self._note(texted=True)
+        try:
+            await self._tools.sender.send_text(text)
+        except PortError as error:
+            self._warn("the text message was not sent", error)
 
     async def _message(self) -> IncidentMessage:
         if self._worded is not None:

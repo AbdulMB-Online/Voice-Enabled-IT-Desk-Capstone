@@ -98,6 +98,7 @@ class Notifier:
         for task in self._tasks:
             task.cancel()
         await self._all(self._tasks)
+        _log_bugs(await self._all(delivery.text_settled() for delivery in self._deliveries))
 
     @staticmethod
     async def _all(work: Iterable[Awaitable[None]]) -> list[BaseException | None]:

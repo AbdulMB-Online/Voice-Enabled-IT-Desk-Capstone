@@ -14,7 +14,7 @@ Tells a site about a new incident, once, without any call waiting for it. Why it
 |---|---|
 | Takes the email | Done |
 | Cannot be reached, or says "too many requests" | Tries again, a little later each time |
-| Gives no answer, or one we cannot read | Looks in the sent history. Sends again only if the email is not there |
+| Gives no answer, says that it ran out of time (408), or gives an answer we cannot read | Looks in the sent history. Sends again only if the email is not there |
 | Says no: wrong key, bad address, no credit | Uses the fallback and does not try again |
 | Lets nobody look in the history | Uses the fallback, and leaves the email for a person to check |
 | Has stopped answering, so the breaker is open | Uses the fallback at once, and sends the email if ClickSend comes back |
@@ -32,7 +32,7 @@ The states are `waiting`, `sending` (one may have left), `sent`, `refused`, `uns
 incident emails: 5 sent, 1 not needed (pretend only: real messages are off)
 ```
 
-`--recover` sends what is `waiting`, and looks before it sends what is `sending`. An email that was meant to be real is left alone when real messages are off, and the other way round.
+`--recover` sends what is `waiting`. For what is `sending` it waits 5 seconds, looks, and sends only what is not there. An email that was meant to be real is left alone when real messages are off, and the other way round.
 
 ## Sending real messages
 

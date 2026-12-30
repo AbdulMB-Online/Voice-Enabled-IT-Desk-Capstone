@@ -59,8 +59,13 @@ class _Sent(_Lenient):
     subject: Blank
 
 
-class _History(_Reply):
+class _Page(_Lenient):
     data: tuple[_Sent, ...]
+    last_page: int
+
+
+class _History(_Reply):
+    data: tuple[_Sent, ...] | _Page  # their documentation shows both
 
 
 class ClickSend:
@@ -83,14 +88,15 @@ class ClickSend:
     async def was_sent(self, marker: str, since: datetime) -> bool:
         began = int((since - _CLOCKS_DIFFER).replace(tzinfo=UTC).timestamp())
         for page in range(1, self._settings.clicksend.history_pages + 1):
-            sent = await self._history(began, page)
+            sent, is_last = await self._history(began, page)
             if any(marker in email.subject for email in sent):
                 return True
-            if len(sent) < _PAGE:
+            if is_last:
                 return False
         raise UnexpectedReply  # too long to read, so nobody can say that it is not there
 
-    async def _history(self, began: int, page: int) -> tuple[_Sent, ...]:
+    async def _history(self, began: int, page: int) -> tuple[tuple[_Sent, ...], bool]:
+        """One page of it, and whether it is the last."""
         query = {"date_from": began, "page": page, "limit": _PAGE}
         try:
             response = await self._http.get("/v3/email/history", params=query)
@@ -105,7 +111,9 @@ class ClickSend:
             raise UnexpectedReply from None
         if history.response_code != _OK:
             raise UnexpectedReply
-        return history.data
+        if isinstance(history.data, _Page):
+            return history.data.data, page >= history.data.last_page
+        return history.data, len(history.data) < _PAGE
 
     async def send_text(self, text: str) -> None:
         phone = _value(self._settings.on_call_phone)
@@ -141,7 +149,8 @@ def _refuse(response: httpx2.Response) -> None:
     """A clear no. Nothing was sent, whatever was asked."""
     if response.status_code == httpx2.codes.TOO_MANY_REQUESTS:
         raise SenderBusy
-    if response.is_client_error:
+    ran_out_of_time = response.status_code == httpx2.codes.REQUEST_TIMEOUT  # not a clear no
+    if response.is_client_error and not ran_out_of_time:
         raise MessageRefused
 
 
