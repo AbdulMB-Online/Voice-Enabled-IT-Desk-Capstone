@@ -551,6 +551,14 @@ async def test_critic_shows_the_model_the_article_and_the_steps_that_were_tried(
     )
 
 
+async def test_critic_shows_the_model_only_the_last_result_of_a_step() -> None:
+    steps = tried("still_failing") + tried("fixed")
+
+    assert (await asked("own_problem", steps=steps)).steps == (
+        StepDone(article_id="KB-1", step=1, result="fixed"),
+    )
+
+
 async def test_critic_shows_the_model_the_incident_a_report_goes_to() -> None:
     assert await asked("report") == ReviewQuestion(
         write=ProposedWrite(kind=WriteCase.REPORT, target="INC-100", affected_count=3, text=TEXT),

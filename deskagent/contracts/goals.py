@@ -74,7 +74,8 @@ class GoalResult(Contract):
     end: GoalEnd
     facts: CallFacts
     confirmation: Confirmation | None = None  # the answer to AgreeToWrite
-    attempt: AttemptResult | None = None  # the answer to TryStep
+    # The answer to TryStep. With a no to recording a fix, it says that the problem is back.
+    attempt: AttemptResult | None = None
     unresolved: Unresolved | None = None
 
     @model_validator(mode="after")
@@ -82,8 +83,10 @@ class GoalResult(Contract):
         said_no = self.confirmation is not None and not self.confirmation.agreed
         if said_no != (self.end is GoalEnd.DECLINED):
             raise ValueError("a declined write carries the caller's no, and nothing else does")
+        came_back = said_no and self.attempt is AttemptResult.STILL_FAILING
         if self.end is not GoalEnd.REACHED and (
-            self.attempt is not None or (self.confirmation is not None and not said_no)
+            (self.attempt is not None and not came_back)
+            or (self.confirmation is not None and not said_no)
         ):
             raise ValueError("only a goal that was reached has an answer")
         if (self.unresolved is not None) != (self.end is GoalEnd.UNRESOLVED):

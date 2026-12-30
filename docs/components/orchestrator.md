@@ -46,7 +46,7 @@ Raise a `PortError` when you cannot go on. That need is handed off, and the next
 | `end` | When | What follows |
 |---|---|---|
 | `REACHED` | The goal was met. `confirmation` for a write, `attempt` for a step | Carry on |
-| `DECLINED` | The caller said no to the write. Give the `confirmation` | Triage is told once |
+| `DECLINED` | The caller said no to the write. Give the `confirmation`, and the attempt `STILL_FAILING` if they said that a fix did not last | Triage is told once. With an attempt, the step is logged again as failed, and the write may be offered again later |
 | `CHANGED` | The caller changed or added something, to any need | Triage is asked again. A settled need is reopened, or passed to a person if its record is written |
 | `UNRESOLVED` | The caller named something you can't place. Give their words | Triage may look it up |
 | `GAVE_UP` | `goal.tries` were used | The need is handed off |

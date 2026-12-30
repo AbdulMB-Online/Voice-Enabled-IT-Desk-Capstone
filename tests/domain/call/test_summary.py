@@ -96,6 +96,24 @@ def test_log_lines_keep_each_steps_number() -> None:
     ]
 
 
+def instructed(seq: int, result: AttemptResult) -> ResolutionStep:
+    return step(seq, InstructStep(kind=StepKind.INSTRUCT, article_id="KB-1", step=1, test=result))
+
+
+def test_log_lines_leave_out_a_result_the_caller_took_back() -> None:
+    steps = (instructed(1, AttemptResult.FIXED), instructed(2, AttemptResult.STILL_FAILING))
+
+    assert [line.number for line in log_lines(FACTS, steps, tickets=frozenset())] == [2]
+
+
+def test_log_lines_say_that_a_step_was_not_tried() -> None:
+    steps = (instructed(1, AttemptResult.COULD_NOT_TRY),)
+
+    (line,) = log_lines(FACTS, steps, tickets=frozenset())
+
+    assert line.text == "Article step not tried: the first."
+
+
 def test_log_lines_leave_out_lookups() -> None:
     lookup = step(
         1, LookupStep(kind=StepKind.LOOKUP, record=RecordKind.EMPLOYEE, record_id="EMP-1")
