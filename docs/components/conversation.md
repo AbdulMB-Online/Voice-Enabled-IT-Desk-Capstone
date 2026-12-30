@@ -162,6 +162,7 @@ A new value replaces the old one, even one the caller agreed to, and is only hea
 
 Of the talking:
 
+- A symptom told together with a head count does not replace the one we have ("two others have lost it too").
 - Words that nothing could read are not kept, unless they show a compromise. A new problem raised by interrupting needs the model.
 - A compromise first mentioned during the goodbye is missed.
 - With no model, the opening is kept as one need in the caller's words, and the details are asked for one at a time. A deadline or ticket number said only in the opening is then lost.
