@@ -1,13 +1,15 @@
 """Conversation tells the caller how each need ended, and closes the call (VOI-14)."""
 
 import pytest
-from support.talking import Talk
+from support.talking import FACTS, Talk
 
 from deskagent.contracts import (
+    CallEnding,
     CloseTurn,
     HangupEvent,
     NeedEnding,
     Outcome,
+    TicketStatus,
 )
 
 GOODBYE = "Thank you for calling. Goodbye."
@@ -92,6 +94,60 @@ async def test_ending_promises_only_what_was_done_and_says_who_is_next(
     await talk.finish(need)
 
     assert talk.said == [f"{words} {GOODBYE}"]
+
+
+def status_ending(state: str) -> NeedEnding:
+    """As a real status follow-up ends: the ticket is the need's reference."""
+    status = {**STATUS, "state": state}
+    values = {**TICKET, "next_owner": "GRP-ACCESS", "ticket_status": status}
+    return ending(Outcome.STATUS_ONLY, **values)
+
+
+# DESK-RECORDS-2026 section 1: tell the caller the ticket's state and who owns the next step.
+@pytest.mark.parametrize(
+    ("state", "words"),
+    [
+        ("fulfilled", "Ticket IT-1001 is done. Project Workspace Access completed it."),
+        ("closed", "Ticket IT-1001 is closed. Project Workspace Access looked after it."),
+        (
+            "rejected",
+            "Ticket IT-1001 was not approved. Project Workspace Access can tell you more.",
+        ),
+        ("a_new_one", "Ticket IT-1001 is with Project Workspace Access."),
+    ],
+)
+async def test_ending_of_a_ticket_not_yet_told_about_says_its_status(
+    state: str, words: str
+) -> None:
+    talk = Talk("bye")
+
+    await talk.finish(status_ending(state))
+
+    assert talk.said == [f"{words} {GOODBYE}"]
+
+
+async def test_ending_after_the_status_was_told_does_not_say_it_again() -> None:
+    talk = Talk("alright thanks", "no", "bye")
+    status = TicketStatus.model_validate({**STATUS, "state": "pending_owner"})
+    await talk.agree(status=status)
+    needs = (status_ending("pending_owner"),)
+
+    # Not talk.finish: agreeing has already started the call and read the ticket.
+    await talk.agent.finish(CallEnding(needs=needs), FACTS)
+
+    assert talk.said[-1] == (
+        f"I have not changed anything. The next step is with Project Workspace Access. {GOODBYE}"
+    )
+
+
+async def test_ending_of_a_handed_off_need_says_nothing_of_the_ticket_state() -> None:
+    talk = Talk("bye")
+
+    status = {**STATUS, "state": "closed"}
+
+    await talk.finish(ending(Outcome.SECURE_HANDOFF, handed_off=True, ticket_status=status))
+
+    assert talk.said == [f"{PASSED_ON} {GOODBYE}"]
 
 
 async def test_two_needs_that_ended_alike_are_told_once() -> None:
