@@ -46,7 +46,7 @@ from deskagent.guardrails.gateway import GuardGateway
 from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.persistence_report import PersistenceReport
 from deskagent.observability.tracer import Tracer
-from deskagent.ports import AgentPorts, Blocked, ServicePorts, StorePorts
+from deskagent.ports import AgentPorts, Blocked, IncidentListener, ServicePorts, StorePorts
 from deskagent.resilience.resend import ResendWait
 from deskagent.settings import BackoffSettings
 from support.loader import load_world
@@ -119,6 +119,7 @@ class GuardedWorld:
         self.persistence = PersistenceReport("memory")
         self.timer = ManualTimer()  # its waits are the pauses before a resend
         self.chance = ScriptedChance()
+        self.incidents: IncidentListener | None = None
         self.connect()
 
     def connect(self) -> None:
@@ -132,6 +133,7 @@ class GuardedWorld:
             resend=ResendWait(RESEND, self.timer, self.chance),
             injection=load_injection_signs(),
             templates=TEMPLATES,
+            incidents=self.incidents,
         )
         self.call = self.gateway.open(self.call_id)
 

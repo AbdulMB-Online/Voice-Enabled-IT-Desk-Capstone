@@ -145,5 +145,19 @@ class UnexpectedReply(PortError):
     message = "the service answered a read in a way we do not understand"
 
 
+class MessageRefused(PortError):
+    message = "the message was refused, and sending it again would not change that"
+
+
+class SenderBusy(PortError):
+    message = "the sender asked us to wait, so nothing was sent"
+
+
+class MessageOutcomeUnknown(TransportFailure):
+    """Look for it in what was sent before sending it again."""
+
+    message = "the message was sent but its answer was lost"
+
+
 class RunFolderError(Exception):
     """A run's folder cannot be used, so no call was touched. The message is safe to print."""

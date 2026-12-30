@@ -15,17 +15,19 @@ from deskagent.guardrails.reads import (
 )
 from deskagent.guardrails.writes import AgentWrites, CallWrites
 from deskagent.observability.tracer import Tracer
-from deskagent.ports import AgentPorts, Persistence, ServicePorts, WriteJournal
+from deskagent.ports import AgentPorts, IncidentListener, Persistence, ServicePorts, WriteJournal
 from deskagent.resilience.resend import ResendWait
 
 
 class GuardedCall:
     """One call's guards. Give each agent only the ports made for it."""
 
-    def __init__(self, guard: CallGuard, journal: WriteJournal) -> None:
+    def __init__(
+        self, guard: CallGuard, journal: WriteJournal, incidents: IncidentListener | None
+    ) -> None:
         self._guard = guard
         self._line = CallLine(guard)
-        self._writes = CallWrites(guard, journal)
+        self._writes = CallWrites(guard, journal, incidents)
 
     def ports_for(self, agent: Agent) -> AgentPorts:
         reference = GuardedReference(self._guard, agent)
@@ -59,6 +61,7 @@ class GuardGateway:
         resend: ResendWait,
         injection: InjectionSigns,
         templates: Mapping[str, str] = MappingProxyType({}),
+        incidents: IncidentListener | None = None,
     ) -> None:
         self._service = service
         self._journal = journal
@@ -68,6 +71,7 @@ class GuardGateway:
         self._templates = templates
         self._resend = resend
         self._injection = injection
+        self._incidents = incidents
         self._opened: set[CallId] = set()
 
     def open(self, call_id: CallId) -> GuardedCall:
@@ -85,4 +89,4 @@ class GuardGateway:
             self._resend,
             self._injection,
         )
-        return GuardedCall(guard, self._journal)
+        return GuardedCall(guard, self._journal, self._incidents)

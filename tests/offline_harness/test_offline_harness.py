@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from subprocess import CompletedProcess
 from typing import Any
 
 import pytest
@@ -121,3 +122,20 @@ def test_summary_of_a_run_cut_short_or_not_checked_is_not_completed(
     held = summarise(app_exit=app_exit, stand_ins=[], report=report)
 
     assert (held.run_completed, held.gates_passed) == (False, False)
+
+
+def test_harness_never_lets_a_run_send_a_real_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its incidents are made up, and a list of real people may be configured on this computer."""
+    monkeypatch.setenv("DESK_NOTIFIER__REAL_MESSAGES", "true")
+    started: list[dict[str, str]] = []
+
+    def start(*_: object, env: dict[str, str], **__: object) -> CompletedProcess[str]:
+        started.append(env)
+        return CompletedProcess([], 0)
+
+    monkeypatch.setattr(programs.subprocess, "run", start)
+    programs.app("http://x", tmp_path, tmp_path / "log", mode="live", record_to=None)
+
+    assert started[0]["DESK_NOTIFIER__REAL_MESSAGES"] == "false"
