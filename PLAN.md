@@ -46,8 +46,8 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-14 | Read-backs, corrections and keypad entry | VOI-13 | A corrected detail replaces the old one and is confirmed | Done |
 | VOI-15 | Identity: verification and authority checks | VOI-5 | Two attempts at most. The third is never sent. A denial is final | Done |
 | VOI-16 | Silence, interruptions and injection screening | VOI-14 | The silence and interruption calls in the build set behave as the voice policy says | Done |
-| VOI-17 | Notifier | VOI-9, VOI-21 | One email per new incident, tested against a stub that fails in different ways. A fault test shows the fallback channels being used when ClickSend is down | To do |
-| VOI-18 | Dashboard | VOI-9 | Shows outcomes, handoffs, violations, latency, cost and which model answered | In review |
+| VOI-17 | Notifier | VOI-9, VOI-21 | One email per new incident, tested against a stub that fails in different ways. A fault test shows the fallback channels being used when ClickSend is down | In review |
+| VOI-18 | Dashboard | VOI-9 | Shows outcomes, handoffs, violations, latency, cost and which model answered | Done |
 | VOI-29 | Test Conversation with the real model | VOI-7 | Real model answers for the build-set openings are replayed offline, every miss is listed, and each known limit is fixed or kept with a reason | In progress. The recorder, the scoring and the fixes are in review. Recording needs model keys |
 
 ### Sanket
@@ -98,6 +98,6 @@ None of this needs Abdul's code:
 | Azure OpenAI first with Claude on Bedrock as the backup: do Dheepthi and Sanket agree? ([VOI-7](docs/adr/VOI-7-llm-adapter.md)) | Team | VOI-10, VOI-29 | Everything. An offline run needs no cloud |
 | Are `decision.md` entries 6 and 7 accepted? They are still marked Proposed. Entries 1, 3, 4 and 8 are accepted by Abdul and wait for review | Team | VOI-19, VOI-26 | Work that does not depend on them |
 | Are Deepgram (listening and speaking) and Azure Speech (the fallback) approved, and with which retention and training settings? ([VOI-12](docs/adr/VOI-12-live-voice.md)) | Team | VOI-12 | Everything, with fake speech. Live testing with a vendor waits |
-| ClickSend sender, keys, test recipients, and when a broadcast is allowed | Team | VOI-17 | VOI-17 against the stub |
+| A ClickSend account that can send email: its site says new customers no longer get that. Also the sender, keys and recipients. If there is no account, another vendor replaces one file ([VOI-17](docs/adr/VOI-17-notifier.md)) | Team | Real messages | VOI-17 against the stub |
 | Is Docker allowed on the holdout machine? | Team | Rehearsal | Everything. A run works without a database, and then keeps its traces in the run folder ([VOI-9](docs/adr/VOI-9-database.md)) |
 | Who prepares the deck and value case? | Team | Final presentation | Everything |

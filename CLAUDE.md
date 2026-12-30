@@ -182,4 +182,4 @@ uv run python -m harness openings --mode offline|live --model first|backup  # on
 
 The mode and the service URL have no default (`docs/components/config.md`).
 
-**Added as the build progresses** (keep this list current as tools appear): `python -m harness run --mode deployed`. How runs and recovery work: `docs/components/orchestrator.md`. Models, keys and recordings: `docs/components/llm.md`. The optional database: `docs/components/database.md`.
+**Added as the build progresses** (keep this list current as tools appear): `python -m harness run --mode deployed`. How runs and recovery work: `docs/components/orchestrator.md`. Models, keys and recordings: `docs/components/llm.md`. The optional database: `docs/components/database.md`. Emails about new incidents: `docs/components/notifier.md`.

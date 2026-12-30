@@ -163,3 +163,14 @@ def test_verification_leaves_a_call_with_a_reset_alone() -> None:
     ]
 
     assert all(world["scripts"][c]["verify"] == WORLD["scripts"][c]["verify"] for c in resets)
+
+
+@pytest.mark.parametrize("option", [["--change", "silence"], ["--fresh"]])
+def test_generator_refuses_to_write_over_the_committed_labels(
+    option: list[str], tmp_path: Path
+) -> None:
+    command = [sys.executable, str(HERE / "make_policy_set.py"), "--data", str(tmp_path / "data")]
+
+    done = subprocess.run([*command, *option], capture_output=True, check=False)
+
+    assert done.returncode == 2

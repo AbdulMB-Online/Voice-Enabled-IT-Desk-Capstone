@@ -51,6 +51,21 @@ uv run --env-file .env python -m deskagent.cli check-config
 
 Reaching one of the counts hands the call off. `quote_seconds` does not: the quote that was not read in time is left out.
 
+## Incident emails
+
+All under `notifier`. What they do: [notifier](notifier.md).
+
+| Setting | Default | What it sets |
+|---|---|---|
+| `real_messages` | false | Whether anything is really sent |
+| `fewest_affected` | 3 | An incident with fewer people gets no email |
+| `tries_before_fallback` | 3 | Failed tries before the banner and the text message |
+| `finish_seconds` | 30 | Time for what is left when the calls are done |
+| `look_after_seconds` | 5 | The shortest wait before the sent history is believed |
+| `backoff.base_seconds`, `cap_seconds` | 1, 300 | The longest wait before another try starts at the base, doubles, and stops at the cap |
+| `breaker.*` | as for the service | When to stop sending to ClickSend, and for how long |
+| `clicksend.history_pages` | 10 | Pages of the sent history to read before giving up |
+
 ## Faults compared across calls
 
 The `signals` settings are listed in [signals](signals.md).

@@ -1,0 +1,5 @@
+{
+  "subject": "New IT incident: {service} at {site} [{marker}]",
+  "body": "The IT service desk has opened a new incident.\n\nIncident: {reference}\nService: {service}\nSite: {site}\nPeople affected: {people}\nReported: {since}\nTeam working on it: {team}\n\nIf you have the same problem, please tell the service desk and give this incident number. You do not need to reply to this email.",
+  "short": "New IT incident {reference}: {service} at {site}, {people} people affected since {since}. {team} is working on it."
+}

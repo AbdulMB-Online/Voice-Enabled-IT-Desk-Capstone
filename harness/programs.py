@@ -1,6 +1,7 @@
 """Starts the three programs of a run: the client's service, the app, and the client's checker."""
 
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -53,6 +54,7 @@ def app(url: str, run_dir: Path, log: Path, *, mode: str, record_to: Path | None
         return subprocess.run(
             [sys.executable, "-m", "deskagent.cli", "run", *where],
             cwd=ROOT,
+            env={**os.environ, "DESK_NOTIFIER__REAL_MESSAGES": "false"},  # nobody is really told
             stdout=output,
             stderr=output,
             check=False,

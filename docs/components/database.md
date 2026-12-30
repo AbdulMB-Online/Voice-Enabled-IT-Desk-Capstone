@@ -36,6 +36,7 @@ The passwords are set when the database is first made. Changing `.env` later doe
 | `history.json` | The run ID, where the records are, what could not be kept, and what `--recover` can still add |
 | `missed_history.jsonl` | What the database missed, one entry to a line. It is there only until the database holds every entry |
 | `unconfirmed_handoffs.json` | Handoffs a person must check. See [orchestrator](orchestrator.md#handoffs-to-check) |
+| `incident_emails.json`, `incident_banner.json` | Emails about new incidents, and the notices that replaced them. See [notifier](notifier.md) |
 | `dashboard.html` | A page about the run, once someone or the harness makes it. See [dashboard](dashboard.md) |
 
 A run also prints `history: complete`, or what is missing. An incomplete history does not change the exit code.

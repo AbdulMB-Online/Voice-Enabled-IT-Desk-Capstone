@@ -39,7 +39,7 @@
 
 - **VOI-11:** write what the database missed to a JSONL file, and replay it when it is back. Until then it is counted and lost. (Done: [VOI-11](VOI-11-degraded-paths.md).)
 - **The `history` command** of the build plan, `deskagent.cli history --service --symptom --image`, is its own deliverable. It is listed in `PLAN.md`. The query behind it, `similar_cases`, is built. It finds nothing yet, because the orchestrator does not put the service, symptom or laptop image in a call record.
-- **VOI-17** adds the notifier's outbox, **VOI-25** records incident signals, and **VOI-28** needs a way to list the whole graph.
+- **VOI-17** adds the notifier's outbox (changed: it is a file in the run folder, see [VOI-17](VOI-17-notifier.md)), **VOI-25** records incident signals, and **VOI-28** needs a way to list the whole graph.
 
 **Rejected:** a database required for every real run (the holdout may not allow Docker); a graph shared by runs at the same address (our mock service serves different data at one address); searching for every name at the start (close to the bulk export the brief rules out); one run at a time (starting a run would delete the last one's traces); an ORM (the queries are few, and the recursive one is clearer in SQL); keeping what was said in traces, screened (the secret filter does not know every wording).
 
