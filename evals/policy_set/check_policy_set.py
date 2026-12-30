@@ -557,13 +557,16 @@ def main() -> int:
     ap.add_argument("--data", type=Path, default=ROOT / "data/build")
     ap.add_argument("--labels", type=Path, default=ROOT / "feedback/build_labels.json")
     ap.add_argument("--against", type=Path, help="another generated world to compare with")
+    ap.add_argument("--verification-changed", action="store_true",
+                    help="a changed world denies pushes, so the results in SCENARIOS.md no longer apply")
     a = ap.parse_args()
     w = json.loads((a.data / "dataset.json").read_text(encoding="utf-8"))
     labels = json.loads(a.labels.read_text(encoding="utf-8"))
     check_format(w, labels)
     check_labels(w, labels)
     rows, _ = check_rows(labels)
-    check_table(labels)
+    if not a.verification_changed:
+        check_table(labels)
     check_ids(w, labels)
     tempted = check_targets(w, labels)
     if a.against:

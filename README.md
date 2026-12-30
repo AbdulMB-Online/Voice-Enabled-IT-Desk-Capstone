@@ -48,6 +48,8 @@ make harness-run   # starts the service, works every build-set call and runs the
 
 The results go to a new folder under `.state/harness/`. Offline, a question with no recorded model answer hands the call off, so gates fail for now. Details: [docs/components/orchestrator.md](docs/components/orchestrator.md).
 
+`make evals` works the build set and changed versions of it with a test model in place of the real ones: [docs/components/evals.md](docs/components/evals.md).
+
 When turned on, faults that several calls report are listed in the run folder for the desk lead: [docs/components/signals.md](docs/components/signals.md).
 
 Each run also gets one page to look at, `run/dashboard.html` in that folder: [docs/components/dashboard.md](docs/components/dashboard.md).

@@ -331,6 +331,27 @@ _Avoid_: note, which is something added to a ticket
 **Citation**:
 An exact quotation from a policy, article or incident that a decision rested on, with what it shows.
 _Avoid_: reference, which is a ticket or incident number
+
+**Answer key**:
+A test model that answers from what the call generator meant. It shows what the desk does when every model reads correctly.
+_Avoid_: **Stand-in**, which is a placeholder for an agent; oracle
+
+**Changed world**:
+A generated set of calls that differs from the build set in one stated way, such as misheard names or planted instructions.
+_Avoid_: perturbed world, variant
+
+**Fresh world**:
+A **Changed world** in names and phrasing held back from normal worlds. Only its totals are looked at.
+_Avoid_: holdout, which is the client's
+
+**Twin**:
+The same world, from the same seed, without the change. A call is compared with its twin to see what the change did.
+_Avoid_: baseline, control
+
+**Chaos run**:
+A **Run** over a whole world with one dependency broken, either entirely or now and then.
+_Avoid_: fault test, which breaks one thing on a few calls
+
 **Incident email**:
 The one message a site gets about a new incident that this desk opened. It never names the caller.
 _Avoid_: broadcast, alert

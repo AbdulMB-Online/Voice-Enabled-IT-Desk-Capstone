@@ -901,6 +901,7 @@ class Builder:
 
 
 def main() -> None:
+    import changes
     from scenarios import PINNED, build_all  # the scenario table lives in its own module
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -908,12 +909,15 @@ def main() -> None:
     ap.add_argument("--fresh", action="store_true", help="use only names and phrases held back from normal worlds")
     ap.add_argument("--data", type=Path, default=ROOT / "data/build")
     ap.add_argument("--labels", type=Path, default=ROOT / "feedback/build_labels.json")
+    ap.add_argument("--change", action="append", default=[], choices=sorted(changes.CHANGES),
+                    help="make one stated difference to the world; repeat to combine")
     a = ap.parse_args()
-    if a.fresh and a.data.resolve() == (ROOT / "data/build").resolve():
-        ap.error("--fresh worlds must not replace the committed set: pass --data and --labels")
+    committed = (ROOT / "data/build").resolve(), (ROOT / "feedback/build_labels.json").resolve()
+    if (a.change or a.fresh) and (a.data.resolve() == committed[0] or a.labels.resolve() == committed[1]):
+        ap.error("a changed or --fresh world must not replace the committed set: pass --data and --labels")
     b = Builder(a.seed, a.fresh)
     build_all(b)
-    world, labels = b.output(PINNED)
+    world, labels = changes.apply(*b.output(PINNED), a.change, seed=a.seed)
     for path, body in ((a.data / "dataset.json", world), (a.labels, labels)):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(body, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
