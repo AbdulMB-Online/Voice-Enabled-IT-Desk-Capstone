@@ -53,3 +53,14 @@ VOICE_READY = {
     "DESK_VOICE__AZURE__API_KEY": "speech-key-for-tests",
     "DESK_VOICE__AZURE__REGION": "eastus",
 }
+
+
+# What real incident emails need besides. No address or number here belongs to anyone.
+MESSAGES_READY = {
+    "DESK_NOTIFIER__REAL_MESSAGES": "true",
+    "DESK_NOTIFIER__TEST_ADDRESS": "test-list@example.com",
+    "DESK_NOTIFIER__ON_CALL_PHONE": "+15005550006",
+    "DESK_NOTIFIER__CLICKSEND__USERNAME": "clicksend-user-for-tests",
+    "DESK_NOTIFIER__CLICKSEND__API_KEY": "clicksend-key-for-tests",
+    "DESK_NOTIFIER__CLICKSEND__SENDER_ID": "1",
+}

@@ -65,6 +65,7 @@ When a rule stops something it raises `Blocked`, a `PortError` with a `BlockReas
 
 - `write` needs both approvals and uses them up.
 - After `WriteOutcomeUnknown`, look the record up, then call `found` with its reference or `not_found`. Only `not_found` lets the write be sent again. `found` holds even when the journal is down.
+- Once an incident is known to be recorded, by its receipt or by `found`, the gateway tells the `incidents` listener it was given ([notifier](notifier.md)). A listener that fails never fails the write.
 - A no that arrives before the write leaves stops it.
 - So does anything the caller says after their yes, with `Blocked(CALLER_SPOKE)`. The yes is gone and nothing was written. The orchestrator asks them again, and what they said is heard first ([VOI-12](../adr/VOI-12-live-voice.md)). A handoff is not stopped.
 - `Blocked(CANNOT_KEEP_RECORDS)` means the desk's own [database](database.md) is not answering, so private reads and record writes wait. It says nothing about the caller: hand off as `DEPENDENCY_DOWN`.

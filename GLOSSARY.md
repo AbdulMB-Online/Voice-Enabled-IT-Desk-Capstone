@@ -351,3 +351,15 @@ _Avoid_: baseline, control
 **Chaos run**:
 A **Run** over a whole world with one dependency broken, either entirely or now and then.
 _Avoid_: fault test, which breaks one thing on a few calls
+
+**Incident email**:
+The one message a site gets about a new incident that this desk opened. It never names the caller.
+_Avoid_: broadcast, alert
+
+**Outbox**:
+The list of **Incident emails** of a run and what became of each, kept so that a crash loses none and sends none twice.
+_Avoid_: queue, which is where calls and handoffs wait
+
+**Banner**:
+The notice about an incident that is shown when its email could not be sent.
+_Avoid_: alert

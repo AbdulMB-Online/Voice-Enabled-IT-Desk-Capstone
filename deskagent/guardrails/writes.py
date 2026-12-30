@@ -14,6 +14,7 @@ from deskagent.contracts import (
     HandoffAction,
     HandoffReason,
     IncidentAction,
+    IncidentRef,
     JournalState,
     Need,
     NoteAction,
@@ -36,9 +37,11 @@ from deskagent.ports import (
     Blocked,
     CallNotActive,
     CircuitOpen,
+    IncidentListener,
     InvalidRequest,
     NotAuthorized,
     NotFound,
+    OpenedIncident,
     PortError,
     ServiceUnreachable,
     StoreConflict,
@@ -80,9 +83,12 @@ def write_key(action: WriteAction) -> str:
 class CallWrites:
     """One per call, shared by the agents that write or hand off."""
 
-    def __init__(self, guard: CallGuard, journal: WriteJournal) -> None:
+    def __init__(
+        self, guard: CallGuard, journal: WriteJournal, incidents: IncidentListener | None = None
+    ) -> None:
         self._guard = guard
         self._journal = journal
+        self._incidents = incidents
         self._states: dict[str, JournalState] = {}
         self._texts_blocked: dict[str, list[BlockReason]] = {}
         self._resend_due: set[str] = set()  # sent and not recorded, so the next send is a resend
@@ -109,7 +115,7 @@ class CallWrites:
     async def found(self, agent: Agent, proposal: WriteProposal, reference: str) -> Receipt:
         action = _confirmable(proposal)
         async with self._guard.allow(agent, _OPERATIONS[action.kind]):
-            await self._commit_found(write_key(action), reference)
+            await self._commit_found(write_key(action), action, reference)
             return Receipt(
                 call_id=self._guard.call_id,
                 kind=WriteKind(action.kind),
@@ -300,16 +306,36 @@ class CallWrites:
             raise
         self._states[key] = JournalState.COMMITTED
         self._guard.outgoing.learn_records(receipt.reference)
+        await self._tell_of_incident(action, receipt.reference)
         await self._note_in_journal(key, JournalState.COMMITTED, receipt.reference)
         return receipt
 
-    async def _commit_found(self, key: str, reference: str) -> None:
+    async def _commit_found(self, key: str, action: ConfirmableWrite, reference: str) -> None:
         """The record is there, so a journal that is down does not hide it."""
         if self._states.get(key) is not JournalState.UNKNOWN:
             raise StoreConflict
         self._states[key] = JournalState.COMMITTED
         self._guard.outgoing.learn_records(reference)
+        await self._tell_of_incident(action, reference)
         await self._note_in_journal(key, JournalState.COMMITTED, reference)
+
+    async def _tell_of_incident(self, action: WriteAction, reference: str) -> None:
+        """Before the journal, so a crash never leaves a finished write that nobody heard of."""
+        facts = self._guard.facts
+        if self._incidents is None or facts is None or not isinstance(action, IncidentAction):
+            return
+        incident = OpenedIncident(
+            call_id=self._guard.call_id,
+            reference=IncidentRef(reference),
+            service_id=action.service_id,
+            site_id=action.site_id,
+            affected_count=action.affected_count,
+            reported_at=facts.started_at,
+        )
+        try:
+            await self._incidents.opened(incident)
+        except PortError:
+            _logger.warning("could not note a new incident", extra={"call_id": self._guard.call_id})
 
     async def _note_in_journal(
         self, key: str, state: JournalState, reference: str | None = None
