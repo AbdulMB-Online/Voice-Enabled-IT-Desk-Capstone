@@ -34,7 +34,7 @@ On the phone, the employee-number read-back says that a push will follow. A numb
 
 Each value turned down and each answer that cannot be used costs one of the goal's `tries`. After the last one the result is `GAVE_UP`.
 
-A symptom and "did it work before" are not read back. A device is `UNRESOLVED`. A ticket that is missing and one that is somebody else's get the same words, and a keyed ticket number goes to Triage either way, which refuses it with the right reason.
+A symptom and "did it work before" are not read back. A device is `UNRESOLVED`. A ticket that is missing and one that is somebody else's get the same words, and a keyed ticket number goes to Triage either way, which refuses it with the right reason. A spoken one goes there as `UNRESOLVED` once a verified caller has given it in two replies ([why](../adr/VOI-23-anothers-ticket.md)).
 
 **Agreeing to a write.** The question names the action, the target, and what the caller gave that goes in the record. A deadline that was only heard is left out. If Triage sent a ticket status, that is said first. The caller can interrupt it with a no (`DECLINED`) or a change (`CHANGED`).
 
@@ -70,7 +70,7 @@ A misheard word is only found when its first three letters survived, because tha
 
 **What is said** comes from `deskagent/config/spoken.json`. It is checked at startup: every prompt is there, holds no number of its own, has the right blanks, and stays under 40 words with everything filled in.
 
-**Saying goodbye.** What was done for each need, with its reference, and then the goodbye, in as few turns as fit under 40 words. A ticket the caller may hear about, whose status has not been said yet in this call, gets its status instead: a finished ticket is offered no note, so this is where its state is told (DESK-RECORDS-2026 section 1). A need that was handed off says nothing of the ticket's state.
+**Saying goodbye.** What was done for each need, with its reference, and then the goodbye, in as few turns as fit under 40 words. A ticket the caller may hear about, whose status has not been said yet in this call, gets its status instead: a finished ticket is offered no note, so this is where its state is told (DESK-RECORDS-2026 section 1). A need that was handed off says nothing of the ticket's state. A refused ticket gets words of its own (`ticket_refused`), the same when there is no such ticket.
 
 **Trying a step.** `StepGiver` in `agents/trying_steps.py` reads the article again, says one step word for word, and asks whether the original problem is gone: "Restart the media service. Then try Huddle Meetings again. Does it work now?"
 
@@ -162,6 +162,7 @@ A new value replaces the old one, even one the caller agreed to, and is only hea
 
 Of the talking:
 
+- A symptom told together with a head count does not replace the one we have ("two others have lost it too").
 - Words that nothing could read are not kept, unless they show a compromise. A new problem raised by interrupting needs the model.
 - A compromise first mentioned during the goodbye is missed.
 - With no model, the opening is kept as one need in the caller's words, and the details are asked for one at a time. A deadline or ticket number said only in the opening is then lost.

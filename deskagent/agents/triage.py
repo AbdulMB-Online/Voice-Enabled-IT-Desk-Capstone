@@ -34,6 +34,7 @@ from deskagent.contracts import (
     ModelRole,
     Need,
     NeedMore,
+    Proceed,
     RedactedText,
     Resource,
     ResourceId,
@@ -68,6 +69,7 @@ from deskagent.domain.triage.lost_access import (
     decide_lost_access,
     open_on,
 )
+from deskagent.domain.triage.open_request import find_open_request
 from deskagent.domain.triage.rules import cannot_decide, hand_off
 from deskagent.domain.triage.security import Concern, concern_in
 from deskagent.domain.triage.security_handoff import escalate, send_to_recovery
@@ -89,6 +91,7 @@ from deskagent.domain.triage.symptom import (
     SymptomQuestion,
     SymptomReply,
 )
+from deskagent.guardrails.caller_screen import WITHHELD
 from deskagent.policy.book import PolicyBook
 from deskagent.ports import (
     Blocked,
@@ -201,7 +204,8 @@ class Triage:
         unresolved: Unresolved | None = None,
     ) -> Decision:
         """`declined` is the caller's no to the note a decision proposed, `tried` the article
-        steps they answered, and `unresolved` their words for a laptop."""
+        steps they answered, and `unresolved` their words for a laptop, or a ticket number they
+        gave twice that could not be read back."""
         need = _need(facts, need_number)
         kind = classify_need(need, self._config.status_words, self._config.access_words)
         case_type = _CASE_OF[kind]
@@ -214,6 +218,8 @@ class Triage:
         if caller is None:
             return hand_off(book, case_type, HandoffReason.NOT_AUTHORIZED, *marks)
         unconfirmed = _unconfirmed(facts, need, kind)
+        if unconfirmed is Slot.TICKET_REF and _given_twice(unresolved):
+            unconfirmed = None  # `_ticket` may only refuse it
         if unconfirmed is not None:  # a detail the caller has not agreed to is not acted on
             return _ask(*marks, unconfirmed)
         try:
@@ -253,7 +259,7 @@ class Triage:
     ) -> Decision:
         marks = (need.number, facts.revision)
         owner = caller
-        if need.principal is not None:
+        if need.principal is not None and need.ticket_ref is None:
             found = await self._ports.directory.find_by_number(
                 context, EmployeeNumber(need.principal.value)
             )
@@ -262,6 +268,8 @@ class Triage:
             owner = found.employee_id
         ticket = await self._ticket(context, need, caller, owner)
         if isinstance(ticket, Authority):
+            if ticket is Authority.ALLOWED:
+                return cannot_decide(book, CaseType.STATUS_FOLLOWUP, *marks)
             return refuse_ticket(ticket, book, CaseType.STATUS_FOLLOWUP, *marks)
         if ticket is None:
             return _ask(*marks, Slot.TICKET_REF)
@@ -272,12 +280,17 @@ class Triage:
             by_delegate=caller != ticket.requester_id,
             declined=declined,
         )
-        return decide_status(case, book, self._config)
+        decision = decide_status(case, book, self._config)
+        takes_note = isinstance(decision, Proceed) and decision.write is not None
+        if takes_note and need.deadline and not _agreed(Slot.DEADLINE, need.deadline.status):
+            return _ask(*marks, Slot.DEADLINE)
+        return decision
 
     async def _ticket(
         self, context: CallContext, need: Need, caller: EmployeeId, owner: EmployeeId
     ) -> Ticket | Authority | None:
-        """The ticket to report on, an answer that is not ALLOWED, or None when several fit."""
+        """The ticket to report on, or None when several fit. An `Authority` when there is none to
+        report on: ALLOWED only for a number the caller never agreed to, which is not read."""
         if need.ticket_ref is not None:
             ref = TicketRef(need.ticket_ref.value)
             try:
@@ -286,7 +299,9 @@ class Triage:
                 # A missing ticket and someone else's must look the same (DESK-AUTH-2026 section 6).
                 return Authority.NOT_AUTHORIZED
             allowed = await self._authority(context, caller, requester)
-            if allowed is not Authority.ALLOWED:
+            if allowed is not Authority.ALLOWED or not _agreed(
+                Slot.TICKET_REF, need.ticket_ref.status
+            ):
                 return allowed
             return await self._ports.tickets.ticket(context, ref)
         allowed = await self._authority(context, caller, owner)
@@ -337,6 +352,11 @@ class Triage:
         entitlements = await self._ports.personal.entitlements(context, caller)
         if self._history(entitlements, resource.resource_id) is History.LOST:
             return await self._lost_access(context, facts, need, book, caller, resource, declined)
+        tickets = await self._ports.tickets.tickets_for(context, caller)
+        if self._may_be_a_follow_up(need) and find_open_request(
+            tickets, caller, resource.resource_id, self._config.open_states
+        ):
+            return await self._status(context, facts, need, book, caller, declined)
         case = AccessCase(
             need_number=need.number,
             facts_revision=facts.revision,
@@ -344,7 +364,7 @@ class Triage:
             resource=resource,
             owner=await self._ports.directory.employee(context, resource.owner_id),
             entitlements=entitlements,
-            tickets=await self._ports.tickets.tickets_for(context, caller),
+            tickets=tickets,
             level=need.access_level.value if need.access_level else None,
             deadline=need.deadline.value if need.deadline else None,
             call_date=facts.started_at.date(),
@@ -381,6 +401,12 @@ class Triage:
             self._config.owner_decision_markers,
         )
         return found.history
+
+    def _may_be_a_follow_up(self, need: Need) -> bool:
+        """They named a workspace, but no level, and did not ask for access. When part of what they
+        said was withheld, they may have, so it does not count."""
+        asks = mentions(need.statement, self._config.access_words)
+        return need.access_level is None and not asks and WITHHELD not in need.statement
 
     async def _lost_access(
         self,
@@ -691,6 +717,10 @@ def _said(need: Need) -> tuple[str, ...]:
     return tuple(dict.fromkeys((need.statement, symptom)))
 
 
+def _given_twice(unresolved: Unresolved | None) -> bool:
+    return unresolved is not None and unresolved.slot is Slot.TICKET_REF
+
+
 def _only_asks_for_a_reset(need: Need) -> bool:
     """A ticket, a workspace, a service or other people make it something else."""
     named = (need.ticket_ref, need.resource, need.service)
@@ -731,9 +761,11 @@ def _unconfirmed(facts: CallFacts, need: Need, kind: NeedKind) -> Slot | None:
     """
     used: tuple[tuple[Slot, DetailStatus | None], ...] = ()
     if kind is NeedKind.STATUS:
+        by_number = need.ticket_ref is not None  # and then its record says whose ticket it is
+        person = None if by_number else need.principal
         used = (
             (Slot.TICKET_REF, need.ticket_ref.status if need.ticket_ref else None),
-            (Slot.PRINCIPAL, need.principal.status if need.principal else None),
+            (Slot.PRINCIPAL, person.status if person else None),
             (Slot.RESOURCE, need.resource.status if need.resource else None),
         )
     if kind is NeedKind.ACCESS:

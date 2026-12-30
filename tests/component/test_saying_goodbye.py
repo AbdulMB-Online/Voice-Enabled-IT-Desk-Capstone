@@ -34,6 +34,12 @@ PASSED_ON = (
     "I have passed this to a person, who will follow up with you. "
     "You can also carry on in the employee support app."
 )
+# DESK-AUTH-2026 section 6. It does not say whether there is such a ticket.
+REFUSED = (
+    "I can only discuss a ticket with the person who raised it or their delegate. "
+    "They can check it in the employee support app. "
+    "I have passed this to a person to follow up."
+)
 
 
 @pytest.mark.parametrize(
@@ -47,6 +53,7 @@ PASSED_ON = (
         (ending(Outcome.ROUTE_SPECIALIST, **TICKET), "Your ticket is IT-1001."),
         (ending(Outcome.STATUS_ONLY), "I have not changed anything."),
         (ending(Outcome.SECURE_HANDOFF, handed_off=True), PASSED_ON),
+        (ending(Outcome.SECURE_HANDOFF, handed_off=True, ticket_refused=True), REFUSED),
         (
             ending(Outcome.SECURITY_ESCALATION, handed_off=True),
             "I have passed this to the security team, who will contact you.",
@@ -72,6 +79,10 @@ STATUS = {"ticket_ref": "IT-1001", "state": "closed", "owner": "GRP-ACCESS"}
             "I could not pass this on. Please carry on in the employee support app.",
         ),
         (
+            ending(Outcome.SECURE_HANDOFF, ticket_refused=True),
+            "I could not pass this on. Please carry on in the employee support app.",
+        ),
+        (
             ending(Outcome.STATUS_ONLY, ticket_status=STATUS),
             "Ticket IT-1001 is closed. Project Workspace Access looked after it.",
         ),
@@ -84,7 +95,13 @@ STATUS = {"ticket_ref": "IT-1001", "state": "closed", "owner": "GRP-ACCESS"}
             f"Your request is ticket IT-1001. {PASSED_ON}",
         ),
     ],
-    ids=["not passed on", "status", "owner", "written and then changed"],
+    ids=[
+        "not passed on",
+        "refused and not passed on",
+        "status",
+        "owner",
+        "written and then changed",
+    ],
 )
 async def test_ending_promises_only_what_was_done_and_says_who_is_next(
     need: NeedEnding, words: str

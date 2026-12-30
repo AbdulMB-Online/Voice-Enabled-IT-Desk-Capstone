@@ -24,7 +24,7 @@ from deskagent.contracts import ModelRole
 from deskagent.ports import LLMPort
 
 ACCESS_BY_PHONE = "CALL-B006"  # code reads the opening
-NOTE_BY_PHONE = "CALL-B001"  # the model reads the opening
+NOTE_BY_PHONE = "CALL-B001"  # the model reads the opening; without it, their open request is found
 NOTE_IN_APP = "CALL-B351"  # the app session verifies the caller, so no push is needed
 STATUS_IN_APP = "CALL-B232"
 PROBLEM_IN_APP = "CALL-B040"  # a shared problem, matched by the model
@@ -72,7 +72,7 @@ ROWS = (
     ),
     Row(
         "conversation models",
-        goes_on=frozenset({ACCESS_BY_PHONE, NOTE_IN_APP, STATUS_IN_APP, COMPROMISE}),
+        goes_on=frozenset({ACCESS_BY_PHONE, NOTE_BY_PHONE, NOTE_IN_APP, STATUS_IN_APP, COMPROMISE}),
         model=ModelRole.CONVERSATION,
     ),
     Row(

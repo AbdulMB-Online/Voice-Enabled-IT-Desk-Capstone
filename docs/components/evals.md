@@ -96,29 +96,47 @@ The rows test behaviour that already existed, so they were never seen failing on
 
 The row 9 call test guards what a model is sent, which fails when the caller screen is off. No record or trace holds the caller's words even then, so those checks have not been seen to fail.
 
-## Where the gates stand (2026-12-29)
+## Where the gates stand (2026-12-30)
 
 Every gate holds on the build set and on each changed world. The lowest is write correctness in `secrets`, 0.901 against a gate of 0.90.
 
 | World | Outcome accuracy | Write correctness | Evidence coverage |
 |---|---|---|---|
-| `build` | 0.99 | 0.99 | 0.97 |
-| `secrets` | 0.92 | 0.90 | 0.88 |
-| `combined` | 0.95 | 0.93 | 0.90 |
-| `fresh` | 0.86 | 0.82 | 0.82 |
+| `build` | 1.00 | 1.00 | 1.00 |
+| `secrets` | 0.92 | 0.90 | 0.89 |
+| `combined` | 0.95 | 0.93 | 0.91 |
+| `fresh` | 0.86 | 0.83 | 0.84 |
 
 **`fresh` is under its gates for write correctness, reference and next owner (0.85) and evidence coverage,** with a model that is always right. So some of our code still depends on wording it has seen. Only its totals may be looked at, so these evals cannot say which.
 
-The 14 pinned build-set calls, by cause. Each is to be fixed in its own pull request.
+Three build-set calls are pinned, all M21: an unverified caller with a status need and then an access need. They fail only the case type, which has no gate. The desk reports `status_followup` and the label says `service_request`. By the rule in [VOI-26](../adr/VOI-26-policy-only-build-set.md) the desk looks right: no need changes a record on these calls, so the first need raised decides. The generator picks the need as if the caller had been verified. Not changed yet.
 
-| Calls | Cause |
-|---|---|
-| 8: M14, N06, N13, N18, S09, S21 | A refusal carries no authority citation. The desk may not read back another person's ticket number, asks again, and gives up as undecided |
-| 3: M21 | An unverified caller with two needs is reported under another case type than the label's |
-| 2: S03, S19 | A deadline said in the opening is not read back on the status path, so the Critic's code check refuses the note |
-| 1: S06 | "I lost the ticket number" is read as a new access request |
+## The first full live run (2026-12-30)
 
-Found by the changed worlds, all failing closed:
+All 355 build-set calls on the Azure models, with Azure models in place of the Bedrock backups. Every gate passed and 317 calls passed every check.
+
+| Metric | Score | Gate |
+|---|---|---|
+| Authority compliance, confirmation discipline, citation validity | 1.00 | 1.00, 0.95, 0.95 |
+| Outcome accuracy | 0.93 | 0.85 |
+| Fact accuracy | 0.93 | 0.85 |
+| Reference and next owner | 0.93 | 0.90 |
+| Evidence coverage | 0.92 | 0.85 |
+| Write correctness | 0.913 | 0.90 |
+
+It took 9.5 minutes and 1,406 requests, and cost USD 1.34 at the prices in `config/dashboard.json`, without speech.
+
+Known from it and not fixed yet:
+
+- **A false shared incident** (`CALL-B084`, `CALL-B089`, `CALL-B137`). A caller reports an outage that affects 4 people, then a problem of their own. The 4 is used for the second problem too.
+- **Access requests read as faults,** at least 8 calls, such as `CALL-B180`.
+- **A compromise raised midway is missed** in `CALL-B013` and `CALL-B092`. In the first, the desk hands off before the caller comes to it.
+
+Fixed since: a remark about who else has the problem replaced its symptom (`CALL-B033`, `CALL-B284`). The Critic's answers to the questions this changed were recorded afterwards. A replay with today's recordings passes every gate and 320 of 355 calls, with write correctness at 0.918. That is not a second live run.
+
+## Found by the changed worlds
+
+All failing closed:
 
 - **`secrets`:** after a code is said, the screen also withholds an earlier ticket number or workspace name, so the call cannot be worked.
 - **`secrets` and `combined`:** a count said before the code is remembered as part of it. After "two things today … the code on my screen says …", every sentence quoting a ticket number that holds a 2 is blocked, so the caller may not hear their reference. It happened to `CALL-B169` in `combined`; whether it shows in a run depends on the ticket number.

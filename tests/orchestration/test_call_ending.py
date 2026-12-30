@@ -14,6 +14,7 @@ from deskagent.contracts import (
     Agent,
     CallCheckpoint,
     CallEnding,
+    CaseType,
     GoalEnd,
     GoalResult,
     HandoffReason,
@@ -141,6 +142,25 @@ async def test_call_the_caller_hears_how_every_need_ended() -> None:
             ),
         )
     )
+
+
+@pytest.mark.parametrize(
+    ("reason", "case_type", "refused"),
+    [
+        (HandoffReason.NOT_AUTHORIZED, CaseType.STATUS_FOLLOWUP, True),
+        (HandoffReason.NOT_AUTHORIZED, CaseType.SERVICE_REQUEST, False),
+        (HandoffReason.CANNOT_DECIDE, CaseType.STATUS_FOLLOWUP, False),
+    ],
+    ids=["ticket", "request for someone else", "undecided"],
+)
+async def test_call_the_goodbye_knows_when_a_ticket_was_refused(
+    reason: HandoffReason, case_type: CaseType, refused: bool
+) -> None:
+    test = CallTest(decisions=[handoff(reason, case_type=case_type)])
+
+    await test.work()
+
+    assert test.conversation.ending.needs[0].ticket_refused is refused
 
 
 async def test_call_a_long_goodbye_still_leaves_a_turn_to_close() -> None:

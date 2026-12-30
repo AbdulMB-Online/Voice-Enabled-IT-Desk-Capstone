@@ -37,7 +37,7 @@ def test_evals_against_the_pinned_misses_passes(pinned: Path, tmp_path: Path) ->
 def test_evals_with_nothing_pinned_fails_on_the_misses(tmp_path: Path) -> None:
     (tmp_path / "known.json").write_text("{}", "utf-8")
 
-    assert run(tmp_path) == 1
+    assert run(tmp_path, "--world", "secrets", "--calls", "10") == 1
 
 
 def test_evals_of_some_calls_ignores_the_pins_of_calls_that_did_not_run(

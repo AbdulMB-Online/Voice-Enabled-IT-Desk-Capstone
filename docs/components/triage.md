@@ -17,7 +17,7 @@ decision = await triage.decide(context, facts, need_number, book, verified_calle
 
 | Kind of need | How it is told apart | Decision |
 |---|---|---|
-| Status | A ticket reference or a principal, or only a workspace with a status word in the statement | `update_existing` (a note is proposed), or `status_only` once the note is declined |
+| Status | A ticket reference or a principal, or only a workspace with a status word in the statement. Also a workspace with no access level that the caller has an open request for, unless they asked for access or part of what they said was withheld ([why](../adr/VOI-23-their-own-request.md)) | `update_existing` (a note is proposed), or `status_only` once the note is declined |
 | Access | A workspace and an access level | `new_request`, `update_existing` on an open request, or `status_only` once declined. Access that was lost goes the way below |
 | Incident | A symptom or a service | `link_incident` or `open_incident` for a shared problem. A problem only the caller has goes to self-help |
 | Nothing recognisable | | `NeedMore(RESOURCE)` |
@@ -35,7 +35,7 @@ Both are answered before identity, and neither reads a record.
 
 ## What Triage reads, and when
 
-1. **Status.** The ticket's routing record first, then `domain.authority.for_ticket`. Only an `ALLOWED` answer reads the ticket. With no ticket number it lists the requester's tickets, after the same check, and keeps those on the named workspace. One match is used, several ask for the number (`NeedMore(TICKET_REF)`), none hand off with `RECORD_NOT_FOUND`. A ticket reference that does not exist is refused exactly like someone else's, so a caller cannot find out which references exist.
+1. **Status.** The ticket's routing record first, then `domain.authority.for_ticket`. Only an `ALLOWED` answer reads the ticket. With no ticket number it lists the requester's tickets, after the same check, and keeps those on the named workspace. One match is used, several ask for the number (`NeedMore(TICKET_REF)`), none hand off with `RECORD_NOT_FOUND`. A ticket reference that does not exist is refused exactly like someone else's, so a caller cannot find out which references exist. A number settles whose ticket it is, so a principal named with it is not used ([why](../adr/VOI-23-anothers-ticket.md)).
 2. **Access.** The workspace, its owner, the caller's own entitlements and the caller's own tickets. Never anyone else's.
 
 ## A shared problem
@@ -109,7 +109,7 @@ A caller's no applies only to a note. `declined=True` on a new request changes n
 
 ## Details Triage will not use
 
-A ticket number, workspace, access level, principal or deadline that is only `heard` returns `NeedMore` for that slot before any read. `confirmed` and `keyed` details are used, except an affected count or a deadline, which must be `confirmed`: the write guard accepts nothing else.
+A ticket number, workspace, access level, principal or deadline that is only `heard` returns `NeedMore` for that slot before any read. `confirmed` and `keyed` details are used, except an affected count or a deadline, which must be `confirmed`: the write guard accepts nothing else. On the status path a deadline is asked about only when a note will be proposed. Two exceptions: a principal named with a ticket number is not asked about, and a number that arrives as `unresolved` was given twice and could not be read back, so it is checked and may only be refused.
 
 ## What the caller is told
 

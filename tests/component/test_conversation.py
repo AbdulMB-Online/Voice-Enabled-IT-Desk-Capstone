@@ -1114,3 +1114,31 @@ async def test_conversation_vague_trouble_beside_a_request_and_a_problem_is_a_ne
     )
 
     assert len(understood.facts.needs) == 3
+
+
+@pytest.mark.parametrize(
+    ("said", "theirs", "scope"),
+    [
+        ("two beside me have exactly the same thing", "exactly the same thing", "two beside me"),
+        ("two others have lost it too so its three of us", "lost it too", "its three of us"),
+    ],
+)
+async def test_correct_who_else_has_it_does_not_replace_the_symptom(
+    said: str, theirs: str, scope: str
+) -> None:
+    before = put(facts_with_one_need(), Slot.SYMPTOM, "no sound", turn=0, need_number=1)
+    llm = model_says(need(said, symptom=theirs, scope=scope))
+
+    after = await conversation(llm).correct(CONTEXT, before, (Slot.SCOPE,), 1, reply(said))
+
+    assert [each.symptom and each.symptom.value for each in after.needs] == ["no sound"]
+
+
+async def test_correct_another_symptom_with_no_head_count_replaces_the_first() -> None:
+    before = put(facts_with_one_need(), Slot.SYMPTOM, "no sound", turn=0, need_number=1)
+    said = "sorry i meant the picture freezes"
+    llm = model_says(need(said, symptom="the picture freezes"))
+
+    after = await conversation(llm).correct(CONTEXT, before, (Slot.SCOPE,), 1, reply(said))
+
+    assert [each.symptom and each.symptom.value for each in after.needs] == ["the picture freezes"]
