@@ -10,7 +10,7 @@ import pytest
 from support.book import real_book
 from support.loader import load_world
 from support.triage import CONFIG
-from support.world import ANA, small_dataset
+from support.world import ANA, BEN, small_dataset
 
 from deskagent.adapters.fake import FakeDesk, fake_ports
 from deskagent.agents.triage import Triage, TriagePorts
@@ -19,6 +19,7 @@ from deskagent.contracts import (
     CallContext,
     CallFacts,
     CallId,
+    CaseType,
     Decision,
     DetailWanted,
     EmployeeId,
@@ -420,16 +421,127 @@ def held_until_removed(reason: str | None) -> dict[str, Any]:
     return data
 
 
-@pytest.mark.parametrize(
+NOT_OWED = pytest.mark.parametrize(
     "removal", [None, "removed by the workspace owner"], ids=["never-held", "owner-removed"]
 )
-async def test_self_help_no_access_the_caller_is_not_owed_hands_off(removal: str | None) -> None:
-    """DESK-ACCESS-2026 sections 3 and 4: that takes a new request, not a fix."""
-    given = saying("I cannot get into the workspace, no access", resource="RES-1")
+NO_ACCESS = "I cannot get into the workspace, no access"
+# Nothing here is one of the configured access words.
+OTHER_WORDS = "the workspace is down for me"
+
+
+def wanting(given: CallFacts, level: str | None, status: str = "confirmed") -> CallFacts:
+    """The same need, with this access level agreed or only heard, or with none."""
+    need = given.needs[0].model_dump(mode="json")
+    need["access_level"] = None if level is None else {"value": level, "status": status, "turn": 1}
+    return CallFacts.model_validate(given.model_dump(mode="json") | {"needs": [need]})
+
+
+def with_no_open_request(data: dict[str, Any]) -> dict[str, Any]:
+    data["tickets"] = {}
+    return data
+
+
+@NOT_OWED
+@pytest.mark.parametrize("statement", [NO_ACCESS, OTHER_WORDS], ids=["access-words", "other-words"])
+async def test_self_help_access_the_caller_is_not_owed_asks_for_the_level(
+    removal: str | None, statement: str
+) -> None:
+    """DESK-ACCESS-2026 sections 3 and 4: that takes a new request, whatever they call it."""
+    given = saying(statement, resource="RES-1")
+
+    decision = await decide(with_no_open_request(held_until_removed(removal)), given)
+
+    assert isinstance(decision, NeedMore) and decision.wanted == DetailWanted(
+        slot=Slot.ACCESS_LEVEL
+    )
+
+
+@NOT_OWED
+@pytest.mark.parametrize("statement", [NO_ACCESS, OTHER_WORDS], ids=["access-words", "other-words"])
+async def test_self_help_access_the_caller_is_not_owed_with_a_level_is_a_new_request(
+    removal: str | None, statement: str
+) -> None:
+    given = wanting(saying(statement, resource="RES-1"), "contributor")
+
+    decision = await decide(with_no_open_request(held_until_removed(removal)), given)
+
+    assert isinstance(decision, Proceed) and (
+        decision.outcome,
+        decision.case_type,
+        decision.write,
+    ) == (Outcome.NEW_REQUEST, CaseType.SERVICE_REQUEST, request_for("contributor"))
+
+
+def request_for(level: str) -> TicketAction:
+    """Cleo owns RES-1 and is away on the day of the call, so her delegate Ben approves."""
+    return TicketAction.model_validate(
+        {
+            "type": "request",
+            "requester_id": ANA,
+            "subject_id": "RES-1",
+            "assignee_group": "GRP-ACCESS",
+            "state": "open",
+            "approver_id": BEN,
+            "access_level": level,
+        }
+    )
+
+
+@NOT_OWED
+async def test_self_help_access_not_owed_with_a_level_only_heard_reads_it_back_first(
+    removal: str | None,
+) -> None:
+    given = wanting(saying(OTHER_WORDS, resource="RES-1"), "contributor", "heard")
+
+    decision = await decide(with_no_open_request(held_until_removed(removal)), given)
+
+    assert isinstance(decision, NeedMore) and decision.wanted == DetailWanted(
+        slot=Slot.ACCESS_LEVEL
+    )
+
+
+@NOT_OWED
+async def test_self_help_access_not_owed_with_an_open_request_gets_a_note_on_it(
+    removal: str | None,
+) -> None:
+    """DESK-ACCESS-2026 section 2: no second request."""
+    given = wanting(saying(NO_ACCESS, resource="RES-1"), "contributor")
 
     decision = await decide(held_until_removed(removal), given)
 
-    assert reason(decision) is HandoffReason.CANNOT_DECIDE
+    assert isinstance(decision, Proceed) and decision.write == NoteAction(ticket_ref="IT-1001")
+
+
+async def test_self_help_another_level_than_the_one_held_is_a_new_request() -> None:
+    """Ana holds read-only and nothing was taken away, so contributor is new access."""
+    given = wanting(saying("I only have read-only", resource="RES-1"), "contributor")
+
+    decision = await decide(with_no_open_request(world()), given)
+
+    assert isinstance(decision, Proceed) and (decision.outcome, decision.write) == (
+        Outcome.NEW_REQUEST,
+        request_for("contributor"),
+    )
+
+
+async def test_self_help_a_fault_in_a_workspace_held_at_the_level_named_is_still_a_fault() -> None:
+    given = wanting(saying("it will not save", resource="RES-1"), "read-only")
+
+    decision = await decide(with_no_open_request(world()), given)
+
+    assert isinstance(decision, NeedMore) and decision.wanted == StepWanted(
+        article_id="KB-1", step=1
+    )
+
+
+async def test_self_help_a_fault_in_a_workspace_the_caller_holds_is_still_a_fault() -> None:
+    given = saying(OTHER_WORDS, resource="RES-1")
+
+    decision = await decide(with_no_open_request(world()), given)
+
+    assert isinstance(decision, NeedMore) and decision.wanted == StepWanted(
+        article_id="KB-1", step=1
+    )
 
 
 @pytest.mark.parametrize(
