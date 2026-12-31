@@ -23,8 +23,10 @@ types:
 imports:
 	uv run lint-imports
 
+# One worker for each processor. A file's tests stay on one worker, so a fixture that works a
+# whole build set for its file is made once. `uv run pytest` alone still uses a single process.
 test:
-	uv run pytest --cov --cov-report=term-missing
+	uv run pytest -n logical --dist loadfile --cov --cov-report=term-missing
 	uv run coverage report --include='deskagent/guardrails/*,deskagent/resilience/*,deskagent/policy/*' --fail-under=100
 	uv run coverage report --include='deskagent/domain/*,deskagent/agents/*' --fail-under=85
 
