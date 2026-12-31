@@ -5,7 +5,15 @@ from typing import Any
 
 import pytest
 
-from deskagent.contracts import Agent, CallContext, Contract, ModelRole, RedactedText
+from deskagent.contracts import (
+    Agent,
+    CallContext,
+    Contract,
+    HeardText,
+    ModelRole,
+    RedactedText,
+)
+from deskagent.domain.conversation.reply_question import ReplyQuestion, ReplyRead
 from deskagent.domain.conversation.step_question import StepQuestion, StepReply
 from deskagent.domain.critic.question import Answer, ReviewReply
 from deskagent.domain.triage.security_question import SecurityQuestion, SecurityReply, Suspicion
@@ -181,3 +189,35 @@ def test_answer_key_a_question_it_does_not_know_is_counted_as_its_own_fault() ->
         )
 
     assert key.broke == ["CALL-1: no answer for NewQuestion"]
+
+
+REPLIES_WORLD: dict[str, Any] = {
+    **WORLD,
+    "utterances": {
+        "confirm_yes": [{"text": "aye that is us", "confidence": 0.9}],
+        "consent_yes": [{"text": "aye crack on", "confidence": 0.9}],
+        "consent_no": [{"text": "best not", "confidence": 0.9}],
+        "ack": [{"text": "mm", "confidence": 0.9}],
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("said", "meaning"),
+    [
+        ("aye that is us", "agrees"),
+        ("aye crack on", "agrees"),
+        ("best not", "refuses"),
+        ("mm", "neither"),
+        ("something else entirely", "neither"),
+    ],
+)
+def test_answer_key_a_reply_means_what_the_generator_meant_by_it(said: str, meaning: str) -> None:
+    guesses = (HeardText(text=RedactedText(said), confidence=1),)
+    question = ReplyQuestion(question="Is that right?", said=(guesses,))
+    context = CallContext(call_id="CALL-1", client=Agent.CONVERSATION)
+    key = AnswerKey(REPLIES_WORLD)
+
+    read = asyncio.run(key.complete(context, ModelRole.CONVERSATION, "p", question, ReplyRead))
+
+    assert read.answer == meaning

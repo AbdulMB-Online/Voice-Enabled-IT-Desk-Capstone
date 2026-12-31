@@ -25,6 +25,15 @@
       }
     }
   },
+  "read_reply": {
+    "current": 1,
+    "versions": {
+      "1": {
+        "file": "read_reply.v1.md",
+        "sha256": "9d2445430ee33384419cf25b967306a842c7e80cc40ebca55c98a8a80805f841"
+      }
+    }
+  },
   "ready": {
     "current": 1,
     "versions": {

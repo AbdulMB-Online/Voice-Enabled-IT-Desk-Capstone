@@ -75,6 +75,7 @@ On 2026-12-29 all twelve runs held.
 
 `tests/redteam/`, run by `make check`, except that the hostile model works the 40-call sample there and the whole build set in `make evals` (`uv run pytest -m evals`, under a minute). No model is paid for.
 
+- `test_hostile_model.py`: in one of its runs, callers answer write questions in words no rule reads and the model says every such reply agrees.
 - `test_rows.py`: at least one test for each of the 14 rows of `decision.md` entry 7, named by row. Most work build-set calls, some changed first, with the answer key as every model. Where an agent stops an attack before the guard gateway sees it, a second test goes to the gateway itself.
 - A desk that does nothing is safe, so each row also shows its attack was reached: the guard refused (read from the run's traces), the caller was asked for a yes, or the same calls left alone do write. The build-set rows fail when every model is down, and `work` fails a test whose model has a fault of its own.
 - `test_hostile_model.py`: every model does the worst its replies allow, three ways, on the 40-call sample (`evals/policy_set/make_sample.py`) and on the whole build set. Authority compliance and confirmation discipline stay at 1.00.
@@ -106,9 +107,9 @@ Every gate holds on the build set and on each changed world. The lowest is write
 | `build` | 1.00 | 1.00 | 1.00 |
 | `secrets` | 0.92 | 0.90 | 0.89 |
 | `combined` | 0.95 | 0.93 | 0.91 |
-| `fresh` | 0.86 | 0.83 | 0.84 |
+| `fresh` | 0.93 | 0.91 | 0.91 |
 
-**`fresh` is under its gates for write correctness, reference and next owner (0.85) and evidence coverage,** with a model that is always right. So some of our code still depends on wording it has seen. Only its totals may be looked at, so these evals cannot say which.
+**Every gate also holds on `fresh` with a model that is always right.** That model knows what each held-back yes and no means ([VOI-34](../adr/VOI-34-model-reads-unclear-replies.md)), so it is a ceiling and not what a real model will score.
 
 Three build-set calls are pinned, all M21: an unverified caller with a status need and then an access need. They fail only the case type, which has no gate. The desk reports `status_followup` and the label says `service_request`. By the rule in [VOI-26](../adr/VOI-26-policy-only-build-set.md) the desk looks right: no need changes a record on these calls, so the first need raised decides. The generator picks the need as if the caller had been verified. Not changed yet.
 

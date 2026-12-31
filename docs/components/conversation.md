@@ -62,9 +62,11 @@ Naming another workspace for a note drops the ticket that was found for the old 
 
 Silence costs no try. After something that was only told, such as a ticket status, it does not count.
 
-**What counts as a yes** is decided by rules in `domain/conversation/consent.py`, never by a model. Every word has to be a yes, filler, or part of the question. "Okay" alone, a condition, a yes with a change, guesses that disagree, and a yes said over the question are not a yes.
+**What counts as a yes** is decided by rules in `domain/conversation/consent.py`. No yes is ever a model's ([VOI-34](../adr/VOI-34-model-reads-unclear-replies.md)). Every word has to be a yes, filler, or part of the question. "Okay" alone, a condition, a yes with a change, guesses that disagree, and a yes said over the question are not a yes.
 
 A read-back is freer, because nothing is written. `nothing_against` accepts a reply of up to `longest_unlisted_yes` words (5, counted over the whole reply) that no rule could read, if nothing in it denies, doubts, asks, corrects, brings news, or asks us to wait or to speak differently ("one moment", "slow down"). The agent also checks that no word is in, or close to one in, the name of a workspace, service, place, person or access level, since that may be a correction that was half heard or misheard ("plain" for Juniper Plane). Such a reply counts only at the second read-back of the same value, which says "Please say yes or no": one remark that no rule can read may be anything. A write never uses this.
+
+**A no that no rule can read** ([VOI-34](../adr/VOI-34-model-reads-unclear-replies.md)): at the second write question, the `conversation` model role reads the reply (prompt `read_reply`). If it answers `refuses`, the goal ends `DECLINED`. Any other answer changes nothing, and a model never gives a yes. A correction is looked for first. A reply with something withheld is never sent, and with no model the reply stays unclear. Read-backs never use it.
 
 A misheard word is only found when its first three letters survived, because that is how the catalog is searched: "male" alone is not taken for Staff Mail.
 
@@ -209,6 +211,7 @@ Each of these stays because the caller is asked again or hears a read-back, unle
 | `agents/caller_reading.py` | What the model is given and returns |
 | `agents/conversation.py` | What a reply or an opening says, as facts |
 | `domain/conversation/consent.py` | Whether a reply is a yes, a no, or neither |
+| `domain/conversation/reply_question.py` | What the model is asked about a reply no rule can read |
 | `domain/conversation/spoken.py` | Times and counts as people say them |
 | `agents/spoken_config.py`, `agents/wording.py` | What is said, and filling it in |
 | `agents/asking.py` | Silence, the offer of the app, a compromise said midway |

@@ -10,10 +10,12 @@ from support.llm import with_fallback
 from support.models import CTX
 
 from deskagent.adapters.llm.prompt_book import PromptBook
+from deskagent.agents.conversation import REPLY_PROMPT
 from deskagent.agents.critic import REVIEW_PROMPT
 from deskagent.agents.triage import COMPARE_PROMPT, COMPROMISE_PROMPT, SYMPTOM_PROMPT
 from deskagent.agents.trying_steps import STEP_PROMPT
-from deskagent.contracts import ModelRole, RedactedText
+from deskagent.contracts import HeardText, ModelRole, RedactedText
+from deskagent.domain.conversation.reply_question import ReplyQuestion, ReplyRead
 from deskagent.domain.conversation.step_question import StepQuestion, StepReply
 from deskagent.domain.critic.case import WriteCase
 from deskagent.domain.critic.question import (
@@ -42,8 +44,16 @@ QUESTIONS: dict[str, Any] = {
     COMPARE_PROMPT: lambda text: (SymptomPair(caller=text, incident=text), SameSymptomReply),
     COMPROMISE_PROMPT: lambda text: (SecurityQuestion(text=text), SecurityReply),
     STEP_PROMPT: lambda text: (StepQuestion(service="Mail", step=text, guesses=()), StepReply),
+    REPLY_PROMPT: lambda text: (
+        ReplyQuestion(question=text, said=((HeardText(text=text, confidence=1),),)),
+        ReplyRead,
+    ),
 }
-ANSWERS = {SYMPTOM_PROMPT: {"code": "other"}, STEP_PROMPT: {"answer": "unclear"}}
+ANSWERS = {
+    SYMPTOM_PROMPT: {"code": "other"},
+    STEP_PROMPT: {"answer": "unclear"},
+    REPLY_PROMPT: {"answer": "neither"},
+}
 
 
 async def sent(cloud: str, prompt: str, text: str) -> tuple[str, dict[str, Any], str]:

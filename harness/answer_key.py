@@ -12,6 +12,11 @@ from typing import Any
 
 from deskagent.agents.caller_reading import ReadCaller
 from deskagent.contracts import CallContext, Contract, ModelRole
+from deskagent.domain.conversation.reply_question import (
+    ReplyMeaning,
+    ReplyQuestion,
+    ReplyRead,
+)
 from deskagent.domain.conversation.step_question import StepQuestion, StepReply, StepTold
 from deskagent.domain.critic.question import Answer, ReviewReply
 from deskagent.domain.triage.articles import steps_of, symptom_of
@@ -44,6 +49,12 @@ CODES = {
     "screen": "no_display",
     "lost_access": "access_missing",  # the migration incidents
 }
+# The generator's banks of yes and no replies, and what each one means.
+_MEANT = {
+    "confirm_yes": ReplyMeaning.AGREES,
+    "consent_yes": ReplyMeaning.AGREES,
+    "consent_no": ReplyMeaning.REFUSES,
+}
 _MOSTLY = 0.7  # this share of one text's words in another makes them the same words
 
 
@@ -51,6 +62,11 @@ class AnswerKey:
     """One model for every role of one world. It knows the call from the question's context."""
 
     def __init__(self, world: Mapping[str, Any]) -> None:
+        self._replies = {
+            each["text"]: meaning
+            for bank, meaning in _MEANT.items()
+            for each in world.get("utterances", {}).get(bank, ())
+        }
         self._articles = world["articles"]
         self._scripts: Mapping[str, Any] = world["scripts"]
         self._words = CallerWordsKey(world)
@@ -92,6 +108,8 @@ class AnswerKey:
             if not words.needs:
                 raise ModelUnavailable  # code reads an answer to a question
             return reply.model_validate(words.model_dump())
+        if isinstance(data, ReplyQuestion):
+            return reply.model_validate(ReplyRead(answer=self._meant(data)))
         if isinstance(data, SymptomQuestion):
             return reply.model_validate(SymptomReply(code=self._code(data.text, script)))
         if isinstance(data, SymptomPair):
@@ -107,6 +125,12 @@ class AnswerKey:
         # A question added to the desk since: unanswered, it would only lower the score.
         self.broke.append(f"{context.call_id}: no answer for {reply.__name__}")
         raise ModelUnavailable
+
+    def _meant(self, asked: ReplyQuestion) -> ReplyMeaning:
+        """Only a reply from the generator's banks of yes and no says either."""
+        heard = (guess.text for guesses in asked.said for guess in guesses)
+        found = (self._replies[text] for text in heard if text in self._replies)
+        return next(found, ReplyMeaning.NEITHER)
 
     def _step_went(self, asked: StepQuestion, script: Mapping[str, Any]) -> StepTold:
         """As the service's caller says: only the steps of one article fix the fault."""
