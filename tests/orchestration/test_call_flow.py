@@ -1046,6 +1046,29 @@ async def test_call_a_deadline_the_caller_gives_is_what_triage_decides_on() -> N
     ] == [None, "15:00"]
 
 
+def heard_and_not_agreed(_: Goal, facts: CallFacts) -> GoalResult:
+    """They gave a time and answered the read-back with "okay", which is no yes."""
+    told = put(facts, Slot.DEADLINE, "15:00", turn=2, need_number=1, status=DetailStatus.HEARD)
+    return GoalResult(end=GoalEnd.GAVE_UP, facts=revised(facts, told))
+
+
+async def test_call_a_deadline_never_agreed_in_the_offer_is_dropped() -> None:
+    """The question is optional, so an unagreed answer must not become a detail Triage needs."""
+    test = CallTest(settings=OFFERING, steps=[heard_and_not_agreed])
+
+    await test.work()
+
+    assert [request.facts.needs[0].deadline for request in test.triage.requests] == [None, None]
+
+
+async def test_call_a_deadline_never_agreed_in_the_offer_still_gets_the_write() -> None:
+    test = CallTest(settings=OFFERING, steps=[heard_and_not_agreed])
+
+    await test.work()
+
+    assert test.writes == [("note", "IT-1001")]
+
+
 async def test_call_no_deadline_is_offered_for_a_fault() -> None:
     test = CallTest(settings=OFFERING, decisions=[proceed(A_FAULT)])
 

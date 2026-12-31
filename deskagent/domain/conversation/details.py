@@ -118,6 +118,12 @@ _SHARE_IT = re.compile(r"\b(?:the same|too|also|as well)\b")
 _DO_NOT = re.compile(r"\b(?:not|dont|doesnt|arent|isnt|never|no)\b")
 
 _HALF = r"(am|pm|a m|p m)\b"
+# The part of the day an hour is in, said right after it: "ten this evening", "three o'clock in
+# the morning". It then is not an hour alone.
+_PART_OF_DAY = re.compile(
+    r"\s+(?:o ?clock\s+)?(?:(?:in\s+the|this|at)\s+)?(morning|afternoon|evening|night|tonight)\b"
+)
+_A_PART_OF_DAY = re.compile(r"\b(?:morning|afternoon|evening|night|tonight)\b")
 # An hour alone, after a word that makes it a time. Not "in two hours" or "for three people".
 _BARE_HOUR = re.compile(
     r"\b(?:at|by|before|until|till)(?: (?:about|around))? (\d{1,2})\b"
@@ -326,6 +332,9 @@ def working_day_time(
     Only for an answer to a question about a deadline: "my meeting is at three so before then"
     is 15:00. One hour, after a word that makes it a time, with no other number said. An hour
     that is in the working day both ways, or neither, is not guessed.
+
+    A part of the day said right after the hour decides instead: "by ten this evening" is
+    22:00, whatever the working day. One said anywhere else is not placed, so nothing is read.
     """
     figures = with_figures(text)
     numbers = whole_numbers(figures) if figures is not None else None
@@ -337,6 +346,12 @@ def working_day_time(
     if found is None or not _settled(found, today):
         return None
     hour = int(found[1])
+    part = _PART_OF_DAY.match(figures, found.end())
+    if part is not None or _A_PART_OF_DAY.search(figures):
+        others = figures[: found.end()] + figures[part.end() :] if part is not None else figures
+        if part is None or _A_PART_OF_DAY.search(others) or not 1 <= hour <= 11:
+            return None  # "twelve at night" and "this evening by ten" are not guessed either
+        return f"{hour + (0 if part[1] == 'morning' else 12):02d}:00"
     first, last = working_day
     fits = [each for each in {hour % 24, (hour + 12) % 24} if first <= each <= last]
     return f"{fits[0]:02d}:00" if 1 <= hour <= 12 and len(fits) == 1 else None

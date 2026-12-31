@@ -534,9 +534,18 @@ class CallWork:
         """DESK-RECORDS-2026 section 1 and DESK-ACCESS-2026 section 5. A caller rarely gives a
         deadline unasked, so they are asked once, before the write is proposed. One try: no
         answer is no deadline, and nobody is handed off for it. Triage then decides again, on
-        the deadline if one was given."""
+        the deadline if one was given.
+
+        A time they gave and did not agree to when it was read back is dropped. Left as only
+        heard, Triage would have to ask for it again, and an optional question would become
+        one the call can fail on."""
         self._progress_of(need).offered_deadline = True
         await self._pursue(GetDetail(slot=Slot.DEADLINE, need_number=need.number, tries=1))
+        before = self._facts
+        given = detail_of(before, Slot.DEADLINE, need_number=need.number)
+        if given is not None and given.status not in _USABLE:
+            without = cleared(before, Slot.DEADLINE, need_number=need.number)
+            await self._record(before, revised(before, without))
 
     async def _already_declined(self, need: Need) -> None:
         """Triage is told of the no once. If it still wants the write, a person takes over."""

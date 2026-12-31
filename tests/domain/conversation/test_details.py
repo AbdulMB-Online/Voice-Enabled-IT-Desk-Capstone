@@ -563,3 +563,34 @@ def test_working_day_time_reads_an_hour_as_the_one_in_the_working_day(said: str,
 )
 def test_working_day_time_does_not_guess_at_anything_else(said: str) -> None:
     assert working_day_time(said, WORKING_DAY) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "time"),
+    [
+        ("by ten this evening", "22:00"),
+        ("at ten tonight", "22:00"),
+        ("by nine at night", "21:00"),
+        ("by three in the morning", "03:00"),
+        ("before nine in the morning", "09:00"),
+        ("by three this afternoon", "15:00"),
+        ("by three o'clock in the afternoon", "15:00"),
+    ],
+)
+def test_working_day_time_takes_the_part_of_the_day_the_caller_names(said: str, time: str) -> None:
+    """The caller said which three they mean, so the working day does not decide."""
+    assert working_day_time(said, WORKING_DAY) == time
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "by twelve at night",
+        "by twelve in the morning",
+        "this evening by ten",
+        "good morning before three",
+        "by three in the morning or the afternoon",
+    ],
+)
+def test_working_day_time_with_a_part_of_the_day_it_cannot_place_is_not_guessed(said: str) -> None:
+    assert working_day_time(said, WORKING_DAY) is None
