@@ -16,7 +16,9 @@ from deskagent.domain.critic.access import (
     check_lost_access,
     check_request,
     past_access,
+    unread_removal,
 )
+from deskagent.domain.removal import WhoDecided
 
 DAY = date(2026, 9, 3)
 LOST_REASON = "Removed by the migration, no owner decision recorded"
@@ -246,3 +248,47 @@ def test_lost_access_beside_another_ticket(
     changes: dict[str, object], codes: tuple[CriticCode, ...]
 ) -> None:
     assert lost_codes(tickets=(ticket(**changes),)) == codes
+
+
+UNKNOWN = "Dropped while old groups were tidied away"
+UNREAD = grant("2026-08-20", UNKNOWN)
+
+
+@pytest.mark.parametrize(
+    ("who", "expected"),
+    [
+        (WhoDecided.OWNER, PastAccess.ENDED_BY_OWNER),
+        (WhoDecided.NOT_OWNER, PastAccess.LOST),
+        (WhoDecided.UNCLEAR, PastAccess.CANNOT_SAY),
+    ],
+)
+def test_past_access_takes_a_reading_for_a_reason_no_marker_matched(
+    who: WhoDecided, expected: PastAccess
+) -> None:
+    assert past_access((UNREAD,), "RES-1", CONFIG, who) is expected
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [(GONE, PastAccess.LOST), (grant("2026-08-20"), PastAccess.CANNOT_SAY)],
+)
+def test_past_access_a_reading_never_outweighs_the_markers_or_a_missing_reason(
+    given: Any, expected: PastAccess
+) -> None:
+    assert past_access((given,), "RES-1", CONFIG, WhoDecided.OWNER) is expected
+
+
+@pytest.mark.parametrize(
+    ("grants", "expected"),
+    [
+        ((UNREAD,), UNKNOWN),
+        ((GONE,), None),
+        ((), None),
+        ((grant("2026-08-20"),), None),
+        ((UNREAD, grant()), None),  # held today, so how an earlier grant ended settles nothing
+        ((grant("2026-03-01", UNKNOWN), GONE), None),
+    ],
+    ids=["unread", "read", "never-held", "no-reason", "held-today", "a-later-one-is-read"],
+)
+def test_unread_removal(grants: tuple[Any, ...], expected: str | None) -> None:
+    assert unread_removal(grants, "RES-1", CONFIG) == expected

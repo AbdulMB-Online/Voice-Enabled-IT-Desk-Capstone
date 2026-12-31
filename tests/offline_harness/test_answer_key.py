@@ -16,6 +16,7 @@ from deskagent.contracts import (
 from deskagent.domain.conversation.reply_question import ReplyQuestion, ReplyRead
 from deskagent.domain.conversation.step_question import StepQuestion, StepReply
 from deskagent.domain.critic.question import Answer, ReviewReply
+from deskagent.domain.removal import RemovalQuestion, RemovalReply, settled
 from deskagent.domain.triage.security_question import SecurityQuestion, SecurityReply, Suspicion
 from deskagent.domain.triage.symptom import (
     Likeness,
@@ -26,6 +27,7 @@ from deskagent.domain.triage.symptom import (
 )
 from deskagent.ports import ModelUnavailable
 from deskagent.ports.llm import ReplyT
+from evals.policy_set import wording
 from harness.answer_key import AnswerKey
 
 WORLD: dict[str, Any] = {
@@ -221,3 +223,24 @@ def test_answer_key_a_reply_means_what_the_generator_meant_by_it(said: str, mean
     read = asyncio.run(key.complete(context, ModelRole.CONVERSATION, "p", question, ReplyRead))
 
     assert read.answer == meaning
+
+
+@pytest.mark.parametrize(
+    ("reason", "answer"),
+    [
+        (wording.OWNER_REMOVED[0], "owner"),
+        (wording.NOT_OWNER_REMOVED[0], "not_owner"),
+        ("Words the generator never writes", "unclear"),
+    ],
+    ids=["owner", "not-owner", "unknown"],
+)
+def test_answer_key_a_removal_means_what_the_generator_meant_by_it(
+    reason: str, answer: str
+) -> None:
+    question = RemovalQuestion(reason=RedactedText(reason))
+    context = CallContext(call_id="CALL-1", client=Agent.TRIAGE)
+    key = AnswerKey(REPLIES_WORLD)
+
+    read = asyncio.run(key.complete(context, ModelRole.TRIAGE, "p", question, RemovalReply))
+
+    assert settled(read, reason) == answer

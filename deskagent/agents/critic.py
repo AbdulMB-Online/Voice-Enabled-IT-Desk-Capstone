@@ -1,8 +1,9 @@
 """The Critic: the independent review before every write (VOI-10).
 
 Code checks first, on records the Critic reads itself. Only then is a model asked, and only
-what needs judgement. A no from either is final, and with no model there is no verdict, so
-nothing is written.
+what needs judgement. The one earlier question is who decided a removal of access, when its
+reason is in words no marker has. A no from either is final, and with no model there is no
+verdict, so nothing is written.
 """
 
 from deskagent.agents.critic_evidence import Evidence, EvidenceReader
@@ -52,7 +53,7 @@ class Critic:
         self, ports: AgentPorts, llm: LLMPort, config: CriticConfig, book: PolicyBook
     ) -> None:
         self._approvals = ports.approvals
-        self._evidence = EvidenceReader(ports, config)
+        self._evidence = EvidenceReader(ports, llm, config)
         self._llm = llm
         self._config = config
         self._book = book

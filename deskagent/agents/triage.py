@@ -2,13 +2,15 @@
 
 It reads in stages through its own guarded ports and hands what it read to the pure decision
 functions in `deskagent.domain.triage`. A model only sorts a symptom into one of the listed
-codes, compares two descriptions that the codes cannot, or looks for a compromise the words
-missed. Article steps are never a model's: they are read from the article. Authority is checked
-on the ticket's routing record before the ticket is read, and anything doubtful is a handoff.
+codes, compares two descriptions that the codes cannot, says who decided a removal of access
+when no marker does, or looks for a compromise the words missed. Article steps are never a
+model's: they are read from the article. Authority is checked on the ticket's routing record
+before the ticket is read, and anything doubtful is a handoff.
 """
 
 from dataclasses import dataclass
 
+from deskagent.agents.removal_reader import who_decided
 from deskagent.contracts import (
     Article,
     ArticleStatus,
@@ -47,7 +49,9 @@ from deskagent.contracts import (
     Unresolved,
 )
 from deskagent.domain.authority import Authority, TicketRequester, for_ticket
+from deskagent.domain.removal import WhoDecided
 from deskagent.domain.triage.access_history import (
+    AccessHistory,
     History,
     classify_history,
     holds_only_other_levels,
@@ -173,6 +177,7 @@ class Triage:
         # One answer for the same words all call, so a later turn cannot change what was decided.
         self._codes: dict[str, str] = {}
         self._likeness: dict[tuple[str, str], Likeness] = {}
+        self._removals: dict[str, WhoDecided] = {}
         self._asked_more: set[int] = set()  # needs whose caller was asked what goes wrong
 
     async def urgent(
@@ -373,7 +378,9 @@ class Triage:
             return refused
         resource = await self._ports.catalog.resource(context, need.resource.value)
         entitlements = await self._ports.personal.entitlements(context, caller)
-        if self._history(entitlements, resource.resource_id) is History.LOST:
+        decided = await self._who_decided(context, entitlements, resource.resource_id)
+        history = self._history(entitlements, resource.resource_id, decided).history
+        if history is History.LOST:
             return await self._lost_access(context, facts, need, book, caller, resource, declined)
         tickets = await self._ports.tickets.tickets_for(context, caller)
         if self._may_be_a_follow_up(need) and find_open_request(
@@ -392,6 +399,7 @@ class Triage:
             deadline=need.deadline.value if need.deadline else None,
             call_date=facts.started_at.date(),
             declined=declined,
+            who_decided=decided,
         )
         return decide_access(case, book, self._config)
 
@@ -416,15 +424,35 @@ class Triage:
             caller, target, book, need.number, facts.revision, case_type
         )
 
-    def _history(self, entitlements: tuple[Entitlement, ...], resource_id: ResourceId) -> History:
-        found = classify_history(
+    def _history(
+        self,
+        entitlements: tuple[Entitlement, ...],
+        resource_id: ResourceId,
+        decided: WhoDecided = WhoDecided.UNCLEAR,
+    ) -> AccessHistory:
+        return classify_history(
             entitlements,
             resource_id,
             self._config.no_decision_markers,
             self._config.owner_decision_markers,
             self._config.job_markers,
+            decided,
         )
-        return found.history
+
+    async def _who_decided(
+        self, context: CallContext, entitlements: tuple[Entitlement, ...], resource_id: ResourceId
+    ) -> WhoDecided:
+        """Asks only about a reason no marker matched. With no model it stays unclear."""
+        reason = self._history(entitlements, resource_id).unread
+        if reason is None:
+            return WhoDecided.UNCLEAR
+        if reason not in self._removals:
+            try:
+                read = await who_decided(self._ports.llm, context, ModelRole.TRIAGE, reason)
+            except PortError:
+                return WhoDecided.UNCLEAR  # not kept, so it is asked again on the next facts
+            self._removals[reason] = read
+        return self._removals[reason]
 
     def _may_be_a_follow_up(self, need: Need) -> bool:
         """They named a workspace, but no level, and did not ask for access. When part of what they
@@ -548,7 +576,11 @@ class Triage:
             return _ask(*marks, Slot.RESOURCE if counted else Slot.SCOPE)
         if need.resource is not None and self._may_be_lost_access(need):
             entitlements = await self._ports.personal.entitlements(context, caller)
-            history = self._history(entitlements, need.resource.value)
+            history = self._history(entitlements, need.resource.value).history
+            if history is History.UNCLEAR and (counted or self._about_access(need)):
+                # Until then the answer to who decided it changes nothing.
+                decided = await self._who_decided(context, entitlements, need.resource.value)
+                history = self._history(entitlements, need.resource.value, decided).history
             if not shared and self._takes_a_request(need, history, entitlements):
                 if not counted and not self._about_access(need):  # it may be a shared fault
                     return _ask(*marks, Slot.SCOPE)

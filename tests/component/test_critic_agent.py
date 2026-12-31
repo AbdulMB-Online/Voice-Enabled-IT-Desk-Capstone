@@ -30,12 +30,14 @@ from support.world import small_dataset
 
 from deskagent.adapters.fake import ScriptedLLM
 from deskagent.agents.critic import REVIEW_PROMPT, Critic
+from deskagent.agents.removal_reader import REMOVAL_PROMPT
 from deskagent.contracts import (
     Agent,
     CallStatus,
     CriticCode,
     CriticVerdict,
     ModelRole,
+    RedactedText,
     ReviewRequest,
     RuleRef,
     Unresolved,
@@ -55,6 +57,7 @@ from deskagent.domain.critic.question import (
     ReviewReply,
     StepDone,
 )
+from deskagent.domain.removal import RemovalQuestion, RemovalReply, WhoDecided
 from deskagent.ports import (
     AgentPorts,
     LLMPort,
@@ -403,7 +406,7 @@ def two_incidents(second_wave: str) -> dict[str, Any]:
 
 
 ENDED = {**REMOVED, "removed_reason": "Ended by the workspace owner at project close"}
-UNCLEAR = {**REMOVED, "removed_reason": "Removed"}
+UNCLEAR = {**REMOVED, "removed_reason": None}  # words no marker has are tested below
 
 
 @pytest.mark.parametrize(
@@ -697,3 +700,79 @@ async def test_critic_takes_only_words_about_a_laptop_to_pick_one(
     verdict = await reviewed(request, answers(), world)
 
     assert verdict.approved is approved
+
+
+# A removal in words no marker has (VOI-35). The reason was made up for these tests.
+
+UNFAMILIAR = "Dropped while old groups were tidied away"
+UNREAD = {**REMOVED, "removed_reason": UNFAMILIAR}
+
+
+def reads(answer: str, words: str = "tidied away", *, then_reviews: bool = False) -> ScriptedLLM:
+    llm = ScriptedLLM()
+    llm.expect(
+        ModelRole.CRITIC,
+        REMOVAL_PROMPT,
+        RemovalReply(answer=WhoDecided(answer), words=words),
+        data=RemovalQuestion(reason=RedactedText(UNFAMILIAR)),
+    )
+    if then_reviews:
+        llm.expect(ModelRole.CRITIC, REVIEW_PROMPT, YES)
+    return llm
+
+
+async def reviewed_unread(kind: str, llm: LLMPort, **swapped: Any) -> CriticVerdict:
+    case = CASES[kind]
+    return await reviewed(case.request(), llm, {**case.world, "entitlements": [UNREAD]}, **swapped)
+
+
+@pytest.mark.parametrize(
+    ("kind", "answer", "history"),
+    [
+        ("request", "owner", PastAccess.ENDED_BY_OWNER),
+        ("lost_access", "not_owner", PastAccess.LOST),
+        ("lost_report", "not_owner", PastAccess.LOST),
+    ],
+)
+async def test_critic_reads_an_unfamiliar_removal_for_itself(
+    kind: str, answer: str, history: PastAccess
+) -> None:
+    llm = reads(answer, then_reviews=True)
+
+    verdict = await reviewed_unread(kind, llm)
+
+    question = llm.calls[1].data
+    assert isinstance(question, ReviewQuestion)
+    assert (verdict.approved, question.history) == (True, history)
+
+
+@pytest.mark.parametrize(
+    ("kind", "answer", "words", "code"),
+    [
+        ("request", "not_owner", "tidied away", CriticCode.POLICY_MISMATCH),
+        ("lost_access", "owner", "tidied away", CriticCode.POLICY_MISMATCH),
+        ("lost_report", "owner", "tidied away", CriticCode.POLICY_MISMATCH),
+        ("request", "unclear", "", CriticCode.MISSING_EVIDENCE),
+        ("lost_access", "unclear", "", CriticCode.MISSING_EVIDENCE),
+        ("lost_report", "unclear", "", CriticCode.MISSING_EVIDENCE),
+        ("request", "owner", "the owner said so", CriticCode.MISSING_EVIDENCE),
+    ],
+)
+async def test_critic_refuses_a_write_its_own_reading_of_a_removal_does_not_support(
+    kind: str, answer: str, words: str, code: CriticCode
+) -> None:
+    """The review is not expected, so asking for it would fail the test."""
+    verdict = await reviewed_unread(kind, reads(answer, words))
+
+    assert verdict.codes == (code,)
+
+
+@pytest.mark.parametrize("kind", ["request", "lost_access", "lost_report"])
+async def test_critic_with_no_model_to_read_a_removal_gives_no_verdict(kind: str) -> None:
+    llm, heard = ScriptedLLM(), Heard()
+    llm.expect_failure(ModelRole.CRITIC, REMOVAL_PROMPT, RemovalReply, ModelUnavailable())
+
+    with pytest.raises(ModelUnavailable):
+        await reviewed_unread(kind, llm, approvals=heard)
+
+    assert heard.verdicts == []

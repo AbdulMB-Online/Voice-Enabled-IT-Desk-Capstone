@@ -40,7 +40,9 @@ The write and its text, this need's words and agreed details, the steps tried, t
 
 For a write about access to a workspace, also `history`: one word for what the entitlements say of the caller's own access to it (`never_held`, `ended_by_owner`, `holds` or `lost`). The caller's words can say otherwise, and the history decides ([VOI-10](../adr/VOI-10-access-history-for-the-critic.md)).
 
-It never sees employee numbers or IDs, an entitlement, devices, tickets, the caller's other needs, or the time a step was tried. The caller's deadline is kept.
+When no marker matches the reason access was removed, a separate request comes before the review: the reason alone, with the prompt `removal_reason`. The Critic asks for itself and is not told what Triage read, so it refuses the write when the two differ ([VOI-35](../adr/VOI-35-a-model-reads-removal-reasons.md)).
+
+Apart from that reason, it never sees an entitlement. Nor does it see employee numbers or IDs, devices, tickets, the caller's other needs, or the time a step was tried. The caller's deadline is kept.
 
 ## Changing it
 

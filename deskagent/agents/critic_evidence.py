@@ -1,22 +1,26 @@
 """Reads the records behind a write for the Critic, and runs the code checks on them.
 
 It uses the Critic's own guarded ports. A record that cannot be read raises, so there is no
-verdict and nothing is written.
+verdict and nothing is written. A model is asked only who decided a removal whose reason no
+marker matches.
 """
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from deskagent.agents.removal_reader import who_decided
 from deskagent.contracts import (
     Article,
     CallContext,
     CallFacts,
     ComponentId,
     CriticCode,
+    Entitlement,
     Incident,
     IncidentAction,
     IncidentFilter,
     IncidentSummary,
+    ModelRole,
     Need,
     NoteAction,
     ReportAction,
@@ -34,6 +38,7 @@ from deskagent.domain.critic.access import (
     check_lost_report,
     check_request,
     past_access,
+    unread_removal,
 )
 from deskagent.domain.critic.case import WriteCase, agreed
 from deskagent.domain.critic.config import CriticConfig
@@ -45,7 +50,8 @@ from deskagent.domain.critic.problems import (
     check_report,
     open_on,
 )
-from deskagent.ports import AgentPorts
+from deskagent.domain.removal import WhoDecided
+from deskagent.ports import AgentPorts, LLMPort
 
 
 @dataclass(frozen=True)
@@ -67,8 +73,9 @@ def _laptop_words(request: ReviewRequest) -> str | None:
 
 
 class EvidenceReader:
-    def __init__(self, ports: AgentPorts, config: CriticConfig) -> None:
+    def __init__(self, ports: AgentPorts, llm: LLMPort, config: CriticConfig) -> None:
         self._ports = ports
+        self._llm = llm
         self._config = config
 
     async def read(
@@ -111,14 +118,16 @@ class EvidenceReader:
     ) -> Evidence:
         directory, personal = self._ports.directory, self._ports.personal
         resource = await self._ports.catalog.resource(context, ResourceId(action.subject_id))
+        entitlements = await personal.entitlements(context, action.requester_id)
         records = AccessRecords(
             resource=resource,
             owner=await directory.employee(context, resource.owner_id),
             requester=await directory.employee(context, action.requester_id),
-            entitlements=await personal.entitlements(context, action.requester_id),
+            entitlements=entitlements,
             tickets=await self._ports.tickets.tickets_for(context, action.requester_id),
+            who_decided=await self._who_decided(context, entitlements, resource.resource_id),
         )
-        past = past_access(records.entitlements, action.subject_id, self._config)
+        past = past_access(entitlements, resource.resource_id, self._config, records.who_decided)
         if case is WriteCase.REQUEST:
             codes = check_request(action, need, records, facts.started_at.date(), self._config)
             return Evidence(codes, resource.name, past=past)
@@ -151,11 +160,13 @@ class EvidenceReader:
         resource = await self._ports.catalog.resource(context, workspace)
         platform = await self._components(context, resource.service_id)
         found = open_on(await self._listed(context), platform, facts.started_at)
+        entitlements = await personal.entitlements(context, requester.employee_id)
         records = LossRecords(
             resource=resource,
             requester=requester,
-            entitlements=await personal.entitlements(context, requester.employee_id),
+            entitlements=entitlements,
             incidents=await self._in_full(context, found),
+            who_decided=await self._who_decided(context, entitlements, resource.resource_id),
         )
         codes = check_lost_report(action, need, records, self._config)
         if codes:
@@ -166,8 +177,17 @@ class EvidenceReader:
             incident=next(i for i in records.incidents if i.incident_ref == ref),
             others=tuple(i for i in records.incidents if i.incident_ref != ref),
             migration_wave=resource.migration_wave,
-            past=past_access(records.entitlements, resource.resource_id, self._config),
+            past=past_access(entitlements, resource.resource_id, self._config, records.who_decided),
         )
+
+    async def _who_decided(
+        self, context: CallContext, entitlements: tuple[Entitlement, ...], resource_id: ResourceId
+    ) -> WhoDecided:
+        """The Critic's own reading, never Triage's. With no model there is no verdict."""
+        reason = unread_removal(entitlements, resource_id, self._config)
+        if reason is None:
+            return WhoDecided.UNCLEAR
+        return await who_decided(self._llm, context, ModelRole.CRITIC, reason)
 
     async def _own_problem(
         self, context: CallContext, action: TicketAction, need: Need, request: ReviewRequest

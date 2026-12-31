@@ -24,6 +24,7 @@ from deskagent.contracts import (
     TicketStatus,
     TicketType,
 )
+from deskagent.domain.removal import WhoDecided
 from deskagent.domain.triage.access_history import AccessHistory, History, classify_history
 from deskagent.domain.triage.approver import choose_approver
 from deskagent.domain.triage.config import TriageConfig
@@ -46,6 +47,7 @@ class AccessCase(Contract):
     deadline: ClockTime | None
     call_date: date
     declined: bool
+    who_decided: WhoDecided = WhoDecided.UNCLEAR  # a removal, if a model had to read the reason
 
 
 def decide_access(case: AccessCase, book: PolicyBook, config: TriageConfig) -> Decision:
@@ -55,6 +57,7 @@ def decide_access(case: AccessCase, book: PolicyBook, config: TriageConfig) -> D
         config.no_decision_markers,
         config.owner_decision_markers,
         config.job_markers,
+        case.who_decided,
     )
     if _cannot_be_a_request(history, case.level):
         return _hand_off(case, book)

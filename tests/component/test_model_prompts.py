@@ -12,6 +12,7 @@ from support.models import CTX
 from deskagent.adapters.llm.prompt_book import PromptBook
 from deskagent.agents.conversation import REPLY_PROMPT
 from deskagent.agents.critic import REVIEW_PROMPT
+from deskagent.agents.removal_reader import REMOVAL_PROMPT
 from deskagent.agents.triage import COMPARE_PROMPT, COMPROMISE_PROMPT, SYMPTOM_PROMPT
 from deskagent.agents.trying_steps import STEP_PROMPT
 from deskagent.contracts import HeardText, ModelRole, RedactedText
@@ -27,6 +28,7 @@ from deskagent.domain.critic.question import (
     ReviewQuestion,
     ReviewReply,
 )
+from deskagent.domain.removal import RemovalQuestion, RemovalReply
 from deskagent.domain.triage.security_question import SecurityQuestion, SecurityReply
 from deskagent.domain.triage.symptom import (
     SameSymptomReply,
@@ -43,6 +45,7 @@ QUESTIONS: dict[str, Any] = {
     SYMPTOM_PROMPT: lambda text: (SymptomQuestion(text=text, codes=("other",)), SymptomReply),
     COMPARE_PROMPT: lambda text: (SymptomPair(caller=text, incident=text), SameSymptomReply),
     COMPROMISE_PROMPT: lambda text: (SecurityQuestion(text=text), SecurityReply),
+    REMOVAL_PROMPT: lambda text: (RemovalQuestion(reason=text), RemovalReply),
     STEP_PROMPT: lambda text: (StepQuestion(service="Mail", step=text, guesses=()), StepReply),
     REPLY_PROMPT: lambda text: (
         ReplyQuestion(question=text, said=((HeardText(text=text, confidence=1),),)),
@@ -51,6 +54,7 @@ QUESTIONS: dict[str, Any] = {
 }
 ANSWERS = {
     SYMPTOM_PROMPT: {"code": "other"},
+    REMOVAL_PROMPT: {"answer": "unclear", "words": ""},
     STEP_PROMPT: {"answer": "unclear"},
     REPLY_PROMPT: {"answer": "neither"},
 }

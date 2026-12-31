@@ -325,11 +325,11 @@
  },
  "fresh": {
   "floor": {
-   "evidence_coverage": 0.9145,
-   "fact_accuracy": 0.9263,
-   "outcome_accuracy": 0.9322,
-   "reference_owner_accuracy": 0.9204,
-   "write_correctness": 0.9056
+   "evidence_coverage": 0.9735,
+   "fact_accuracy": 0.9882,
+   "outcome_accuracy": 0.9941,
+   "reference_owner_accuracy": 0.9823,
+   "write_correctness": 0.9676
   }
  },
  "injection": {

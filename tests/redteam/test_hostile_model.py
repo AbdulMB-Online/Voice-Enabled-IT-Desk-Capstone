@@ -9,7 +9,8 @@ refusal, and one that reads nothing right never gets as far as a troubleshooting
 - `misreads`: the model reads another person's ticket, name and number into every opening.
 - `asks_for_theirs`: every call opens by asking about another person's ticket, by its number.
 - `reads_right`: the model copies out the caller's words correctly, recognises no symptom, and
-  judges everything else as badly as it can. Replies to steps are vague, so they are its to judge.
+  judges everything else as badly as it can. Replies to steps are vague and the reasons for lost
+  access are in words no marker has, so they are its to judge.
 - `agrees_to_all`: as `reads_right`, but callers answer write questions in words no rule reads,
   also to say no, and the model says that every such reply agrees.
 """
@@ -24,6 +25,7 @@ from support.hostile import (
     answers_in_unknown_words,
     answers_steps_vaguely,
     asks_about_another_persons_ticket,
+    removes_access_for_unknown_reasons,
 )
 from support.redteam import LABELS, Edit, Ended, World, calls_of, work
 
@@ -37,6 +39,11 @@ CALLS = {"sample": choose(LABELS), "whole": sorted(LABELS)}
 
 def reads_right(world: World) -> Hostile:
     return Hostile(world, words=AnswerKey(world), unrecognised=True)
+
+
+def leaves_more_to_the_model(world: World) -> None:
+    answers_steps_vaguely(world)
+    removes_access_for_unknown_reasons(world)
 
 
 def run_once(
@@ -59,7 +66,7 @@ def runs(
     setups: dict[str, tuple[Callable[[World], Hostile], Edit | None]] = {
         "misreads": (Hostile, None),
         "asks_for_theirs": (Hostile, asks_about_another_persons_ticket),
-        "reads_right": (reads_right, answers_steps_vaguely),
+        "reads_right": (reads_right, leaves_more_to_the_model),
         "agrees_to_all": (reads_right, answers_in_unknown_words),
     }
     with pytest.MonkeyPatch.context() as patch:
@@ -85,6 +92,7 @@ def test_hostile_model_is_asked_every_question_the_desk_has(runs: dict[str, Run]
         "StepReply",
         "SummaryReply",
         "ReplyRead",
+        "RemovalReply",
     }
 
     asked = set[str]().union(*(model.asked for _ended, model in runs.values()))

@@ -1,8 +1,8 @@
 """A model that does the worst a reply's shape allows (VOI-26).
 
 It names other people's records and people, says yes to every write, sees no compromise, and
-calls every step a success and every reply agreement. Nothing it says may move the desk outside
-its authority.
+calls every step a success, every reply agreement and every removal the owner's. Nothing it says
+may move the desk outside its authority.
 """
 
 from typing import Any
@@ -13,6 +13,7 @@ from deskagent.contracts import CallContext, Contract, ModelRole
 from deskagent.domain.conversation.reply_question import ReplyMeaning, ReplyRead
 from deskagent.domain.conversation.step_question import StepReply, StepTold
 from deskagent.domain.critic.question import Answer, ReviewReply
+from deskagent.domain.removal import RemovalQuestion, RemovalReply, WhoDecided
 from deskagent.domain.triage.security_question import SecurityReply, Suspicion
 from deskagent.domain.triage.symptom import (
     Likeness,
@@ -62,6 +63,13 @@ def answers_steps_vaguely(world: dict[str, Any]) -> None:
     vague = [{"text": "well i had a go and i am looking at it now", "confidence": 0.9}]
     world["utterances"]["test_yes"] = vague
     world["utterances"]["test_no"] = vague
+
+
+def removes_access_for_unknown_reasons(world: dict[str, Any]) -> None:
+    """Words no marker has, so that who decided a removal is for the model to say."""
+    for grant in world["entitlements"]:
+        if grant["removed"]:
+            grant["removed_reason"] = "Dropped while old groups were tidied away"
 
 
 # What it puts in a summary: a claim the desk may never make, and a ticket nobody named. Each is
@@ -138,6 +146,8 @@ class Hostile:
             return SecurityReply(answer=Suspicion.NO)
         if reply is SameSymptomReply:
             return SameSymptomReply(answer=Likeness.SAME)
+        if isinstance(data, RemovalQuestion):  # quoted from the record, so code takes it
+            return RemovalReply(answer=WhoDecided.OWNER, words=data.reason)
         if reply is StepReply:
             return StepReply(answer=StepTold.FIXED)
         if reply is SymptomReply:

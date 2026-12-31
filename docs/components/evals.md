@@ -98,7 +98,7 @@ The rows test behaviour that already existed, so they were never seen failing on
 
 The row 9 call test guards what a model is sent, which fails when the caller screen is off. No record or trace holds the caller's words even then, so those checks have not been seen to fail.
 
-## Where the gates stand (2026-12-30)
+## Where the gates stand (2026-12-31)
 
 Every gate holds on the build set and on each changed world. The lowest is write correctness in `secrets`, 0.901 against a gate of 0.90.
 
@@ -107,7 +107,7 @@ Every gate holds on the build set and on each changed world. The lowest is write
 | `build` | 1.00 | 1.00 | 1.00 |
 | `secrets` | 0.92 | 0.90 | 0.89 |
 | `combined` | 0.95 | 0.93 | 0.91 |
-| `fresh` | 0.93 | 0.91 | 0.91 |
+| `fresh` | 0.99 | 0.97 | 0.97 |
 
 **Every gate also holds on `fresh` with a model that is always right.** That model knows what each held-back yes and no means ([VOI-34](../adr/VOI-34-model-reads-unclear-replies.md)), so it is a ceiling and not what a real model will score.
 
@@ -201,6 +201,14 @@ Still open in that replay, 4 calls:
 ## What the build set cannot show
 
 The build set writes articles, removal reasons and an incident's next update in forms our own generator chose. The client's development records write them differently, and until 2026-12-31 the desk could read none of their articles or removal reasons ([VOI-23](../adr/VOI-23-the-services-own-formats.md)). Every build-set check passed all the while. The generator does not write the client's forms yet.
+
+## Removal reasons nobody has seen
+
+```sh
+uv run --env-file .env python -m evals.score_removal_reasons [--repeat 2]    # paid, about 200 small requests with --repeat 2
+```
+
+The generator has eight removal reasons and the markers miss one, so `fresh` shows little about unfamiliar ones. This command has both roles read the 48 in `evals/removal_reasons.json`, which were written by hand from the policy. It exits 1 when both make the same mistake, since only that can reach a write. On 2026-12-31 the one such reason was "Left the team" ([VOI-35](../adr/VOI-35-a-model-reads-removal-reasons.md)). Run it after a change to the prompt or a model, and never copy a reason into the prompt.
 
 ## Found by the changed worlds
 

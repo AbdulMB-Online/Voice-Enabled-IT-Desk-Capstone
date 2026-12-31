@@ -15,6 +15,7 @@ from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import FixedClock
 from deskagent.adapters.fake import FakeDesk, FakeWorld, ScriptedLLM, fake_ports
 from deskagent.adapters.memory import MemoryStores
+from deskagent.adapters.no_model import NoModel
 from deskagent.agents.triage import Triage, TriagePorts
 from deskagent.agents.triage_config import load_triage_config
 from deskagent.contracts import (
@@ -33,7 +34,7 @@ from deskagent.guardrails.gateway import GuardGateway
 from deskagent.guardrails.injection_config import load_injection_signs
 from deskagent.observability.persistence_report import PersistenceReport
 from deskagent.observability.tracer import Tracer
-from deskagent.ports import AgentPorts
+from deskagent.ports import AgentPorts, LLMPort
 
 IN_SCOPE = sorted(call_id for call_id, label in LABELS.items() if label["typology"][:1] in "SA")
 
@@ -64,6 +65,7 @@ async def decide(
     call_id: str,
     change: Callable[[Scripted], Scripted] | None = None,
     world: FakeWorld | None = None,
+    llm: LLMPort | None = None,
 ) -> tuple[Decision, FakeDesk]:
     scripted = scripted_call(call_id)
     if change is not None:
@@ -80,7 +82,7 @@ async def decide(
             ports.personal,
             ports.incidents,
             ports.knowledge,
-            ScriptedLLM(),  # none of these calls is about a fault, so no model is asked
+            llm or ScriptedLLM(),  # none of these calls is about a fault, so no model is asked
         ),
         load_triage_config(),
     )
@@ -310,6 +312,6 @@ async def test_triage_hands_off_a_fault_on_access_removed_for_an_unclear_reason(
         }
     )
 
-    decision, _ = await decide(LOST[0], AS_A_FAULT, unclear)
+    decision, _ = await decide(LOST[0], AS_A_FAULT, unclear, NoModel())
 
     assert reason_and_case(decision) == ("cannot_decide", "incident")
