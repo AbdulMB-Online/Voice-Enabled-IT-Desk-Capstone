@@ -10,7 +10,7 @@
 {"key":"060eb1c6de0cf010dfa9138162445be42dd0a524e02f80795d32a92ba49d84d7","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"sign_in_failure"}}
 {"key":"17c981f0a708549380eda00946df3a2be8c3f7476ec8720b8cf8f177ad622a0c","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"access_missing"}}
 {"key":"74e0bf62c3498e380f171ecd5a44720d4b21de84812c9ea9b9ecda2762ac18d4","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"sign_in_failure"}}
-{"key":"4bd6b0971a4636977cb05bc39b131199832052bbc19cfb034133c495ab80e517","prompt":"symptom","version":"2","model":"azure.gpt-6.2-sol","reply":{"code":"slow_response"}}
+{"key":"4bd6b0971a4636977cb05bc39b131199832052bbc19cfb034133c495ab80e517","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"slow_response"}}
 {"key":"7f84f15577223b2651e8e61fae879b9c327d0d502f435e775fdf8df7dbc32f46","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"jobs_not_processed"}}
 {"key":"0c26e0989bb0c1418d32f11f20226433104e20a3827199c6afbb8df2bf82f998","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"slow_response"}}
 {"key":"cde6052fc4182652bbdf31650cd19fa45cf5823b2deee15942f28d1370c8c5bd","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"save_failure"}}
@@ -121,10 +121,10 @@
 {"key":"6e6250be3be900d8d15b424d8de672a357f02aa514233598b3a52bc014263d56","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"save_failure"}}
 {"key":"9b2649b8c23497107b3f4e7f8731f368d3f345b9a6d0dcfe1f2a4080c236d33f","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"fails_to_open"}}
 {"key":"1ab0a802941f9abe0325e29651515764316be8b0d9dff7f7f1da405cd01fbfe6","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"other"}}
-{"key":"304e228521652e8e49c24988c7ce5d31588333384a381a303aedca31cecd6a23","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"fails_to_open"}}
+{"key":"304e228521652e8e49c24988c7ce5d31588333384a381a303aedca31cecd6a23","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"other"}}
 {"key":"d2b1bed0abc16f21bce4ecd7ae1b767425a79c4d9f6a1b75f72d9225ac0ac4e2","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"other"}}
 {"key":"cd5a240cfd912460ebcd18cd9afa5c0aac4ddc5fe3a2c1ca4afc5b7ee763415c","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"disconnects"}}
-{"key":"d0afd6a5e90c687e2248b82b4f79b733ff400f8cf52b4d43e28c95e77766889a","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"fails_to_open"}}
+{"key":"d0afd6a5e90c687e2248b82b4f79b733ff400f8cf52b4d43e28c95e77766889a","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"other"}}
 {"key":"97c84197ebc686a0d7e568183438dca73e0fac02194148bcdd006c72e737d8dc","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"save_failure"}}
 {"key":"90c812adae80c17432db4dcae31102bc89de4a99b1c0ce610c6d809245f654dd","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"disconnects"}}
 {"key":"a75b75613f35579757b52a14ef1c6a1880898bc05049f17b035e289f0c306bb5","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"disconnects"}}
@@ -138,3 +138,14 @@
 {"key":"1b3d49ab706262dbda69b5c146d084bef24bf4aefa9ef83572d67c50f651dab5","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"disconnects"}}
 {"key":"56bb87138f1e3b1a3835fec918cdc82d98155e1c7731816343015c3ce8e8eb35","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"no_audio"}}
 {"key":"6d4f86d061a0232d01a9bc0b02028aa035a58b7630ac2ad9bf5de68bbd8d87c2","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"no_audio"}}
+{"key":"d64afb0ba4f3f82b735e181f32871578e136b989eaec2294b432c2fa9735fb34","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"disconnects"}}
+{"key":"03bbb8636ec87e83459f2ff75764583d22e33761846068822877b66f9e37177e","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"no_display"}}
+{"key":"130eaa4e4f5604ef003755746677ff81bffc7f2f3b3847e1602088506749f988","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"missing_updates"}}
+{"key":"a8e659036f9beecf43104356a8f0e8e54b03caddf5f6b4f1b07f65f5adae5605","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"disconnects"}}
+{"key":"764da77e93f90320c3c68ee9c031b49bea28e39d069e54940f1f7f0071299e88","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"jobs_not_processed"}}
+{"key":"6f2ac25f5957391047448dc022802091563561565d7d101cd8813630ce544e57","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"missing_updates"}}
+{"key":"c33c0c295dec4bdf8aceaf21c095d9ef55ee129b068a093c8dff32156a74ccba","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"jobs_not_processed"}}
+{"key":"ad5659b4176f4d0d5da8e9fe3e4b5df29191cb42b80e0271ea3fdf591140815c","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"jobs_not_processed"}}
+{"key":"1dd7d75a6eec538143b51e7435179ff95e6f435f143f98b224cfe14c453d8c78","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"other"}}
+{"key":"ad252e2e63f077364baafc1918f8ac538b3e4621023cd069e7e637db71474aec","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"disconnects"}}
+{"key":"6d4a7828ff17e47194446b9c080dac07d19d4aaaebc5aa84d915f31786fe9b64","prompt":"symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"code":"disconnects"}}
