@@ -9,7 +9,8 @@ _WAVE = re.compile(r"\bwaves?\b", re.IGNORECASE)
 _NUMBERS = re.compile(r"\s+(\d+(?:\s*,\s*\d+)*\s*,?\s*(?:and|&)\s+\d+|\d+)")
 # Says the list has no end.
 _OPEN_ENDED = re.compile(
-    r"\s*(?:\+|(?:onwards?|upwards?|(?:and|or)\s+(?:later|above|after|higher|earlier|before|below))\b)",
+    r"\s*(?:\+|(?:onwards?|upwards?"
+    r"|(?:and|or)\s+(?:later|above|after|higher|earlier|before|below|beyond))\b)",
     re.IGNORECASE,
 )
 # A range word ahead of the wave, in the same clause, takes in waves that are not named.
@@ -19,13 +20,23 @@ _RANGE_BEFORE = re.compile(
     r"(?:\s+[\w-]+){0,4}?\s+waves?\b",
     re.IGNORECASE,
 )
-# Only punctuation or the end shows that the list is over: words after a number may add more
-# waves ("wave 3 and beyond"), clear one, or make it a count ("wave 2 and 12 members").
+# Punctuation or the end shows that the list is over.
 _LIST_ENDS = re.compile(r"\s*(?:[.,:;!?()\u2013\u2014-]|$)")
+# After one number, a word that may carry the list on: "wave 2 and the fifth", "2 as well as 5".
+# Any other word says what happened to that wave: "wave 4 lost access".
+_CARRIES_ON = re.compile(
+    r"\s+(?:and|or|plus|to|through|thru|as|along|then|also|with|&)(?:\b|(?=\s))", re.IGNORECASE
+)
 _SENTENCE_END = re.compile(r"[.!?;]+")
-# A sentence that leaves a wave out must not be read as covering it.
+# A sentence that leaves a wave out must not be read as covering it. What went wrong is often
+# said with a "not" as well ("memberships not carried over"), and that leaves none out. So only
+# words that clear a wave count, and a "not" that comes just before the wave.
 _LEFT_OUT = re.compile(
-    r"\b(?:not|no|never|except|excluding|excluded|unaffected|without|other than)\b|n't\b",
+    r"\b(?:except|excluding|excluded|unaffected|other\s+than|apart\s+from|no\s+impact)\b"
+    r"|(?:\b(?:not|never)|n't)\s+(?:(?:been|being|be|yet|in)\s+){0,2}"
+    r"(?:affected|impacted|included|involved|covered|scope|part)\b"
+    r"|\b(?:is|are|was|were)\s+(?:fine|ok|okay|normal)\b"
+    r"|(?:\b(?:not|no|never)|n't)(?:\s+[\w-]+){0,3}?\s+waves?\b",
     re.IGNORECASE,
 )
 # A number in figures or in words, as a count or a place in a list.
@@ -54,7 +65,10 @@ def waves_named(text: str) -> frozenset[int] | None:
         if listed is None or _OPEN_ENDED.match(text, listed.end()):
             return None
         if not _LIST_ENDS.match(text, listed.end()):
-            return None
+            # Words follow. After several numbers the last may be a count ("2 and 12 members").
+            several = len(re.findall(r"\d+", listed[1])) > 1
+            if several or _CARRIES_ON.match(text, listed.end()):
+                return None
         if end is not None:
             outside.append(text[end : mention.start()])
         end = listed.end()

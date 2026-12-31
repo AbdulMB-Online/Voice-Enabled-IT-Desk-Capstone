@@ -1,12 +1,15 @@
 """The values Triage's decisions depend on come from a file and are checked at startup."""
 
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
 from support.triage import CONFIG
 
 from deskagent.agents.triage_config import DEFAULT_FILE, TriageConfigError, load_triage_config
+from deskagent.contracts import AccessLevel, EmployeeId, Entitlement, ResourceId
+from deskagent.domain.triage.access_history import History, classify_history
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -104,3 +107,40 @@ def test_load_triage_config_error_does_not_echo_the_file(tmp_path: Path) -> None
         load_triage_config(write(tmp_path, json.dumps({**GOOD, "access_group": ""})))
 
     assert "GRP" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("reason", "history"),
+    [
+        ("Removed by the workspace owner at project close", History.OWNER_REMOVED),
+        ("Removed by workspace owner when the work ended", History.OWNER_REMOVED),
+        ("Owner removed the member when the work ended", History.OWNER_REMOVED),
+        ("Missing after the cutover; no owner decision recorded", History.LOST),
+        ("Removed by a nightly cleanup job", History.LOST),
+        ("Dropped in a directory resync", History.LOST),
+        ("Owner removed the member; no owner decision recorded", History.LOST),
+        ("Cleared by a script", History.UNCLEAR),
+    ],
+)
+def test_shipped_markers_read_the_ways_the_service_words_a_removal(
+    reason: str, history: History
+) -> None:
+    """The service's documents fix no wording. One the file does not know stays unclear."""
+    shipped = load_triage_config()
+    removed = Entitlement(
+        employee_id=EmployeeId("EMP-1"),
+        resource_id=ResourceId("RES-1"),
+        level=AccessLevel.READ_ONLY,
+        granted=date(2026, 1, 1),
+        removed=date(2026, 5, 1),
+        removed_reason=reason,
+    )
+
+    found = classify_history(
+        (removed,),
+        ResourceId("RES-1"),
+        shipped.no_decision_markers,
+        shipped.owner_decision_markers,
+    )
+
+    assert found.history is history

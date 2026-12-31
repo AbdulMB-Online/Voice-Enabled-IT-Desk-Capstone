@@ -236,6 +236,34 @@ async def test_self_help_symptom_that_is_not_part_of_the_statement_is_sorted_alo
     assert llm.sorted[0] == "it will not save"
 
 
+TITLED = (
+    "# Project Workspaces refuse changes\n"
+    "Applies to: laptops already moved to the Harbor build.\n"
+    "On the Harbor build, the setting is under Accounts.\n"
+    "1. Reset the cache.\n2. Sign in again.\n"
+)
+
+
+async def test_self_help_article_with_its_symptom_as_the_title_asks_for_its_first_step() -> None:
+    """No "Symptom:" line and no "Steps:" heading: the title says what it is for."""
+    decision = await decide(world(article(title="Project Workspaces refuse changes", text=TITLED)))
+
+    assert isinstance(decision, NeedMore) and decision.wanted == StepWanted(
+        article_id="KB-1", step=1
+    )
+
+
+async def test_self_help_article_with_no_steps_is_not_one_to_try() -> None:
+    """An article that explains a policy has no condition line, and must not stop the search."""
+    explainer = article("KB-9", title="Asking for a workspace", text="# Asking\nGo to its owner.\n")
+
+    decision = await decide(world(article(), explainer))
+
+    assert isinstance(decision, NeedMore) and decision.wanted == StepWanted(
+        article_id="KB-1", step=1
+    )
+
+
 async def test_self_help_one_fitting_article_asks_for_its_first_step() -> None:
     decision = await decide(world())
 
@@ -274,17 +302,10 @@ async def test_self_help_no_current_article_for_the_laptop_opens_a_ticket(
     assert (decision.outcome, decision.write.article_id) == (Outcome.ROUTE_SPECIALIST, None)
 
 
-@pytest.mark.parametrize(
-    "articles",
-    [
-        (article("KB-1"), article("KB-2")),
-        (article(text="Applies to: laptops on the Harbor image.\nSteps:\n1. No.\n"),),
-    ],
-)
-async def test_self_help_article_that_cannot_be_picked_hands_off(
-    articles: tuple[dict[str, Any], ...],
-) -> None:
-    decision = await decide(world(*articles))
+async def test_self_help_two_articles_for_the_symptom_hand_off() -> None:
+    """An article with no symptom line is no longer one of these: its title says what it is
+    for (VOI-23, the service's own formats)."""
+    decision = await decide(world(article("KB-1"), article("KB-2")))
 
     assert reason(decision) is HandoffReason.CANNOT_DECIDE
 

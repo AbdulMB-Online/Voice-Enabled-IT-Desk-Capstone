@@ -19,7 +19,7 @@ from deskagent.domain.conversation.reply_question import (
 )
 from deskagent.domain.conversation.step_question import StepQuestion, StepReply, StepTold
 from deskagent.domain.critic.question import Answer, ReviewReply
-from deskagent.domain.triage.articles import steps_of, symptom_of
+from deskagent.domain.triage.articles import describes, steps_of
 from deskagent.domain.triage.security_question import (
     SecurityQuestion,
     SecurityReply,
@@ -77,7 +77,7 @@ class AnswerKey:
             f"{each['title']}. {each['summary']}": CODES[each["_symptom"]]
             for each in world["incidents"].values()
         } | {
-            f"{each['title']}. {symptom_of(each['text'])}": CODES[each["_symptom"]]
+            describes(each["title"], each["text"]): CODES[each["_symptom"]]
             for each in world["articles"].values()
         }
 

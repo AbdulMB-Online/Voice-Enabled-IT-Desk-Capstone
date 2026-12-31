@@ -196,6 +196,10 @@ Still open in that replay, 4 calls:
 - **The Critic is unsure that the article fits,** five times in five: `CALL-B101`. "No paper ever comes out" beside an article about jobs held in the queue.
 - The three pinned M21 calls, which fail only the case type.
 
+## What the build set cannot show
+
+The build set writes articles, removal reasons and an incident's next update in forms our own generator chose. The client's development records write them differently, and until 2026-12-31 the desk could read none of their articles or removal reasons ([VOI-23](../adr/VOI-23-the-services-own-formats.md)). Every build-set check passed all the while. The generator does not write the client's forms yet.
+
 ## Found by the changed worlds
 
 All failing closed:

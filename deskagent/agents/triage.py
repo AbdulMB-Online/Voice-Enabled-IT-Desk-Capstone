@@ -52,7 +52,7 @@ from deskagent.domain.triage.access_history import (
     classify_history,
     holds_only_other_levels,
 )
-from deskagent.domain.triage.articles import applies_to, symptom_of
+from deskagent.domain.triage.articles import applies_to, describes, gives_steps
 from deskagent.domain.triage.authority_handoff import refuse_request_for_other, refuse_ticket
 from deskagent.domain.triage.classify import NeedKind, classify_need, mentions
 from deskagent.domain.triage.config import TriageConfig
@@ -658,6 +658,7 @@ class Triage:
         listed = await self._ports.knowledge.articles(context, service.service_id)
         current = [found for found in listed if found.status is ArticleStatus.CURRENT]
         read = [await self._ports.knowledge.article(context, found.kb_id) for found in current]
+        read = [found for found in read if gives_steps(found.text)]  # others give nothing to try
         covers = [(found, applies_to(found.text, device)) for found in read]
         if any(fit is None for _, fit in covers):  # it could be the one, so no other is picked
             return Verdict.CANNOT_TELL
@@ -667,10 +668,7 @@ class Triage:
         caller_code = await self._code(context, symptom)
         answers: list[tuple[Article, Likeness]] = []
         for found in fits:
-            said = symptom_of(found.text)
-            if said is None:  # it could be the one, so no other is picked
-                return Verdict.CANNOT_TELL
-            text = RedactedText(f"{found.title}. {said}")  # never the whole article
+            text = RedactedText(describes(found.title, found.text))  # never the whole article
             answer = compare_codes(caller_code, await self._code(context, text))
             if answer is None:
                 answer = await self._compare(context, symptom, text)

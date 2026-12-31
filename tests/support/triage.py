@@ -22,10 +22,21 @@ CALL_DATE = date(2026, 11, 9)
 CONFIG = TriageConfig(
     open_states=frozenset({"pending_owner", "in_fulfillment", "open"}),
     no_decision_markers=frozenset(
-        {"no owner decision recorded", "without a decision by the owner"}
+        {
+            "no owner decision recorded",
+            "without a decision by the owner",
+            "cleanup job",
+            "directory resync",
+        }
     ),
     owner_decision_markers=frozenset(
-        {"removed by the workspace owner", "removed by the owner", "ended by the workspace owner"}
+        {
+            "removed by the workspace owner",
+            "removed by workspace owner",
+            "removed by the owner",
+            "owner removed",
+            "ended by the workspace owner",
+        }
     ),
     status_words=frozenset({"status", "check"}),
     access_words=frozenset({"access", "into"}),

@@ -42,3 +42,5 @@ One example of each, apart from the stores, traces, agent requests and run files
 ## Changing a contract
 
 Agree it with everyone affected, change the model, its example and its tests in a small pull request of its own.
+
+**Service records.** `Incident.next_update` is a date and time or a time of day: the service's documents do not say which, and both are seen ([VOI-23](../adr/VOI-23-the-services-own-formats.md)).
