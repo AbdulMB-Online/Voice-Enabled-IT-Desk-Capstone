@@ -59,6 +59,17 @@ class CannotPlace:
         return reply.model_validate(SymptomReply(code=code))
 
 
+class Listening:
+    """A model that reads everything as a save error, and keeps what it was asked to sort."""
+
+    def __init__(self) -> None:
+        self.sorted: list[str] = []
+
+    async def complete(self, context, role: ModelRole, prompt, data, reply: type[ReplyT]) -> ReplyT:
+        self.sorted.append(data.text)
+        return reply.model_validate(SymptomReply(code="save_failure"))
+
+
 class Down:
     async def complete(self, context, role: ModelRole, prompt, data, reply: type[ReplyT]) -> ReplyT:
         raise ModelUnavailable
@@ -195,6 +206,34 @@ async def test_self_help_the_same_words_after_asking_what_goes_wrong_hand_off() 
     decision = await decide(world(), triage=triage)
 
     assert reason(decision) is HandoffReason.CANNOT_DECIDE
+
+
+def described(statement: str, symptom: str) -> CallFacts:
+    """A need whose symptom is these words, said in this sentence."""
+    given = facts()
+    need = given.needs[0].model_dump(mode="json") | {"statement": statement}
+    need["symptom"] = need["symptom"] | {"value": symptom}
+    return CallFacts.model_validate(given.model_dump(mode="json") | {"needs": [need]})
+
+
+async def test_self_help_symptom_is_sorted_in_the_sentence_it_was_said_in() -> None:
+    """Words copied out of a sentence can lose what they are about."""
+    llm = Listening()
+
+    await decide(
+        world(), described("everything i send just stays there", "just stays there"), llm=llm
+    )
+
+    assert llm.sorted[0] == "everything i send just stays there"
+
+
+async def test_self_help_symptom_that_is_not_part_of_the_statement_is_sorted_alone() -> None:
+    """As when the caller was asked what goes wrong: the answer is not in what they first said."""
+    llm = Listening()
+
+    await decide(world(), described("something is broken", "it will not save"), llm=llm)
+
+    assert llm.sorted[0] == "it will not save"
 
 
 async def test_self_help_one_fitting_article_asks_for_its_first_step() -> None:

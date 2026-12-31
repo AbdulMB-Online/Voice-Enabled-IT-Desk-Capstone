@@ -62,7 +62,8 @@ class OpeningModel:
             statement = data.guesses[0].text
             words = CallerWords.model_validate({"needs": [{"statement": statement, **said}]})
             return reply.model_validate(words.model_dump())
-        if isinstance(data, SymptomQuestion) and data.text == said.get("symptom"):
+        # Triage sorts the sentence the symptom was said in, not only the words copied out.
+        if isinstance(data, SymptomQuestion) and said.get("symptom", data.text + "?") in data.text:
             data = data.model_copy(update={"text": CALLER_SAID})
         if isinstance(data, SymptomPair):
             data = data.model_copy(update={"caller": CALLER_SAID})

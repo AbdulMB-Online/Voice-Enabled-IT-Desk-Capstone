@@ -563,7 +563,7 @@ class Triage:
             return _ask(*marks, Slot.LOCATION)
         service = await self._ports.catalog.service(context, need.service.value)
         site_id = facts.location.value.site_id
-        match = await self._match(context, facts, need.number, service, site_id, need.symptom.value)
+        match = await self._match(context, facts, need.number, service, site_id, _described(need))
         if match is Verdict.SAYS_TOO_LITTLE:
             return _ask(*marks, Slot.SYMPTOM)
         if match is Verdict.CANNOT_TELL:
@@ -637,7 +637,7 @@ class Triage:
             if len(devices) > 1 and unagreed and not words_given:
                 return _ask(*marks, Slot.DEVICE)
             return cannot_decide(book, CaseType.INCIDENT, *marks)
-        article = await self._article(context, need.number, service, device, need.symptom.value)
+        article = await self._article(context, need.number, service, device, _described(need))
         if article is Verdict.SAYS_TOO_LITTLE:
             return _ask(*marks, Slot.SYMPTOM)
         if article is Verdict.CANNOT_TELL:
@@ -780,6 +780,18 @@ def _laptop(
     if unresolved is None or unresolved.slot is not Slot.DEVICE:
         return None
     return named_device(unresolved.said, devices)
+
+
+def _described(need: Need) -> RedactedText:
+    """What goes wrong, as it is sorted and compared.
+
+    The words a model copies out of a sentence can lose what they are about: "just stays
+    waiting". So the caller's whole sentence is used when the words are part of it. An answer
+    to "what goes wrong" is not, and stands alone.
+    """
+    assert need.symptom is not None  # asked for before any comparison
+    said = need.symptom.value
+    return need.statement if said in need.statement else said
 
 
 def _need(facts: CallFacts, number: Count) -> Need:
