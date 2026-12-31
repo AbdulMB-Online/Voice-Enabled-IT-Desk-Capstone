@@ -97,3 +97,16 @@ notifier:  # the email about a new incident: docs/components/notifier.md
     connect_timeout_seconds: 5
     read_timeout_seconds: 10
     history_pages: 10
+phoenix:  # traces shown in a local Arize Phoenix: docs/components/phoenix.md
+  enabled: false
+  url: http://127.0.0.1:6006  # this machine only: any other address is refused
+  model_text: true  # what each model was sent and answered. Phoenix only, never the run folder
+  timeout_seconds: 2
+  batch_spans: 200
+  waiting_spans: 20000
+  finish_seconds: 10
+  breaker:
+    failures_in_a_row: 3
+    window: 10
+    failure_rate: 0.5
+    open_seconds: 30

@@ -7,6 +7,7 @@ that names the setting and never shows its value.
 import os
 from collections.abc import Iterator, Mapping
 from enum import StrEnum
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self, TypeVar, get_args, get_origin
 
@@ -392,6 +393,37 @@ class NotifierSettings(Section):
     clicksend: ClickSendSettings
 
 
+class PhoenixSettings(Section):
+    """Traces shown in an Arize Phoenix on this machine. It never delays a call or stops a run."""
+
+    enabled: bool  # off: nothing is sent, and no Phoenix needs to be running
+    url: HttpUrl  # on this machine only, whatever sets it: docs/adr/phoenix-traces.md
+    model_text: bool  # on: Phoenix is also shown what each model was sent and answered
+    timeout_seconds: PositiveFloat  # for one request, which is never sent again
+    batch_spans: PositiveInt  # the most in one request
+    waiting_spans: PositiveInt  # the most that wait to be sent. Any more are dropped
+    finish_seconds: PositiveFloat  # for what still waits when the calls are done
+    breaker: BreakerRules
+
+    @field_validator("url")
+    @classmethod
+    def _on_this_machine(cls, url: HttpUrl) -> HttpUrl:
+        if url.username or url.password:
+            raise ValueError("must not contain a username or password")
+        if not _is_this_machine(url.host or ""):
+            raise ValueError("must be on this machine, such as http://127.0.0.1:6006")
+        return url
+
+
+def _is_this_machine(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix=PREFIX,
@@ -412,6 +444,7 @@ class Settings(BaseSettings):
     bedrock: BedrockSettings
     voice: VoiceSettings
     notifier: NotifierSettings
+    phoenix: PhoenixSettings
 
     @model_validator(mode="after")
     def _every_model_can_be_reached(self) -> Self:

@@ -110,6 +110,19 @@ notifier:
     connect_timeout_seconds: 5
     read_timeout_seconds: 10
     history_pages: 10
+phoenix:
+  enabled: false
+  url: http://127.0.0.1:6006
+  model_text: true
+  timeout_seconds: 2
+  batch_spans: 200
+  waiting_spans: 20000
+  finish_seconds: 10
+  breaker:
+    failures_in_a_row: 3
+    window: 10
+    failure_rate: 0.5
+    open_seconds: 30
 """
 
 
