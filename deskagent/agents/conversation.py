@@ -70,6 +70,7 @@ _ANY_TROUBLE = frozenset(
 )
 _DEVICE = frozenset({"laptop", "computer", "machine", "pc", "desktop"})
 _SOMETHING_ELSE = frozenset({"access", "service", "workspace"})  # filler, except in a problem
+_BEFORE_A_NAME = frozenset({"the", "our", "its", "about"})  # they say nothing of what is wanted
 _SAME_LETTERS = 4  # "freezes" and "freezing"
 _BROKEN = frozenset({"broken", "down"})
 _CIRCUMSTANCE = frozenset({"when", "whenever", "while", "if", "after"})
@@ -262,7 +263,24 @@ class Conversation:
             by = await self._read_words(context, Slot.DEADLINE, whole.statement, guesses)
             if by is not None and by.values:
                 facts = self._record(facts, Slot.DEADLINE, by, 0, number)
+        facts = await self._with_a_service_named_alone(context, facts, guesses)
         return Understood(revised(first, facts), Answer.RECORDED, degraded=words is None)
+
+    async def _with_a_service_named_alone(
+        self, context: CallContext, facts: CallFacts, guesses: tuple[HeardText, ...]
+    ) -> CallFacts:
+        """ "Hello, the vpn": one word of a service's name and nothing else names that service,
+        as it does in an answer to "which service is it". It is only heard, so the whole name
+        is read back before anything uses it. An opening that says more is left as it is."""
+        if len(facts.needs) != 1 or _has_a_detail(facts.needs[0]):
+            return facts
+        # Not the name search's filler: "need", "access" and "withheld" are in it.
+        ordinary = self._settings.reply_words - self._settings.names.filler_words
+        nothing = ordinary | _BEFORE_A_NAME
+        reading = await self._reader.service_named_alone(context, guesses, nothing)
+        if reading is None:
+            return facts
+        return self._record(facts, Slot.SERVICE, reading, 0, facts.needs[0].number)
 
     async def hear(
         self,
@@ -694,6 +712,11 @@ def _with_the_same_ticket(
         (need for need in needs if need.ticket_ref is not None and need.ticket_ref.value in named),
         None,
     )
+
+
+def _has_a_detail(need: Need) -> bool:
+    details = need.model_dump(exclude={"number", "statement"})
+    return any(value is not None for value in details.values())
 
 
 def _best(guesses: Sequence[HeardText]) -> RedactedText:

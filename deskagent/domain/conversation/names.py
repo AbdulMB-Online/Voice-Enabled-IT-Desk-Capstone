@@ -5,7 +5,7 @@ has to agree to it before anything uses it.
 """
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from itertools import pairwise
@@ -129,6 +129,15 @@ def named_by_one_word(
             if known is None or guess.confidence > known.score:
                 meant[holders[0].key] = Match(holders[0].key, holders[0].name, guess.confidence)
     return tuple(meant.values()) if len(meant) == 1 else ()
+
+
+def says_only(
+    guesses: Sequence[HeardText], used: Collection[str], nothing: Collection[str]
+) -> bool:
+    """Whether every guess holds some of the words used and, besides them, only words that
+    say nothing: "um hello the vpn" says only "vpn"."""
+    spoken = [set(words(guess.text)) for guess in guesses]
+    return bool(spoken) and all(said & set(used) and said <= {*used, *nothing} for said in spoken)
 
 
 def sharing_a_word(

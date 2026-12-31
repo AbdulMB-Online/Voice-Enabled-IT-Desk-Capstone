@@ -20,6 +20,7 @@ from deskagent.agents.conversation import Answer
 from deskagent.agents.conversation_config import load_settings
 from deskagent.contracts import (
     CallFacts,
+    Detail,
     HeardKeypad,
     HeardReply,
     Location,
@@ -243,6 +244,49 @@ async def test_conversation_opening_model_finds_no_need_keeps_the_callers_words(
     facts = (await conversation(model_says()).open(CONTEXT, opening(ACCESS))).facts
 
     assert [each.statement for each in facts.needs] == [ACCESS]
+
+
+# "Staff Mail" is the only service with "mail" in its name.
+ONLY_MAIL = "uh hi the mail"
+MAIL_ALONE = {
+    "found-no-need": lambda: model_says(),
+    "unavailable": lambda: model_fails(ModelUnavailable()),
+    "picked-the-word-out": lambda: model_says(need(ONLY_MAIL, service="mail")),
+    "only-the-statement": lambda: model_says(need(ONLY_MAIL)),
+}
+
+
+@pytest.mark.parametrize("model", MAIL_ALONE)
+async def test_conversation_opening_that_says_one_word_of_a_service_and_no_more_names_it(
+    model: str,
+) -> None:
+    """It is only heard, so its whole name is read back before anything uses it."""
+    facts = (await conversation(MAIL_ALONE[model]()).open(CONTEXT, opening(ONLY_MAIL))).facts
+
+    assert facts.needs[0].service == Detail(value="SVC-2", status=DetailStatus.HEARD, turn=0)
+
+
+@pytest.mark.parametrize(
+    "said", ["the mail will not open", "hi i need the mail", "not the mail", "mail or workspaces"]
+)
+async def test_conversation_opening_with_more_than_a_word_of_a_service_names_none(
+    said: str,
+) -> None:
+    facts = (await conversation(model_says()).open(CONTEXT, opening(said))).facts
+
+    assert facts.needs[0].service is None
+
+
+async def test_conversation_opening_with_a_detail_is_not_searched_for_a_lone_service() -> None:
+    llm = model_says(
+        need("the mail it four seven one two two", ticket_ref="it four seven one two two")
+    )
+
+    facts = (
+        await conversation(llm).open(CONTEXT, opening("the mail it four seven one two two"))
+    ).facts
+
+    assert facts.needs[0].service is None
 
 
 # A recognizer writes the "IT" of a ticket number as "it", and a model can take it for the word.

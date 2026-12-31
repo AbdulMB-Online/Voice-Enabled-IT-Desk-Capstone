@@ -384,6 +384,30 @@ async def test_detail_reader_workspace_with_a_word_of_a_service_in_its_name_is_t
     assert reading is not None and reading.values[0] == (Slot.RESOURCE, "RES-1")
 
 
+NOTHING = frozenset({"uh", "hi", "the"})
+
+
+async def test_detail_reader_service_named_alone_is_the_one_with_that_word_in_its_name() -> None:
+    reading = await reader().service_named_alone(CONTEXT, [heard("uh hi the mail")], NOTHING)
+
+    assert reading is not None and reading.values == ((Slot.SERVICE, "SVC-2"),)
+
+
+@pytest.mark.parametrize("said", ["uh hi the mail is down", "uh hi", "the mail the workspaces"])
+async def test_detail_reader_service_named_alone_needs_one_name_and_nothing_else(
+    said: str,
+) -> None:
+    assert await reader().service_named_alone(CONTEXT, [heard(said)], NOTHING) is None
+
+
+async def test_detail_reader_service_named_alone_gives_way_to_a_workspace_that_fits() -> None:
+    nothing = NOTHING | {"larkspur", "glen"}
+
+    reading = await reader().service_named_alone(CONTEXT, [heard("larkspur glen mail")], nothing)
+
+    assert reading is None
+
+
 async def test_detail_reader_answer_with_an_hour_alone_is_a_time_in_the_working_day() -> None:
     """ "Before three" is 15:00 when it answers our question about a deadline."""
     reading = await reader().read(

@@ -5,7 +5,7 @@ only ever a best guess, and the caller has to agree to it before anything uses i
 """
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 
@@ -41,9 +41,11 @@ from deskagent.domain.conversation.names import (
     closest_run,
     closest_span,
     meant,
+    says_only,
     sharing_a_word,
     words,
 )
+from deskagent.domain.conversation.names import words as spoken_words
 from deskagent.domain.conversation.numbers import (
     NUMBER_WORDS,
     digits_said,
@@ -200,6 +202,22 @@ class DetailReader:
         after no whole name fitted: a workspace can have a word of a service in its name."""
         found = await self._finder.services(context, guesses, by_one_word=True)
         if len(found) != 1:
+            return None
+        best = found[0]
+        used = frozenset[str]().union(*(_words_of(guess.text, best.name) for guess in guesses))
+        return Reading(((Slot.SERVICE, best.key),), used, named=Slot.SERVICE, score=best.score)
+
+    async def service_named_alone(
+        self, context: RequestContext, guesses: Sequence[HeardText], nothing: Collection[str]
+    ) -> Reading | None:
+        """The one service whose name the caller said a word of, when they said nothing else:
+        "um hello the vpn". `nothing` holds the words that say nothing. Not when a workspace
+        fits, which can have a word of a service in its name."""
+        workspaces = await self._finder.resources(context, guesses)
+        if self._named(Slot.RESOURCE, guesses, workspaces) is not None:
+            return None
+        found = await self._finder.services(context, guesses, by_one_word=True)
+        if len(found) != 1 or not says_only(guesses, spoken_words(found[0].name), nothing):
             return None
         best = found[0]
         used = frozenset[str]().union(*(_words_of(guess.text, best.name) for guess in guesses))
