@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from deskagent.contracts import AccessLevel, EmployeeId, Entitlement, ResourceId
+from deskagent.domain.removal import WhoDecided
 from deskagent.domain.triage.access_history import (
     History,
     classify_history,
@@ -206,3 +207,51 @@ def test_classify_history_job_with_no_job_markers_is_unclear() -> None:
     removed = held("2026-01-01", "2026-05-01", "Removed by a nightly cleanup job")
 
     assert classify_history((removed,), RES, MARKER, OWNERS).history is History.UNCLEAR
+
+
+UNKNOWN = "Dropped while old groups were tidied away"
+
+
+def test_classify_history_gives_the_reason_that_no_marker_matched() -> None:
+    removed = held("2026-01-01", "2026-02-01", UNKNOWN)
+
+    found = classify_history((removed,), RES, MARKER, OWNERS, JOBS)
+
+    assert (found.history, found.unread) == (History.UNCLEAR, UNKNOWN)
+
+
+@pytest.mark.parametrize("reason", [None, "  ", "Removed by a nightly cleanup job"])
+def test_classify_history_with_nothing_left_to_read_gives_no_reason(reason: str | None) -> None:
+    removed = held("2026-01-01", "2026-02-01", reason)
+
+    assert classify_history((removed,), RES, MARKER, OWNERS, JOBS).unread is None
+
+
+@pytest.mark.parametrize(
+    ("who", "history"),
+    [
+        (WhoDecided.OWNER, History.OWNER_REMOVED),
+        (WhoDecided.NOT_OWNER, History.LOST),
+        (WhoDecided.UNCLEAR, History.UNCLEAR),
+    ],
+)
+def test_classify_history_takes_a_reading_for_a_reason_no_marker_matched(
+    who: WhoDecided, history: History
+) -> None:
+    removed = held("2026-01-01", "2026-02-01", UNKNOWN)
+
+    assert classify_history((removed,), RES, MARKER, OWNERS, JOBS, who).history is history
+
+
+@pytest.mark.parametrize(
+    ("reason", "history"),
+    [("Removed by a nightly cleanup job", History.LOST), (None, History.UNCLEAR)],
+)
+def test_classify_history_a_reading_never_outweighs_the_markers_or_a_missing_reason(
+    reason: str | None, history: History
+) -> None:
+    removed = held("2026-01-01", "2026-02-01", reason)
+
+    found = classify_history((removed,), RES, MARKER, OWNERS, JOBS, WhoDecided.OWNER)
+
+    assert found.history is history

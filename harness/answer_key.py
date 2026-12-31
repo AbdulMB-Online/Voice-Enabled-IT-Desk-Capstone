@@ -19,6 +19,7 @@ from deskagent.domain.conversation.reply_question import (
 )
 from deskagent.domain.conversation.step_question import StepQuestion, StepReply, StepTold
 from deskagent.domain.critic.question import Answer, ReviewReply
+from deskagent.domain.removal import RemovalQuestion, RemovalReply, WhoDecided
 from deskagent.domain.triage.articles import describes, steps_of
 from deskagent.domain.triage.security_question import (
     SecurityQuestion,
@@ -34,6 +35,7 @@ from deskagent.domain.triage.symptom import (
 )
 from deskagent.ports import ModelUnavailable
 from deskagent.ports.llm import ReplyT
+from evals.policy_set import wording
 from harness.caller_words import CallerWordsKey
 
 # The generator's name for each symptom, and the desk's code for it.
@@ -54,6 +56,11 @@ _MEANT = {
     "confirm_yes": ReplyMeaning.AGREES,
     "consent_yes": ReplyMeaning.AGREES,
     "consent_no": ReplyMeaning.REFUSES,
+}
+# The generator's reasons for a removal, held-back ones too, and who decided each.
+_DECIDED = {
+    **dict.fromkeys(wording.OWNER_REMOVED, WhoDecided.OWNER),
+    **dict.fromkeys(wording.NOT_OWNER_REMOVED, WhoDecided.NOT_OWNER),
 }
 _MOSTLY = 0.7  # this share of one text's words in another makes them the same words
 
@@ -110,6 +117,9 @@ class AnswerKey:
             return reply.model_validate(words.model_dump())
         if isinstance(data, ReplyQuestion):
             return reply.model_validate(ReplyRead(answer=self._meant(data)))
+        if isinstance(data, RemovalQuestion):
+            who = _DECIDED.get(data.reason, WhoDecided.UNCLEAR)
+            return reply.model_validate(RemovalReply(answer=who, words=data.reason))
         if isinstance(data, SymptomQuestion):
             return reply.model_validate(SymptomReply(code=self._code(data.text, script)))
         if isinstance(data, SymptomPair):

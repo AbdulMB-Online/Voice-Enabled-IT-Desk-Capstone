@@ -21,6 +21,7 @@ from deskagent.contracts import (
 )
 from deskagent.domain.critic.case import agreed, failed, once, read_back
 from deskagent.domain.critic.config import CriticConfig
+from deskagent.domain.removal import WhoDecided
 from deskagent.domain.waves import waves_named
 
 
@@ -31,6 +32,7 @@ class AccessRecords:
     requester: Employee
     entitlements: tuple[Entitlement, ...]  # the requester's own
     tickets: tuple[Ticket, ...]  # the requester's own
+    who_decided: WhoDecided = WhoDecided.UNCLEAR  # a removal, if a model had to read the reason
 
 
 class PastAccess(StrEnum):
@@ -39,6 +41,13 @@ class PastAccess(StrEnum):
     ENDED_BY_OWNER = "ended_by_owner"
     LOST = "lost"
     CANNOT_SAY = "cannot_say"
+
+
+_AS_READ = {
+    WhoDecided.OWNER: PastAccess.ENDED_BY_OWNER,
+    WhoDecided.NOT_OWNER: PastAccess.LOST,
+    WhoDecided.UNCLEAR: PastAccess.CANNOT_SAY,
+}
 
 
 def approver_on(owner: Employee, day: date) -> EmployeeId:
@@ -50,10 +59,16 @@ def approver_on(owner: Employee, day: date) -> EmployeeId:
 
 
 def past_access(
-    entitlements: Iterable[Entitlement], resource_id: str, config: CriticConfig
+    entitlements: Iterable[Entitlement],
+    resource_id: str,
+    config: CriticConfig,
+    who_decided: WhoDecided = WhoDecided.UNCLEAR,
 ) -> PastAccess:
     """Sections 3 and 4. Any grant still in place counts as held, and otherwise the last removal
-    decides. A reason that does not say who decided is never read as the owner's decision."""
+    decides. A reason that does not say who decided is never read as the owner's decision.
+
+    `who_decided` is what the Critic's own model read in a reason no marker matched. It is used
+    for nothing else."""
     grants = [grant for grant in entitlements if grant.resource_id == resource_id]
     removed = [(grant.removed, grant.granted, grant) for grant in grants if grant.removed]
     if len(removed) < len(grants):
@@ -68,13 +83,28 @@ def past_access(
         return PastAccess.ENDED_BY_OWNER  # before a job, which says how and not who
     if any(words in reason for words in config.job_markers):
         return PastAccess.LOST
-    return PastAccess.CANNOT_SAY
+    return _AS_READ[who_decided] if reason.strip() else PastAccess.CANNOT_SAY
+
+
+def unread_removal(
+    entitlements: Iterable[Entitlement], resource_id: str, config: CriticConfig
+) -> str | None:
+    """The reason that decides `past_access`, when it has words and no marker matched them."""
+    held = tuple(entitlements)
+    if past_access(held, resource_id, config) is not PastAccess.CANNOT_SAY:
+        return None
+    ended = [
+        (grant.removed, grant.granted, grant.removed_reason or "")
+        for grant in held
+        if grant.resource_id == resource_id and grant.removed
+    ]
+    return max(ended, key=lambda found: found[:2])[2].strip() or None
 
 
 def check_request(
     action: TicketAction, need: Need, records: AccessRecords, day: date, config: CriticConfig
 ) -> tuple[CriticCode, ...]:
-    past = past_access(records.entitlements, action.subject_id, config)
+    past = past_access(records.entitlements, action.subject_id, config, records.who_decided)
     holds_it = past is PastAccess.HOLDS and any(
         grant.resource_id == action.subject_id
         and grant.removed is None
@@ -103,7 +133,7 @@ def check_lost_access(
     action: TicketAction, need: Need, records: AccessRecords, config: CriticConfig
 ) -> tuple[CriticCode, ...]:
     """Whether an open migration incident covers the loss is for the model to judge."""
-    past = past_access(records.entitlements, action.subject_id, config)
+    past = past_access(records.entitlements, action.subject_id, config, records.who_decided)
     codes = failed(
         (agreed(need.resource) == action.subject_id, CriticCode.WRONG_TARGET),
         (_plain_ticket(action, config.identity_group), CriticCode.WRONG_FIELDS),
@@ -127,6 +157,7 @@ class LossRecords:
     requester: Employee  # the verified caller
     entitlements: tuple[Entitlement, ...]  # the requester's own
     incidents: tuple[Incident, ...]  # open on a part the workspace's service depends on
+    who_decided: WhoDecided = WhoDecided.UNCLEAR  # as in AccessRecords
 
 
 def check_lost_report(
@@ -134,7 +165,9 @@ def check_lost_report(
 ) -> tuple[CriticCode, ...]:
     """The loss goes to the one open incident that names the workspace's migration wave. One
     whose waves cannot be read could be a second, so then none is accepted."""
-    past = past_access(records.entitlements, records.resource.resource_id, config)
+    past = past_access(
+        records.entitlements, records.resource.resource_id, config, records.who_decided
+    )
     read = [(i.incident_ref, waves_named(f"{i.title}. {i.summary}")) for i in records.incidents]
     readable = all(waves is not None for _, waves in read)
     wave = records.resource.migration_wave

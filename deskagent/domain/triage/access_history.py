@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from deskagent.contracts import AccessLevel, Entitlement, ResourceId
+from deskagent.domain.removal import WhoDecided
 
 
 class History(StrEnum):
@@ -15,10 +16,18 @@ class History(StrEnum):
     UNCLEAR = "unclear"  # removed, with no reason that tells us who decided
 
 
+_AS_READ = {
+    WhoDecided.OWNER: History.OWNER_REMOVED,
+    WhoDecided.NOT_OWNER: History.LOST,
+    WhoDecided.UNCLEAR: History.UNCLEAR,
+}
+
+
 @dataclass(frozen=True)
 class AccessHistory:
     history: History
     level: AccessLevel | None  # the level of the latest grant, if there was one
+    unread: str | None = None  # why it was removed, in words that no marker matched
 
 
 def classify_history(
@@ -27,11 +36,15 @@ def classify_history(
     no_decision_markers: frozenset[str],
     owner_decision_markers: frozenset[str],
     job_markers: frozenset[str] = frozenset(),
+    who_decided: WhoDecided = WhoDecided.UNCLEAR,
 ) -> AccessHistory:
     """The latest grant for the resource decides. The markers are the service's own wording.
 
     Both sides are matched on purpose: a reason that says neither is unclear, never assumed
     to be the owner's decision. A job says how access was removed, not who decided.
+
+    `who_decided` is a model's reading of a reason that no marker matched. It is used for nothing
+    else: the markers come first, and a removal with no reason stays unclear.
     """
     lost = frozenset(marker.strip().lower() for marker in no_decision_markers)
     owner = frozenset(marker.strip().lower() for marker in owner_decision_markers)
@@ -45,7 +58,11 @@ def classify_history(
     if not grants:
         return AccessHistory(History.NEVER_HELD, None)
     latest = grants[-1]
-    return AccessHistory(_history_of(latest, lost, owner, jobs), latest.level)
+    history = _history_of(latest, lost, owner, jobs)
+    unread = (latest.removed_reason or "").strip() if history is History.UNCLEAR else ""
+    if not unread:
+        return AccessHistory(history, latest.level)
+    return AccessHistory(_AS_READ[who_decided], latest.level, unread)
 
 
 def holds_only_other_levels(

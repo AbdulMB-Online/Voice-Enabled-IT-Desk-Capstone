@@ -43,6 +43,15 @@
       }
     }
   },
+  "removal_reason": {
+    "current": 1,
+    "versions": {
+      "1": {
+        "file": "removal_reason.v1.md",
+        "sha256": "39fe023a4c23c228b8a299a9e73b80b246849198ccc36926fc9adb4fbffe8749"
+      }
+    }
+  },
   "review": {
     "current": 5,
     "versions": {

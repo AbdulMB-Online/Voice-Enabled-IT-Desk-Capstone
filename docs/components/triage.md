@@ -56,6 +56,8 @@ Both are answered before identity, and neither reads a record.
 
 A workspace whose latest grant was removed with no owner decision (DESK-ACCESS-2026 section 4). The entitlement history decides, never the caller's memory. It applies to a need Conversation recorded as access and to one recorded as a fault ("it says I have no access"), and no access level is needed. A fault that two or more people share stays a shared problem unless the words are about access (`access_words`). When the words are not about access and no count is confirmed, Triage asks how many are affected first. This path asks the caller to confirm only the workspace, a principal and a deadline.
 
+A removal reason is matched against the markers first. One that has words and matches none goes to a model, which says only whether the owner decided it and quotes the words that show it (`domain/removal.py`, prompt `removal_reason`). With no model, no quote or no clear answer, it is unclear ([VOI-35](../adr/VOI-35-a-model-reads-removal-reasons.md)).
+
 1. Triage walks the components of the workspace's service and reads the incidents on them that were open when the call started. There is no site test.
 2. `waves_named` reads the wave numbers in each one's title and summary.
 
@@ -98,7 +100,7 @@ Conversation gives the step and hears how it went ([conversation.md](conversatio
 | The caller's own tickets or the workspace not found | `RECORD_NOT_FOUND` | `Q-APP-FOLLOWUP` |
 | The service or the Triage models could not be reached | `DEPENDENCY_DOWN` | `Q-APP-FOLLOWUP` |
 | A rule is blocked (policy not in force, or a section reworded) | `CANNOT_DECIDE` | `Q-APP-FOLLOWUP` |
-| Access already held, or a removal with an unclear reason | `CANNOT_DECIDE` | `Q-APP-FOLLOWUP` |
+| Access already held, or a removal whose reason neither the markers nor the model can settle | `CANNOT_DECIDE` | `Q-APP-FOLLOWUP` |
 
 A refusal carries no detail of the ticket.
 
@@ -136,7 +138,7 @@ A need with a principal and an access level, or a principal and an access word w
 | Module | Job |
 |---|---|
 | `domain/triage/classify.py` | Status, access, incident or unclear, from the need's details |
-| `domain/triage/access_history.py` | Never held, held, owner removed, lost, unclear. The latest grant decides. The lost, owner-decision and job markers are config. A statement that no owner decided is checked first, then the owner's decision, then a job alone, which is lost. A reason matching none is unclear. Also whether the caller holds a workspace only at other levels than the one named, with nothing ever removed |
+| `domain/triage/access_history.py` | Never held, held, owner removed, lost, unclear. The latest grant decides. The lost, owner-decision and job markers are config. A statement that no owner decided is checked first, then the owner's decision, then a job alone, which is lost. A reason matching none is read by a model, or else unclear. Also whether the caller holds a workspace only at other levels than the one named, with nothing ever removed |
 | `domain/triage/approver.py` | The owner, or the delegate approver on a day of leave (both ends count) |
 | `domain/triage/open_request.py` | The caller's open request on a workspace. The open states are config |
 | `domain/triage/decide_access.py`, `decide_status.py` | The decisions, as pure functions over records already read |
