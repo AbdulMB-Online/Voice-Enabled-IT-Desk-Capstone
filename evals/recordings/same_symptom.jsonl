@@ -26,3 +26,12 @@
 {"key":"5630f9a82a6fa97b108f532d46e564e7c835579418ddf8ea4b1eb2bf0c2a6d93","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"unsure"}}
 {"key":"b548021306d0ee3e9779d555fdc9902bda163e5152c3c702cfe4c22e40f1079a","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
 {"key":"17ab5161718aff8709f423cf4aba975f048062a41109b991f25905066dceb596","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"no"}}
+{"key":"72b2605327e8dc32c13a92791d20663ecc66f38ba564e4b3220219a8ce51d2b1","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
+{"key":"3f574e94b562e0171ffcae9d12e7d755b488591caa7b3046d2a5fe9b0f6a77bd","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
+{"key":"eec6a202e6143880f0e0759ec9b78199b86343a1eb3088ba3d0751be9aabc5eb","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
+{"key":"a09f57c936e7d56f549d6ae9646fa46ab558bfd8ef59e86fa5b5fd83e4d02ebb","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
+{"key":"27bc63b3f1b0d7ac59a04ad92f81649363d36823f8e5e8664ab03dff6231225d","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"unsure"}}
+{"key":"449ebe1f2e3be67e8f32ff87487b719a2b7afbb53ebe41544d39f287d36e3618","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
+{"key":"92ca6df4fbdfd7273a6f4a550bfd2ad07a2fbbc164d55eb3918dbacc17214471","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
+{"key":"b56243bd2ead5bc1f351ec12c4424f1a05ea60032940043525a698161dd33456","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
+{"key":"42bc16e081cc7068b9a6051b27227718c898b7b2082cf9d72a8f3529c1f51cda","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}

@@ -185,13 +185,16 @@ It took 9.5 minutes and 1,400 requests, and cost USD 1.44.
 
 Only answers to questions with no recorded answer were added to `evals/recordings`, with six more paid questions. A replay passes every gate and 341 of 355 calls, with write correctness at 0.980. That is not another live run.
 
-Still open in that replay, 14 calls:
+Fixed since: a ticket number in an opening that no model read was lost (`CALL-B082`, `B278`, `B302`). Code now finds it ([VOI-29](../adr/VOI-29-ticket-number-without-a-model.md)), and the same replay passes 344 of 355 calls. All three also passed when run live.
 
-- **The Critic doubts that the article or incident fits the symptom:** `CALL-B101`, `B109`, `B124`, `B159`.
-- **A ticket number in the opening is not picked up:** `CALL-B082`, `B278`, `B302`.
-- **The reading model merges or splits needs:** `CALL-B028`, `B054`, `B063`.
-- **A reset ends the call before the access need:** `CALL-B158`.
-- The three pinned M21 calls.
+Also since: `review` v4 tells the Critic that steps which failed are no sign of a wrong article ([VOI-10](../adr/VOI-10-failed-steps-and-the-critic.md)). The Critic was asked every review question again, and a replay passes every gate and 346 of 355 calls, with write correctness at 0.986. That is not another live run.
+
+Also since: five more of those calls were put right ([needs the model misreads](../adr/VOI-29-needs-the-model-misreads.md), [the symptom in its sentence](../adr/VOI-23-symptom-in-its-sentence.md)), with `symptom` v3. Each symptom question was asked again, and a replay passes every gate and 351 of 355 calls, with write correctness at 0.997. The 40-call sample passes 40 of 40. That is not another live run: run live, two of the five still vary with the model's answer.
+
+Still open in that replay, 4 calls:
+
+- **The Critic is unsure that the article fits,** five times in five: `CALL-B101`. "No paper ever comes out" beside an article about jobs held in the queue.
+- The three pinned M21 calls, which fail only the case type.
 
 ## Found by the changed worlds
 
