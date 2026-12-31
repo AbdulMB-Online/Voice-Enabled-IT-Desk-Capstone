@@ -47,6 +47,14 @@ from deskagent.adapters.llm.opening import (
 from deskagent.adapters.memory import MemoryStores
 from deskagent.adapters.messages import open_messages
 from deskagent.adapters.mock_service import service_ports
+from deskagent.adapters.phoenix import (
+    BreakerLog,
+    Loaded,
+    Phoenix,
+    PhoenixMirror,
+    load_run,
+    open_phoenix,
+)
 from deskagent.adapters.postgres import DatabaseNotReady, init_database, open_stores
 from deskagent.adapters.redaction import make_redactor
 from deskagent.agents.citation_config import load_citation_wording
@@ -89,6 +97,7 @@ from deskagent.observability.dashboard.summary import summarise
 from deskagent.observability.json_logging import configure_logging
 from deskagent.observability.model_report import ModelReport, ModelUse
 from deskagent.observability.persistence_report import PersistenceReport, RunHistory
+from deskagent.observability.phoenix_spans import project_name
 from deskagent.observability.resilience_report import ResilienceReport
 from deskagent.observability.tracer import Tracer
 from deskagent.orchestration.handoff_review import HandoffReview
@@ -107,6 +116,7 @@ from deskagent.ports import (
     IncidentListener,
     LLMPort,
     MessageSender,
+    PortError,
     RunFolderError,
     ServicePorts,
     StorePorts,
@@ -124,6 +134,7 @@ from deskagent.settings import (
     ready_for_live_calls,
     secret_values,
 )
+from deskagent.settings import load_settings as load_app_settings
 
 __all__ = [
     "Backing",
@@ -133,12 +144,14 @@ __all__ = [
     "ModelsNotReady",
     "OpenVoice",
     "OpeningsRead",
+    "PhoenixUse",
     "UnknownCall",
     "Worked",
     "bootstrap",
     "browser_voice",
     "check_models",
     "init_database",
+    "load_into_phoenix",
     "make_runner",
     "open_backing",
     "read_call_openings",
@@ -148,6 +161,7 @@ __all__ = [
 
 SERVICE = "service"  # the mock service's name in logs and traces, never its address
 CLICKSEND = "clicksend"
+PHOENIX = "phoenix"
 
 
 _CANNOT_ADD_MISSED = (
@@ -159,6 +173,10 @@ _logger = logging.getLogger(__name__)
 _STILL_MISSED = "what the database missed is in the run folder, in missed_history.jsonl"
 _REFUSED = "the database refused {count} of the entries in missed_history.jsonl"
 _NOT_EXPORTED = "the traces could not be exported when the run ended: they are in the database"
+_NO_PHOENIX = (
+    "Phoenix does not answer, so traces sent to it are dropped: the run goes on, and its folder "
+    "can be loaded afterwards with the phoenix command"
+)
 
 
 @dataclass(frozen=True)
@@ -183,6 +201,17 @@ class Backing:
     trace_file: TraceFile | None  # None when a database keeps the traces until the export
     missed: Missed | None  # None without a database
     notifier: Notifier
+    phoenix: Phoenix | None = None  # None unless traces are also shown in Phoenix
+    mirror: PhoenixMirror | None = None  # sends as the run goes on. None with a database
+
+
+@dataclass(frozen=True)
+class PhoenixUse:
+    """What a run sent to Phoenix. `not_sent` is None when even the number is not known."""
+
+    project: str
+    sent: int
+    not_sent: int | None = 0
 
 
 @dataclass(frozen=True)
@@ -195,6 +224,7 @@ class Worked:
     history: RunHistory
     unconfirmed: int = 0  # handoffs a person must check, listed in the run folder
     emails: EmailReport | None = None  # about new incidents
+    phoenix: PhoenixUse | None = None  # None unless traces are also shown in Phoenix
 
 
 @asynccontextmanager
@@ -208,8 +238,11 @@ async def open_backing(
     """
     persistence = PersistenceReport("postgres" if settings.database.in_use else "memory", held)
     clock = SystemClock()
-    async with _open_stores(settings, persistence, recover=held is not None) as opened:
-        stores, trace_file, missed = opened
+    async with (
+        _open_phoenix(settings) as phoenix,
+        _open_stores(settings, persistence, phoenix, recover=held is not None) as opened,
+    ):
+        stores, trace_file, missed, mirror = opened
         tracer = Tracer(stores.traces, clock)
         listener = ResilienceReport(stores.traces, clock)
         resilience = ServiceResilience.build(
@@ -233,6 +266,8 @@ async def open_backing(
                     trace_file=trace_file,
                     missed=missed,
                     notifier=notifier,
+                    phoenix=phoenix,
+                    mirror=mirror,
                 )
             finally:
                 await notifier.stop()
@@ -261,14 +296,45 @@ def _notifier(
 
 
 @asynccontextmanager
+async def _open_phoenix(settings: Settings) -> AsyncIterator[Phoenix | None]:
+    """None unless it is switched on. A Phoenix that does not answer never stops a run."""
+    if not settings.phoenix.enabled:
+        yield None
+        return
+    breaker = Breaker(PHOENIX, settings.phoenix.breaker, SystemTimer(), BreakerLog())
+    async with open_phoenix(settings.phoenix, breaker) as phoenix:
+        if not await phoenix.answers():
+            _logger.warning(_NO_PHOENIX)
+        yield phoenix
+
+
+def _project(settings: Settings, run_id: str) -> str:
+    return project_name(settings.mode.value, run_id)
+
+
+@asynccontextmanager
 async def _open_stores(
-    settings: Settings, persistence: PersistenceReport, *, recover: bool
-) -> AsyncIterator[tuple[StorePorts, TraceFile | None, Missed | None]]:
-    """The journal in here is not used by a run: its own is in the run folder."""
+    settings: Settings, persistence: PersistenceReport, phoenix: Phoenix | None, *, recover: bool
+) -> AsyncIterator[tuple[StorePorts, TraceFile | None, Missed | None, PhoenixMirror | None]]:
+    """The journal in here is not used by a run: its own is in the run folder.
+
+    Without a database the trace file is written as the run goes on, so Phoenix can be sent each
+    event with its place in the file. With one, the file is written when the run ends.
+    """
     memory = MemoryStores().ports()
     if not settings.database.in_use:
-        with TraceFile(memory.traces, persistence) as trace_file:
-            yield replace(memory, traces=trace_file), trace_file, None
+        run_id = persistence.run_id
+        mirror = (
+            PhoenixMirror(phoenix, settings.phoenix, run_id, _project(settings, run_id))
+            if phoenix is not None
+            else None
+        )
+        try:
+            with TraceFile(memory.traces, persistence, mirror) as trace_file:
+                yield replace(memory, traces=trace_file), trace_file, None, mirror
+        finally:
+            if mirror is not None:
+                await mirror.stop()  # nothing is left, unless the run was cut short
         return
     file = MissedHistoryFile()
     async with open_stores(
@@ -281,7 +347,7 @@ async def _open_stores(
         persistence=persistence,
         missed=file,
     ) as opened:
-        yield opened.ports(memory.journal), None, Missed(file, opened.add_missed)
+        yield opened.ports(memory.journal), None, Missed(file, opened.add_missed), None
 
 
 class DeskTeam:
@@ -353,7 +419,8 @@ async def work_queue(
                     settings, backing, team, folder, after, recover=recover
                 )
             submission = await _keep_results(backing, kept, report, models, signals)
-        return await _end(backing, kept, report, submission, models)
+            phoenix = await _finish_phoenix(settings, backing, folder, report)
+        return await _end(backing, kept, report, submission, models, phoenix)
 
 
 OpenVoice = Callable[[Settings], AbstractAsyncContextManager[VoiceLine]]
@@ -387,7 +454,8 @@ async def work_live_call(
                 finally:
                     await caller.leave(context)
             submission = await _keep_results(backing, kept, report, models, signals)
-        return await _end(backing, kept, report, submission, models)
+            phoenix = await _finish_phoenix(settings, backing, folder, report)
+        return await _end(backing, kept, report, submission, models, phoenix)
 
 
 @asynccontextmanager
@@ -452,7 +520,9 @@ class _AfterCall:
 async def _open_team(
     settings: Settings, backing: Backing, record_to: Path | None = None
 ) -> AsyncIterator[tuple[DeskTeam, ModelReport, _AfterCall]]:
-    models = ModelReport(backing.stores.traces, backing.clock)
+    # Phoenix is shown the text of each request. The traces, and so the run folder, never are.
+    texts = backing.mirror if settings.phoenix.model_text else None
+    models = ModelReport(backing.stores.traces, backing.clock, texts)
     async with open_models(settings, models, backing.listener, record_to=record_to) as llm:
         team = DeskTeam(
             load_triage_config(),
@@ -481,6 +551,9 @@ async def _work_calls(
     kept.write_history(backing.persistence.history(finished=False))
     if backing.trace_file is not None:
         backing.trace_file.start(kept.traces)
+    if backing.mirror is not None:
+        # After the trace file is started: a recovered call's span covers what it did before.
+        kept = replace(kept, checkpoints=await backing.mirror.following(kept.checkpoints))
     if backing.missed is not None:
         backing.missed.file.start(kept.missed_history)
     signals = call_signals(settings.signals, backing, kept, after.sorter)
@@ -507,19 +580,60 @@ async def _keep_results(
     return submission
 
 
+async def _finish_phoenix(
+    settings: Settings, backing: Backing, folder: Path, report: RunReport
+) -> PhoenixUse | None:
+    """Sends what is left, for a while. Whatever Phoenix does, the run's results stand."""
+    project = _project(settings, backing.persistence.run_id)
+    if backing.mirror is not None:
+        if not report.unfinished:
+            backing.mirror.completed()  # no recovery can add to this run any more
+        sent = await backing.mirror.finish()
+        return PhoenixUse(project, sent.sent, sent.dropped)
+    if backing.phoenix is None:
+        return None
+    try:
+        # With a database the folder has its traces only now, so they are loaded from it.
+        loaded = await load_run(
+            backing.phoenix,
+            settings.phoenix.batch_spans,
+            folder,
+            complete=not report.unfinished,
+        )
+    except (PortError, RunFolderError):
+        return PhoenixUse(project, 0, None)
+    return PhoenixUse(project, loaded.spans)
+
+
 async def _end(
     backing: Backing,
     kept: RunFolder,
     report: RunReport,
     submission: Path,
     models: ModelReport,
+    phoenix: PhoenixUse | None = None,
 ) -> Worked:
     """Once the stores are closed, so what was lost while closing them counts too."""
     history = backing.persistence.history(finished=True)
     kept.write_history(history)
     to_check = len(await kept.unconfirmed.all())
     emails = EmailReport.of(await kept.outbox.all(), real=backing.notifier.real)
-    return Worked(report, submission, models.use, history, to_check, emails)
+    return Worked(report, submission, models.use, history, to_check, emails, phoenix)
+
+
+async def load_into_phoenix(folder: Path, checker_report: Path | None = None) -> tuple[Loaded, str]:
+    """Loads a run's folder into Phoenix, and gives the address to see it at.
+
+    The run's own mode and service are used, so nothing but the folder has to be named. Raises
+    RunFolderError or ConfigError before anything is sent, and a PortError when Phoenix does not
+    take the traces. It can be run again.
+    """
+    info = read_run(folder).info
+    settings: Settings = load_app_settings(mode=info.mode, service_url=info.service_url)
+    breaker = Breaker(PHOENIX, settings.phoenix.breaker, SystemTimer(), BreakerLog())
+    async with open_phoenix(settings.phoenix, breaker) as phoenix:
+        loaded = await load_run(phoenix, settings.phoenix.batch_spans, folder, checker_report)
+    return loaded, str(settings.phoenix.url)
 
 
 def _history_to_go_on_with(settings: Settings, folder: Path) -> RunHistory:
