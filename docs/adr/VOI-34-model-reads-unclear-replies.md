@@ -1,6 +1,6 @@
 # A model looks for a no in a reply to a write question
 
-**Date:** 2026-12-30 · **Status:** Accepted by Sanket. Review by Dheepthi (Conversation) is still to come. It amends [VOI-14](VOI-14-read-backs.md): rules alone no longer find every no to a write.
+**Date:** 2026-12-30 · **Status:** Proposed by Sanket. Accepted by Abdul in the review of pull request 55 on 2026-12-31. It amends [VOI-14](VOI-14-read-backs.md): rules alone no longer find every no to a write.
 
 **Context:** A live run at `b5c4dd1` on a fresh-wording world (seed 29) scored outcome accuracy 0.75 and write correctness 0.71, and 83 calls were wrongly handed off as `cannot_decide`. The consent rules could not read yes replies to scope and location read-backs, or no replies to proposed changes.
 
