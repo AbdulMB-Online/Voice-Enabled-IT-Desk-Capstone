@@ -8,9 +8,10 @@ make chaos-db                                           # the chaos runs on Post
 uv run python -m harness evals --world injection        # one world, and the build set as its twin
 uv run python -m harness evals --world silence --calls 40
 uv run python -m harness evals --update                 # pin what is found now
+make evals-worlds PART=2/3                              # the second of three parts of the changed worlds, as CI runs them
 ```
 
-With `--calls`, only the calls that ran are compared, and no floor is held. Results go to a new folder under `.state/evals/`. Exit code 0 means every world is as pinned, 1 that something differs, 2 that the run itself failed. CI runs `make evals` as its own job.
+With `--calls`, only the calls that ran are compared, and no floor is held. Results go to a new folder under `.state/evals/`. Exit code 0 means every world is as pinned, 1 that something differs, 2 that the run itself failed. CI runs `make evals` in parts, as jobs side by side: three parts of the worlds, two of the chaos runs, and the hostile runs with `make chaos-db` (`docs/adr/parallel-ci.md`). `--part 2/3` counts the changed worlds off in turn, so every world is in exactly one part and a new one needs no job to be told of it. The build set is worked in every part, as the twin. The same option shares out the dependencies of `harness chaos`. A part takes no `--world` or `--dependency`, and an empty part is refused.
 
 ## What a run does
 
