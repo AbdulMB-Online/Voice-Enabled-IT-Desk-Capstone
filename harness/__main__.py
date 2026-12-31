@@ -13,9 +13,10 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from harness.chaos import DEPENDENCIES, MODES, SEED, run_chaos
+from harness.chaos import DEPENDENCIES, MODES, ON_REQUEST, SEED, run_chaos
 from harness.evals import KNOWN, WORLDS, run_evals
 from harness.openings import BUILD_SET, RECORDINGS, read_and_score
+from harness.parts import Part, part, share
 from harness.programs import (
     ROOT,
     HarnessError,
@@ -45,12 +46,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--record", type=Path, help="live only: keep the models' answers here")
     evals = commands.add_parser("evals", help="work the changed worlds with an answer key")
     evals.add_argument("--world", action="append", default=[], choices=[w.name for w in WORLDS])
+    evals.add_argument("--part", type=part, help="one part of the changed worlds, as 2/3")
     evals.add_argument("--out", type=Path, help="a new folder; by default under .state/evals")
     evals.add_argument("--calls", type=_at_least_one, help="only the first N calls of each world")
     evals.add_argument("--known", type=Path, default=KNOWN, help="the pinned misses")
     evals.add_argument("--update", action="store_true", help="pin what is found now")
     chaos = commands.add_parser("chaos", help="work the build set with one dependency broken")
     chaos.add_argument("--dependency", action="append", default=[], choices=DEPENDENCIES)
+    chaos.add_argument("--part", type=part, help="one part of the dependencies, as 2/3")
     chaos.add_argument("--kind", action="append", default=[], choices=MODES, dest="modes")
     chaos.add_argument("--out", type=Path, help="a new folder; by default under .state/chaos")
     chaos.add_argument("--calls", type=_at_least_one, help="only the first N calls")
@@ -69,8 +72,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if arguments.command == "evals":
         if arguments.update and arguments.calls and arguments.known.resolve() == KNOWN.resolve():
             parser.error("a part of a world must not replace the pinned misses")
+        if arguments.part:
+            changed = [world.name for world in WORLDS[1:]]  # the build set is every part's twin
+            arguments.world = _one_part(parser, arguments.part, arguments.world, changed)
         return _evals(arguments)
     if arguments.command == "chaos":
+        if arguments.part:
+            offline = [name for name in DEPENDENCIES if name not in ON_REQUEST]
+            arguments.dependency = _one_part(parser, arguments.part, arguments.dependency, offline)
         return _chaos(arguments)
     if arguments.command == "openings":
         if arguments.recordings is None and arguments.data.resolve() != BUILD_SET:
@@ -91,6 +100,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     _print(summary, out)
     failed = not summary.run_completed or (arguments.require_gates and not summary.gates_passed)
     return EXIT_FAILED if failed else 0
+
+
+def _one_part(
+    parser: argparse.ArgumentParser, chosen: Part, named: Sequence[str], everything: Sequence[str]
+) -> list[str]:
+    """The names in one part of everything. An empty list would mean all of it to the command, so
+    a part with nothing in it is refused."""
+    if named:
+        parser.error("--part shares out everything, so nothing can be named as well")
+    names = share(everything, chosen)
+    if not names:
+        parser.error(f"part {chosen.number} of {chosen.of} is empty: there are fewer to share out")
+    return names
 
 
 def _evals(arguments: argparse.Namespace) -> int:

@@ -23,11 +23,37 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
       - run: make check-db
-  evals:
+  # `make evals` in parts, side by side. Each part is counted off from whatever worlds or
+  # dependencies there are, and the number of parts is the length of its list here.
+  evals-worlds:
+    name: evals-worlds (${{ matrix.part }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: make evals
+      - run: make install evals-worlds PART=${{ matrix.part }}/${{ strategy.job-total }}
+  evals-chaos:
+    name: evals-chaos (${{ matrix.part }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: make install evals-chaos PART=${{ matrix.part }}/${{ strategy.job-total }}
+  evals-hostile-and-database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: make install evals-hostile
       - run: make chaos-db

@@ -160,12 +160,13 @@ Use the state file from the same run when you check a submission. Reset it befor
 
 ```sh
 make install    # uv sync --locked; uv provides Python 3.11
-make check      # what CI runs: lint, mypy --strict, import rules, tests with coverage, build-set check
+make check      # what CI runs: lint, mypy --strict, import rules, tests with coverage on one worker per processor, build-set check
 make format     # ruff format and safe fixes
 make check-db  # the PostgreSQL tests, in a throwaway Docker database
 make docker-check  # make check in a container with no network (docs/components/docker.md)
 make harness-run   # python -m harness run --mode offline: fresh service, whole build set, checker
-make evals         # hostile-model runs, then the build set, changed worlds and chaos runs with an answer key as every model; CI runs it (docs/components/evals.md)
+make evals         # hostile-model runs, then the build set, changed worlds and chaos runs with an answer key as every model; CI runs it in parts, side by side (docs/components/evals.md)
+make evals-worlds PART=2/3   # one part of the changed worlds; evals-chaos takes PART too, and evals-hostile is the hostile-model runs
 make chaos-db      # the chaos runs that take PostgreSQL away, in a throwaway Docker database
 uv run python -m deskagent.cli check-config --mode offline --service-url http://127.0.0.1:8770
 uv run python -m deskagent.cli run --mode offline --service-url URL --run-dir NEW_DIR [--out FILE] [--recover]
@@ -175,8 +176,8 @@ uv run python -m deskagent.cli check-models --mode live --service-url URL   # on
 uv run python -m harness run --mode live [--record evals/recordings]        # paid; use the 40-call sample first
 uv run python -m deskagent.cli live CALL-B033 --mode live --service-url URL  # one call with a person at a microphone; refuses until the speech vendors are approved (docs/components/voice.md)
 uv sync --no-group voice                                                    # leaves out the voice packages, which are large
-uv run python -m harness evals [--world NAME] [--calls N] [--update]        # --update pins what is found now
-uv run python -m harness chaos [--dependency NAME] [--kind down|flaky] [--seed N]   # one dependency broken
+uv run python -m harness evals [--world NAME | --part N/OF] [--calls N] [--update]   # --update pins what is found now
+uv run python -m harness chaos [--dependency NAME | --part N/OF] [--kind down|flaky] [--seed N]   # one dependency broken
 uv run python -m harness openings --mode offline|live --model first|backup  # one model on every call's opening (docs/components/llm.md)
 ```
 

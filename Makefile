@@ -1,5 +1,5 @@
 # CI runs `make check`, so a pass here means a pass there.
-.PHONY: check evals chaos-db check-db docker-check install hooks format lint types imports test build-set harness-run
+.PHONY: check evals evals-hostile evals-worlds evals-chaos chaos-db check-db docker-check install hooks format lint types imports test build-set harness-run
 
 check: install lint types imports test build-set
 
@@ -23,8 +23,10 @@ types:
 imports:
 	uv run lint-imports
 
+# One worker for each processor. A file's tests stay on one worker, so a fixture that works a
+# whole build set for its file is made once. `uv run pytest` alone still uses a single process.
 test:
-	uv run pytest --cov --cov-report=term-missing
+	uv run pytest -n logical --dist loadfile --cov --cov-report=term-missing
 	uv run coverage report --include='deskagent/guardrails/*,deskagent/resilience/*,deskagent/policy/*' --fail-under=100
 	uv run coverage report --include='deskagent/domain/*,deskagent/agents/*' --fail-under=85
 
@@ -43,10 +45,21 @@ harness-run:
 
 # The build set and every changed world, then one dependency broken at a time, with a test model
 # that answers correctly. The red-team tests' hostile model works the whole build set too. Free.
-evals: install
+evals: install evals-hostile evals-worlds evals-chaos
+
+evals-hostile:
 	uv run pytest -m evals
-	uv run python -m harness evals
-	uv run python -m harness chaos
+
+# CI works these two in parts, side by side: `make evals-worlds PART=2/3` is the second of three.
+# Without PART, each works everything.
+PART ?=
+part = $(if $(PART),--part $(PART))
+
+evals-worlds:
+	uv run python -m harness evals $(part)
+
+evals-chaos:
+	uv run python -m harness chaos $(part)
 
 # The chaos runs that take PostgreSQL away, in a throwaway Docker database.
 chaos-db: install
