@@ -55,6 +55,15 @@ async def test_model_is_not_asked_about_the_first_reply_to_a_write() -> None:
     assert model.asked == []
 
 
+async def test_model_is_not_asked_about_a_correction_on_the_second_ask() -> None:
+    """A changed detail goes back to Triage. A model's no would drop the write instead."""
+    model = refusing()
+
+    result = await Talk(UNKNOWN, "make it juniper lane", llm=model).agree()
+
+    assert (result.end, model.asked) == (GoalEnd.CHANGED, [])
+
+
 async def test_model_is_given_the_question_and_what_was_heard() -> None:
     model = refusing()
     talk = Talk(UNKNOWN, UNKNOWN, llm=model)
