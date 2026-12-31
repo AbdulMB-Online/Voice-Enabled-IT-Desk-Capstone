@@ -167,7 +167,8 @@ Of the talking:
 - A symptom told together with a head count does not replace the one we have ("two others have lost it too").
 - Words that nothing could read are not kept, unless they show a compromise. A new problem raised by interrupting needs the model.
 - A compromise first mentioned during the goodbye is missed.
-- With no model, the opening is kept as one need in the caller's words, and the details are asked for one at a time. A deadline or ticket number said only in the opening is then lost.
+- With no model, or when the model finds no need, the opening is kept as one need in the caller's words, and the details are asked for one at a time. Code still finds a ticket number said as "it four seven one two" ([VOI-29](../adr/VOI-29-ticket-number-without-a-model.md)). So is a deadline, which is only heard until it is read back. A workspace said only in the opening is then lost.
+- A model's answer is put right in three ways before it is recorded ([VOI-29](../adr/VOI-29-needs-the-model-misreads.md)): a statement copied around words the screen withheld is kept, two needs in one reply that name the same ticket are one, and a need for access with a ticket number said outside its own words is two.
 - Without a model, a change is looked for only among the details that belong to the write. "It's for my colleague" is then unclear, so it is asked again and handed off.
 - "Yes" said over the end of the question is asked again.
 

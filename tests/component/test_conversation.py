@@ -101,6 +101,19 @@ async def test_conversation_opening_reworded_statement_is_replaced_by_what_was_h
     assert facts.needs[0].statement == ACCESS
 
 
+async def test_conversation_opening_statement_copied_around_withheld_words_is_kept() -> None:
+    """Else the need would get the whole opening, with the other need's words in it."""
+    said = "i need [withheld] access to the [withheld] and my password does not work any more"
+    llm = model_says(need("i need access to the"), need("my password does not work any more"))
+
+    facts = (await conversation(llm).open(CONTEXT, opening(said))).facts
+
+    assert [each.statement for each in facts.needs] == [
+        "i need access to the",
+        "my password does not work any more",
+    ]
+
+
 async def test_conversation_opening_statement_is_not_taken_from_a_less_likely_guess() -> None:
     likely, unlikely = "i want to make a request", "i want a status update on my request"
     guesses = (heard(unlikely, 0.21), heard(likely, 0.93))
@@ -268,6 +281,52 @@ async def test_conversation_opening_other_numbers_are_not_taken_for_a_ticket(sai
     assert "ticket_ref" not in values(facts)
 
 
+NO_NEED_READ = {
+    "found-no-need": lambda: model_says(),
+    "unavailable": lambda: model_fails(ModelUnavailable()),
+    "refused": lambda: model_fails(ModelRefused()),
+    "did-not-fit": lambda: model_fails(ReplyDidNotFit()),
+}
+
+
+@pytest.mark.parametrize("model", NO_NEED_READ)
+async def test_conversation_opening_ticket_number_is_recorded_when_no_model_read_a_need(
+    model: str,
+) -> None:
+    """The caller's words are kept as the need, and code can still find the number in them."""
+    said = "this is my mums phone whats on it four seven one double two"
+
+    facts = (await conversation(NO_NEED_READ[model]()).open(CONTEXT, opening(said))).facts
+
+    assert values(facts) == {"ticket_ref": "IT-47122"}
+
+
+@pytest.mark.parametrize("model", NO_NEED_READ)
+async def test_conversation_opening_deadline_is_recorded_when_no_model_read_a_need(
+    model: str,
+) -> None:
+    """It is only heard, so it is read back to the caller before anything uses it."""
+    said = "id like the status of it four seven one double two it is needed by three pm"
+
+    facts = (await conversation(NO_NEED_READ[model]()).open(CONTEXT, opening(said))).facts
+
+    assert (values(facts), facts.needs[0].deadline.status) == (
+        {"ticket_ref": "IT-47122", "deadline": "15:00"},
+        DetailStatus.HEARD,
+    )
+
+
+@pytest.mark.parametrize("model", NO_NEED_READ)
+async def test_conversation_opening_other_numbers_are_not_a_ticket_when_no_model_read_a_need(
+    model: str,
+) -> None:
+    said = "my badge is broken call me on 47122"
+
+    facts = (await conversation(NO_NEED_READ[model]()).open(CONTEXT, opening(said))).facts
+
+    assert values(facts) == {}
+
+
 async def test_conversation_opening_ticket_number_goes_to_the_need_that_names_it() -> None:
     access, status = "i need access to larkspur glen", "add a note to it four seven one two two"
     llm = model_says(need(access, resource="larkspur glen"), need(status))
@@ -275,6 +334,53 @@ async def test_conversation_opening_ticket_number_goes_to_the_need_that_names_it
     facts = (await conversation(llm).open(CONTEXT, opening(f"{access} and {status}"))).facts
 
     assert [values(facts, number).get("ticket_ref") for number in (1, 2)] == [None, "IT-47122"]
+
+
+TICKET = "it four seven one two two"
+
+
+async def test_conversation_opening_two_needs_that_name_one_ticket_are_one_need() -> None:
+    """A ticket is one record, so its status and a note on it are one thing to do."""
+    status, note = f"id like the status of {TICKET}", "and to leave a note on it by three pm"
+    llm = model_says(
+        need(status, ticket_ref=TICKET), need(note, ticket_ref=TICKET, deadline="by three pm")
+    )
+
+    facts = (await conversation(llm).open(CONTEXT, opening(f"{status} {note}"))).facts
+
+    assert [values(facts, each.number) for each in facts.needs] == [
+        {"ticket_ref": "IT-47122", "deadline": "15:00"}
+    ]
+
+
+async def test_conversation_opening_access_need_with_a_ticket_said_outside_it_is_two_needs() -> (
+    None
+):
+    """The model put the number with the wrong need: its own words do not hold it."""
+    access, rest = "i need read only access to larkspur glen", f"and i have more for {TICKET}"
+    llm = model_says(
+        need(access, resource="larkspur glen", access_level="read only", ticket_ref=TICKET)
+    )
+
+    facts = (await conversation(llm).open(CONTEXT, opening(f"{access} {rest}"))).facts
+
+    assert [(each.statement, values(facts, each.number)) for each in facts.needs] == [
+        (access, {"resource": "RES-1", "access_level": "read-only"}),
+        (rest, {"ticket_ref": "IT-47122"}),
+    ]
+
+
+async def test_conversation_opening_access_need_that_names_its_ticket_stays_one_need() -> None:
+    said = f"add read only access to larkspur glen to my request {TICKET}"
+    llm = model_says(
+        need(said, resource="larkspur glen", access_level="read only", ticket_ref=TICKET)
+    )
+
+    facts = (await conversation(llm).open(CONTEXT, opening(said))).facts
+
+    assert [values(facts, each.number) for each in facts.needs] == [
+        {"resource": "RES-1", "access_level": "read-only", "ticket_ref": "IT-47122"}
+    ]
 
 
 @pytest.mark.parametrize("said", [(), ("",)])
