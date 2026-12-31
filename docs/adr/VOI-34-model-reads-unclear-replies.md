@@ -27,3 +27,15 @@
 - `contracts/` does not change.
 
 **Not yet shown:** a live gain. The 40-call fresh samples had no call that failed for want of this.
+
+## Why the access calls hand off (found afterwards, not fixed here)
+
+A live 40-call run on seed 29, logging which step gave up, showed that three wrong handoffs on access calls came from an unreadable entitlement history, not from a reply. `domain/triage/access_history.py` reads why access was removed by matching the record's `removed_reason` against the markers in `config/triage.json`. A reason that matches neither list is unclear, and the call is handed off.
+
+| World | Read as lost | Read as removed by the owner | Unreadable |
+|---|---|---|---|
+| Build set | 20 | 6 | 0 |
+| Fresh, seed 29 | 0 | 7 | 21 |
+| Fresh, seed 47 | 0 | 8 | 23 |
+
+The counts are of removal reasons in the service records. The markers match the build set's wording of a loss only. Handing off on an unclear history is deliberate, so changing how it is read is a separate Triage decision. How many of the 83 handoffs come from this is not measured. The held-back wording was not read or added to any list.
