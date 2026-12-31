@@ -15,6 +15,12 @@
   ],
   "status_words": ["status", "check", "update", "follow", "followup", "progress", "chase"],
   "access_words": ["access", "permission", "permissions", "join", "into"],
+  "own_ticket_phrases": [
+    "my request", "my ticket", "my access request", "my access ticket",
+    "request i opened", "ticket i opened", "request i raised", "ticket i raised",
+    "request i made", "request i submitted", "ticket i submitted", "request i logged",
+    "ticket i logged", "request i put in", "ticket i put in", "request i sent"
+  ],
   "workspace_words": ["workspace", "workspaces"],
   "permission_words": ["permission", "permissions"],
   "access_group": "GRP-ACCESS",

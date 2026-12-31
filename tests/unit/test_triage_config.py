@@ -24,6 +24,7 @@ GOOD = {
     "owner_decision_markers": ["removed by the owner"],
     "status_words": ["status", "check"],
     "access_words": ["access"],
+    "own_ticket_phrases": ["my request"],
     "workspace_words": ["workspace"],
     "permission_words": ["permission"],
     "access_group": "GRP-ACCESS",
@@ -47,6 +48,10 @@ def test_load_triage_config_shipped_file_matches_the_build_set_values() -> None:
 
 def test_load_triage_config_shipped_status_words_include_the_obvious_ones() -> None:
     assert {"status", "check", "update"} <= load_triage_config().status_words
+
+
+def test_load_triage_config_shipped_own_ticket_phrases_include_the_obvious_ones() -> None:
+    assert {"my request", "ticket i opened"} <= load_triage_config().own_ticket_phrases
 
 
 def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:

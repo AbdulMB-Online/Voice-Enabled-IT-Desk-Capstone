@@ -17,7 +17,7 @@ decision = await triage.decide(context, facts, need_number, book, verified_calle
 
 | Kind of need | How it is told apart | Decision |
 |---|---|---|
-| Status | A ticket reference or a principal, or only a workspace with a status word in the statement. Also a workspace with no access level that the caller has an open request for, unless they asked for access or part of what they said was withheld ([why](../adr/VOI-23-their-own-request.md)) | `update_existing` (a note is proposed), or `status_only` once the note is declined |
+| Status | A ticket reference or a principal, or only a workspace with a status word in the statement. Also a workspace with no access level that the caller has an open request for, unless they asked for access or part of what they said was withheld ([why](../adr/VOI-23-their-own-request.md)). An access word said of a ticket they already have, such as "the access ticket I opened", does not ask for access. For a caller who was not verified, such a phrase makes the handoff a status follow-up ([why](../adr/VOI-23-a-ticket-they-say-they-have.md)) | `update_existing` (a note is proposed), or `status_only` once the note is declined |
 | Access | A workspace and an access level | `new_request`, `update_existing` on an open request, or `status_only` once declined. Access that was lost goes the way below |
 | Incident | A symptom or a service | `link_incident` or `open_incident` for a shared problem. A problem only the caller has goes to self-help |
 | Nothing recognisable | | `NeedMore(RESOURCE)` |

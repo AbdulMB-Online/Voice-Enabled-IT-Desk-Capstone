@@ -40,6 +40,7 @@ CONFIG = TriageConfig(
     ),
     status_words=frozenset({"status", "check"}),
     access_words=frozenset({"access", "into"}),
+    own_ticket_phrases=frozenset({"my request", "ticket i opened"}),
     workspace_words=frozenset({"workspace"}),
     permission_words=frozenset({"permission", "permissions"}),
     access_group=GroupId("GRP-ACCESS"),

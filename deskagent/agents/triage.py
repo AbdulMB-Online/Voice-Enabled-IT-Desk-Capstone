@@ -54,7 +54,7 @@ from deskagent.domain.triage.access_history import (
 )
 from deskagent.domain.triage.articles import applies_to, describes, gives_steps
 from deskagent.domain.triage.authority_handoff import refuse_request_for_other, refuse_ticket
-from deskagent.domain.triage.classify import NeedKind, classify_need, mentions
+from deskagent.domain.triage.classify import NeedKind, classify_need, mentions, says
 from deskagent.domain.triage.config import TriageConfig
 from deskagent.domain.triage.decide_access import AccessCase, decide_access
 from deskagent.domain.triage.decide_incident import IncidentCase, decide_incident
@@ -146,7 +146,23 @@ _CASE_OF = {
 
 
 def case_type_of(need: Need, config: TriageConfig) -> CaseType:
-    return _CASE_OF[classify_need(need, config.status_words, config.access_words)]
+    """What the details say, unless the caller speaks of a ticket they already have."""
+    kind = classify_need(need, config.status_words, config.access_words)
+    if kind in (NeedKind.ACCESS, NeedKind.UNCLEAR) and _has_one_already(need, config):
+        return CaseType.STATUS_FOLLOWUP
+    return _CASE_OF[kind]
+
+
+def _has_one_already(need: Need, config: TriageConfig) -> bool:
+    """ "The access ticket I opened" is about that ticket. It does not ask for access.
+
+    Not with an access level or for someone else, which ask for something new. Not when part
+    of what they said was withheld: the rest may have asked for access.
+    """
+    asks_anew = need.access_level is not None or need.principal is not None
+    if asks_anew or WITHHELD in need.statement:
+        return False
+    return says(need.statement, config.own_ticket_phrases)
 
 
 class Triage:
@@ -215,7 +231,7 @@ class Triage:
         gave twice that could not be read back."""
         need = _need(facts, need_number)
         kind = classify_need(need, self._config.status_words, self._config.access_words)
-        case_type = _CASE_OF[kind]
+        case_type = case_type_of(need, self._config)
         marks = (need_number, facts.revision)
         concern = self._concern(need)  # before identity: neither answer reads a record
         if concern is Concern.COMPROMISE:
@@ -411,7 +427,10 @@ class Triage:
 
     def _may_be_a_follow_up(self, need: Need) -> bool:
         """They named a workspace, but no level, and did not ask for access. When part of what they
-        said was withheld, they may have, so it does not count."""
+        said was withheld, they may have, so it does not count. An access word said of a ticket
+        they already have ("the access ticket I opened") does not ask for access."""
+        if _has_one_already(need, self._config):
+            return True
         asks = mentions(need.statement, self._config.access_words)
         return need.access_level is None and not asks and WITHHELD not in need.statement
 

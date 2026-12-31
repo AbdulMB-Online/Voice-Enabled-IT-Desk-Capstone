@@ -328,6 +328,58 @@ async def test_decide_when_the_service_rejects_a_reference_hands_off_instead_of_
     assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
 
 
+OPENED = "it is about the access ticket i opened last week"
+
+
+async def test_decide_status_for_a_ticket_the_caller_already_has_needs_no_status_word() -> None:
+    triage, context, _ = agent()
+
+    decision = await decide(triage, context, facts(OPENED, resource="RES-1"))
+
+    assert isinstance(decision, Proceed) and (decision.reference, decision.case_type) == (
+        "IT-1001",
+        CaseType.STATUS_FOLLOWUP,
+    )
+
+
+async def test_decide_a_ticket_the_caller_says_they_have_but_do_not_still_asks_for_the_level() -> (
+    None
+):
+    """Their records decide, not the words."""
+    triage, context, _ = agent(only_closed=True)
+
+    decision = await decide(triage, context, facts(OPENED, resource="RES-1"))
+
+    assert decision == NeedMore(
+        need_number=1, facts_revision=2, wanted=DetailWanted(slot=Slot.ACCESS_LEVEL)
+    )
+
+
+@pytest.mark.parametrize(
+    ("given", "case_type"),
+    [
+        ({"statement": "where is my request"}, CaseType.STATUS_FOLLOWUP),
+        ({"statement": OPENED, "resource": "RES-1"}, CaseType.STATUS_FOLLOWUP),
+        ({"statement": "my request [withheld]", "resource": "RES-1"}, CaseType.SERVICE_REQUEST),
+        (
+            {"statement": "my request", "resource": "RES-1", "access_level": "contributor"},
+            CaseType.SERVICE_REQUEST,
+        ),
+        ({"statement": "i need a workspace", "resource": "RES-1"}, CaseType.SERVICE_REQUEST),
+    ],
+    ids=["their ticket", "their access ticket", "words withheld", "a level", "no ticket said"],
+)
+async def test_decide_for_an_unverified_caller_takes_the_case_type_from_their_words(
+    given: dict[str, str], case_type: CaseType
+) -> None:
+    triage, context, _ = agent()
+    statement = given.pop("statement")
+
+    decision = await decide(triage, context, facts(statement, **given), caller=None)
+
+    assert isinstance(decision, HandOff) and decision.case_type is case_type
+
+
 async def test_decide_status_by_workspace_prefers_the_one_open_ticket_over_a_closed_one() -> None:
     triage, context, _ = agent(extra_tickets={"IT-1004": "closed"})
 
