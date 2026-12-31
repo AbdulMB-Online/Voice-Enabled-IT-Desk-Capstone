@@ -351,3 +351,72 @@ async def test_detail_reader_words_of_no_name_or_level_name_nothing() -> None:
 )
 async def test_reader_building_in_another_site_beside_a_floor_is_unclear(text: str) -> None:
     assert await reader().read(CONTEXT, Slot.LOCATION, [heard(text)]) is None
+
+
+# "Staff Mail" is the only service with "mail" in its name.
+
+
+async def test_detail_reader_answer_naming_a_service_by_one_word_is_that_service() -> None:
+    """A caller says "the mail", not the whole name. It is read back in full before use."""
+    reading = await reader().read(CONTEXT, Slot.SERVICE, [heard("its the mail")], answering=True)
+
+    assert reading is not None and reading.values == ((Slot.SERVICE, "SVC-2"),)
+
+
+@pytest.mark.parametrize("said", ["its not the mail", "the mail or printing"])
+async def test_detail_reader_answer_ruling_a_one_word_name_out_is_not_read(said: str) -> None:
+    assert await reader().read(CONTEXT, Slot.SERVICE, [heard(said)], answering=True) is None
+
+
+async def test_detail_reader_one_word_of_a_service_outside_an_answer_is_not_read() -> None:
+    assert await reader().read(CONTEXT, Slot.SERVICE, [heard("its the mail")]) is None
+
+
+async def test_detail_reader_workspace_with_a_word_of_a_service_in_its_name_is_the_workspace() -> (
+    None
+):
+    """ "Twin Peak Mail" would name the workspace, not Staff Mail. Here: a workspace named in
+    full wins over a service that shares one word with what was said."""
+    reading = await reader().read(
+        CONTEXT, Slot.SERVICE, [heard("the larkspur glen workspace for mail")], answering=True
+    )
+
+    assert reading is not None and reading.values[0] == (Slot.RESOURCE, "RES-1")
+
+
+NOTHING = frozenset({"uh", "hi", "the"})
+
+
+async def test_detail_reader_service_named_alone_is_the_one_with_that_word_in_its_name() -> None:
+    reading = await reader().service_named_alone(CONTEXT, [heard("uh hi the mail")], NOTHING)
+
+    assert reading is not None and reading.values == ((Slot.SERVICE, "SVC-2"),)
+
+
+@pytest.mark.parametrize("said", ["uh hi the mail is down", "uh hi", "the mail the workspaces"])
+async def test_detail_reader_service_named_alone_needs_one_name_and_nothing_else(
+    said: str,
+) -> None:
+    assert await reader().service_named_alone(CONTEXT, [heard(said)], NOTHING) is None
+
+
+async def test_detail_reader_service_named_alone_gives_way_to_a_workspace_that_fits() -> None:
+    nothing = NOTHING | {"larkspur", "glen"}
+
+    reading = await reader().service_named_alone(CONTEXT, [heard("larkspur glen mail")], nothing)
+
+    assert reading is None
+
+
+async def test_detail_reader_answer_with_an_hour_alone_is_a_time_in_the_working_day() -> None:
+    """ "Before three" is 15:00 when it answers our question about a deadline."""
+    reading = await reader().read(
+        CONTEXT, Slot.DEADLINE, [heard("my meeting is at three so before then")], answering=True
+    )
+
+    assert reading is not None and reading.values == ((Slot.DEADLINE, "15:00"),)
+
+
+async def test_detail_reader_hour_alone_outside_an_answer_is_not_a_deadline() -> None:
+    """In an opening "at three" may be about anything."""
+    assert await reader().read(CONTEXT, Slot.DEADLINE, [heard("it broke at three")]) is None

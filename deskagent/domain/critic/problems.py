@@ -39,8 +39,10 @@ IncidentT = TypeVar("IncidentT", bound=IncidentSummary)
 _APPLIES = re.compile(r"(?im)^applies to:(.*)$")
 _ALL_LAPTOPS = "all laptops."
 # "laptops on the Harbor image, models Vale 14 and Vale 15 only." Either condition may be missing.
+# An image is also called a build, and a laptop is "still on" it or has "already moved to" it.
 _CONDITIONS = re.compile(
-    r"(?i)(?:all )?laptops(?: on the (?P<image>.+?) image)?"
+    r"(?i)(?:all )?laptops"
+    r"(?: (?:on|still on|already on|moved to|already moved to) the (?P<image>\w+) (?:image|build))?"
     r"(?:, models? (?P<models>.+?)(?: only)?)?\."
 )
 _BETWEEN_MODELS = re.compile(r", (?:and |or )?| and | or ")

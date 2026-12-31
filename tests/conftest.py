@@ -41,6 +41,7 @@ calls:
   rounds_without_progress: 3
   quote_seconds: 3
   model_summary: false
+  offer_deadline: true
 signals:  # faults compared across calls, to advise the desk lead: docs/components/signals.md
   mode: "off"  # until a live run: its model request shares a rate limit and breaker with calls
   window_hours: 4

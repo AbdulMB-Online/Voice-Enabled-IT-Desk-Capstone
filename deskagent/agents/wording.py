@@ -191,7 +191,10 @@ class Wording:
         match slot:
             case Slot.PRINCIPAL:
                 person = await self._directory.find_by_number(context, EmployeeNumber(text))
-                return SaidValue(spoken=person.name if person else text, value=text)
+                if person is None:
+                    return SaidValue(spoken=text, value=text)
+                # A caller knows a colleague by name or ID, and not always by their number.
+                return SaidValue(spoken=person.name, value=person.employee_id)
             case Slot.ACCESS_LEVEL:
                 return SaidValue(spoken=_level(text), value=text)
             case Slot.SCOPE:

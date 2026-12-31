@@ -49,3 +49,9 @@ def classify_need(
 
 def mentions(statement: str, words: frozenset[str]) -> bool:
     return bool(words & set(re.findall(r"[a-z']+", statement.lower())))
+
+
+def says(statement: str, phrases: frozenset[str]) -> bool:
+    """Whole words only, in the order of the phrase."""
+    said = " ".join(re.findall(r"[a-z']+", statement.lower()))
+    return any(f" {phrase} " in f" {said} " for phrase in phrases)

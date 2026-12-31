@@ -3,7 +3,7 @@
 from deskagent.settings import CallSettings
 
 
-def limits(**changes: int) -> CallSettings:
+def limits(**changes: int | bool) -> CallSettings:
     return CallSettings.model_validate(
         {
             "at_once": 4,
@@ -14,6 +14,7 @@ def limits(**changes: int) -> CallSettings:
             "rounds_without_progress": 3,
             "quote_seconds": 1,
             "model_summary": False,
+            "offer_deadline": False,
             **changes,
         }
     )

@@ -6,6 +6,7 @@ from deskagent.contracts import (
     Article,
     Building,
     CallInfo,
+    ClockTime,
     Component,
     ComponentId,
     Contract,
@@ -38,7 +39,8 @@ class StoredIncident(Contract):
     opened_at: NaiveDatetime
     resolved_at: NaiveDatetime | None = None
     owner_group: GroupId
-    next_update: NaiveDatetime | None = None
+    # The service's documents do not say how this is written: a date and time, or a time of day.
+    next_update: NaiveDatetime | ClockTime | None = None
     summary: str
     service_id: ServiceId | None = None
     affected_count: int | None = None

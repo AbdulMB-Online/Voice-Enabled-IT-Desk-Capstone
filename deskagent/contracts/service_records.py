@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 from pydantic import ConfigDict, Field, NaiveDatetime
 
-from deskagent.contracts.base import Blank, Contract
+from deskagent.contracts.base import Blank, ClockTime, Contract
 from deskagent.contracts.enums import (
     AccessLevel,
     ArticleStatus,
@@ -179,7 +179,8 @@ class IncidentReport(Record):
 class Incident(IncidentSummary):
     summary: Blank
     owner_group: GroupId
-    next_update: NaiveDatetime | None = None
+    # The service's documents do not say how this is written: a date and time, or a time of day.
+    next_update: NaiveDatetime | ClockTime | None = None
     reports: tuple[IncidentReport, ...] = ()
     # Only on an incident the desk opened itself.
     service_id: ServiceId | None = None

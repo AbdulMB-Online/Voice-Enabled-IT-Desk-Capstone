@@ -1,13 +1,22 @@
 {
   "open_states": ["pending_owner", "in_fulfillment", "open"],
   "no_decision_markers": ["no owner decision recorded", "without a decision by the owner"],
+  "job_markers": ["cleanup job", "directory resync"],
   "owner_decision_markers": [
     "removed by the workspace owner",
+    "removed by workspace owner",
     "removed by the owner",
+    "owner removed",
     "ended by the workspace owner"
   ],
   "status_words": ["status", "check", "update", "follow", "followup", "progress", "chase"],
   "access_words": ["access", "permission", "permissions", "join", "into"],
+  "own_ticket_phrases": [
+    "my request", "my ticket", "my access request", "my access ticket",
+    "request i opened", "ticket i opened", "request i raised", "ticket i raised",
+    "request i made", "request i submitted", "ticket i submitted", "request i logged",
+    "ticket i logged", "request i put in", "ticket i put in", "request i sent"
+  ],
   "workspace_words": ["workspace", "workspaces"],
   "permission_words": ["permission", "permissions"],
   "access_group": "GRP-ACCESS",
@@ -46,7 +55,7 @@
     "offer_endings": ["now", "too", "first", "here", "please", "instead", "for now", "for you", "on my phone", "on my screen", "on my withheld"],
     "clause_ends": ["and", "but", "because", "so", "then", "when", "about"],
     "prompts": ["prompt", "prompts", "approval", "approvals", "approve", "push", "notification", "notifications", "request", "requests"],
-    "sign_in_words": ["sign in", "sign ins", "signing in", "login", "log in", "logging in", "authenticator", "mfa", "two factor", "verification"],
+    "sign_in_words": ["sign in", "sign ins", "signing in", "login", "log in", "logging in", "authenticator", "mfa", "two factor", "multi factor", "multifactor", "verification"],
     "sign_in_prompts": ["approval requests", "approved a push", "accepted a push", "push request", "push requests"],
     "unexpected": ["not mine", "not me", "wasnt me", "didnt start", "did not start", "never started", "didnt request", "did not request", "never requested", "not signing in", "not logging in", "by mistake", "keeps asking", "keep asking", "keeps getting", "keep getting", "unexpected"],
     "impersonation_leads": ["claiming to be", "claimed to be", "pretending to be"],
@@ -55,7 +64,7 @@
     "it_teams": ["it support", "it desk", "it team", "it department", "helpdesk", "tech support"],
     "contact_words": ["asked", "asking", "wanted", "saying"],
     "contacted": ["rang", "called", "phoned", "messaged", "emailed", "texted", "contacted"],
-    "reset_targets": ["password", "passcode", "pin", "second factor", "two factor", "mfa", "authenticator", "approvals"],
+    "reset_targets": ["password", "passcode", "pin", "second factor", "two factor", "multi factor", "multifactor", "mfa", "authenticator", "approvals"],
     "reset_requests": ["reset", "resetting", "forgot", "forgotten", "expired", "new password", "new passcode", "new pin", "change my password", "password does not work", "password doesnt work", "password isnt working", "password is not working", "password stopped working", "new phone", "changed phones", "lost my phone", "locked out"],
     "resets_unwanted": ["not need", "dont need", "not want", "dont want", "not asking for"],
     "reset_fillers": ["a", "another", "any", "my", "new", "the", "to", "password", "passcode", "pin", "authenticator"],

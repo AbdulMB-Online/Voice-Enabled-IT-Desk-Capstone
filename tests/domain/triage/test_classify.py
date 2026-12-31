@@ -4,7 +4,7 @@ import pytest
 
 from deskagent.contracts import Need
 from deskagent.contracts.enums import AccessLevel, DetailStatus
-from deskagent.domain.triage.classify import NeedKind, classify_need
+from deskagent.domain.triage.classify import NeedKind, classify_need, says
 
 WORDS = frozenset({"status", "check", "update", "follow"})
 ACCESS = frozenset({"access"})
@@ -104,3 +104,24 @@ def test_classify_need_for_someone_else_otherwise_stays_status(statement: str) -
     assert classify_need(need(statement, principal="E123", resource="RES-1"), WORDS, ACCESS) is (
         NeedKind.STATUS
     )
+
+
+THEIRS = frozenset({"my request", "ticket i opened"})
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "where has my request for atlas got to",
+        "It is about the access ticket I opened last week.",
+    ],
+)
+def test_says_phrase_anywhere_in_the_statement_is_true(statement: str) -> None:
+    assert says(statement, THEIRS)
+
+
+@pytest.mark.parametrize(
+    "statement", ["tommy requested it", "the ticket that i opened", "i need a request"]
+)
+def test_says_other_words_or_part_of_a_word_is_false(statement: str) -> None:
+    assert not says(statement, THEIRS)

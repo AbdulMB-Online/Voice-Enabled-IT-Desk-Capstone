@@ -16,6 +16,7 @@ from deskagent.contracts import (
     CallFacts,
     CallId,
     CaseType,
+    ConfirmableWrite,
     CriticCode,
     CriticReviewStep,
     Decision,
@@ -58,6 +59,7 @@ from deskagent.contracts import (
 )
 from deskagent.contracts.goals import SLOTS_OF_THE_CALL
 from deskagent.domain.call.changes import corrected_needs, detail_steps
+from deskagent.domain.call.deadline_offer import offers_a_deadline
 from deskagent.domain.call.progress import question_of
 from deskagent.domain.call.report import (
     NeedResult,
@@ -151,6 +153,7 @@ class OpenCall:
     follow_up: QueueId
     security: QueueId
     tries_per_detail: int
+    offer_deadline: bool = False
     identity: IdentityResult | None = None
     facts: CallFacts | None = None
     # A compromise is suspected and nobody has taken it yet. However the call ends, security
@@ -243,6 +246,7 @@ class _NeedProgress:
     refused_for: tuple[CriticCode, ...] = ()
     unresolved: Unresolved | None = None
     tried: tuple[StepTried, ...] = ()
+    offered_deadline: bool = False  # asked once for a need, whatever changes afterwards
 
     def facts_changed(self) -> None:
         self.declined = False
@@ -517,8 +521,31 @@ class CallWork:
             self._settle(need, from_proceed(decision, need, self._written[action]))
         elif action in self._declined:
             await self._already_declined(need)
+        elif self._may_offer_a_deadline(need, decision.write):
+            await self._offer_a_deadline(need)
         elif self._agreed == (action, self._facts.revision) or await self._agree(need, decision):
             await self._review_and_send(need, decision)
+
+    def _may_offer_a_deadline(self, need: Need, write: ConfirmableWrite) -> bool:
+        offered = self._progress_of(need).offered_deadline
+        return self._call.offer_deadline and not offered and offers_a_deadline(write, need)
+
+    async def _offer_a_deadline(self, need: Need) -> None:
+        """DESK-RECORDS-2026 section 1 and DESK-ACCESS-2026 section 5. A caller rarely gives a
+        deadline unasked, so they are asked once, before the write is proposed. One try: no
+        answer is no deadline, and nobody is handed off for it. Triage then decides again, on
+        the deadline if one was given.
+
+        A time they gave and did not agree to when it was read back is dropped. Left as only
+        heard, Triage would have to ask for it again, and an optional question would become
+        one the call can fail on."""
+        self._progress_of(need).offered_deadline = True
+        await self._pursue(GetDetail(slot=Slot.DEADLINE, need_number=need.number, tries=1))
+        before = self._facts
+        given = detail_of(before, Slot.DEADLINE, need_number=need.number)
+        if given is not None and given.status not in _USABLE:
+            without = cleared(before, Slot.DEADLINE, need_number=need.number)
+            await self._record(before, revised(before, without))
 
     async def _already_declined(self, need: Need) -> None:
         """Triage is told of the no once. If it still wants the write, a person takes over."""

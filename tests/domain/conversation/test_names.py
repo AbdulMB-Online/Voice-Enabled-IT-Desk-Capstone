@@ -12,7 +12,9 @@ from deskagent.domain.conversation.config import NameSearch
 from deskagent.domain.conversation.names import (
     Candidate,
     closest_run,
+    named_by_one_word,
     rank,
+    says_only,
     sharing_a_word,
     similarity,
 )
@@ -157,3 +159,54 @@ def test_sharing_a_word_any_guess_counts() -> None:
     guesses = (heard("bang on", 0.9), heard("lane", 0.2))
 
     assert [match.key for match in sharing_a_word(guesses, (LANE,), SEARCH)] == ["RES-3"]
+
+
+VPN = Candidate("SVC-1", "Remote Access VPN")
+MAIL = Candidate("SVC-2", "Staff Mail")
+DIARY = Candidate("SVC-3", "Team Diary")
+BOOKING = Candidate("SVC-4", "Diary Booking")
+FILLER = frozenset({"its", "the"})
+
+
+def test_named_by_one_word_is_the_one_name_that_holds_a_word_that_was_said() -> None:
+    """A caller says "the vpn", not the whole name."""
+    found = named_by_one_word((heard("its the vpn"),), (VPN, MAIL), FILLER)
+
+    assert [match.key for match in found] == ["SVC-1"]
+
+
+@pytest.mark.parametrize(
+    ("said", "why"),
+    [
+        ("its the diary", "two names hold the word"),
+        ("its the printer", "no name holds the word"),
+        ("the vpn and the mail", "words of two names"),
+        ("its the", "only words that say nothing"),
+        ("its not the vpn", "the word is ruled out"),
+        ("the vpn or printing", "the word is one side of a choice"),
+    ],
+)
+def test_named_by_one_word_is_nothing_when_no_one_name_is_meant(said: str, why: str) -> None:
+    assert named_by_one_word((heard(said),), (VPN, MAIL, DIARY, BOOKING), FILLER) == ()
+
+
+NOTHING = frozenset({"um", "hello", "the"})
+
+
+@pytest.mark.parametrize("said", ["um hello the vpn", "the vpn", "Um, hello... the VPN."])
+def test_says_only_the_words_used_and_words_that_say_nothing_is_true(said: str) -> None:
+    assert says_only((HeardText(text=RedactedText(said), confidence=0.6),), {"vpn"}, NOTHING)
+
+
+@pytest.mark.parametrize("said", ["the vpn will not load", "hello i need the vpn", "hello"])
+def test_says_only_with_another_word_or_without_the_words_used_is_false(said: str) -> None:
+    assert not says_only((HeardText(text=RedactedText(said), confidence=0.6),), {"vpn"}, NOTHING)
+
+
+def test_says_only_every_guess_has_to_say_nothing_else() -> None:
+    guesses = (
+        HeardText(text=RedactedText("um hello the vpn"), confidence=0.6),
+        HeardText(text=RedactedText("um hello the vpn dropped"), confidence=0.5),
+    )
+
+    assert not says_only(guesses, {"vpn"}, NOTHING)

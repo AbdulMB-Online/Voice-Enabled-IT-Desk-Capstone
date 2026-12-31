@@ -112,8 +112,23 @@ _OTHERS_ARE_FINE = re.compile(
     r"|(?:dont|do not) have)\b"
 )
 _CALLER = re.compile(r"\b(?:me|myself|i|im)\b")
+# Others who "see the same thing" or "have it too" share the caller's problem, so the caller is
+# one of those counted though never named. A "not" before it says that they do not.
+_SHARE_IT = re.compile(r"\b(?:the same|too|also|as well)\b")
+_DO_NOT = re.compile(r"\b(?:not|dont|doesnt|arent|isnt|never|no)\b")
 
 _HALF = r"(am|pm|a m|p m)\b"
+# The part of the day an hour is in, said right after it: "ten this evening", "three o'clock in
+# the morning". It then is not an hour alone.
+_PART_OF_DAY = re.compile(
+    r"\s+(?:o ?clock\s+)?(?:(?:in\s+the|this|at)\s+)?(morning|afternoon|evening|night|tonight)\b"
+)
+_A_PART_OF_DAY = re.compile(r"\b(?:morning|afternoon|evening|night|tonight)\b")
+# An hour alone, after a word that makes it a time. Not "in two hours" or "for three people".
+_BARE_HOUR = re.compile(
+    r"\b(?:at|by|before|until|till)(?: (?:about|around))? (\d{1,2})\b"
+    r"(?! (?:hours?|minutes?|mins?|days?|weeks?|months?|people|persons?|of|or|and)\b)"
+)
 # Minutes are two digits, so "one two pm" is not read as two minutes past one.
 _TIME = re.compile(rf"(?<!\d )\b(\d{{1,2}})(?: (0 \d|[0-5]\d))? {_HALF}")
 # "five to six pm" may be a range, so only a quarter is read as minutes to the hour.
@@ -248,7 +263,8 @@ def affected_count(text: str) -> int | None:
     if others is not None:
         if _OTHERS_ARE_FINE.search(figures) or _FINE_BEFORE.search(figures[: others.start()]):
             return None
-        return numbers[0] + 1 if _CALLER.search(figures) else None
+        shared = _SHARE_IT.search(figures) and not _DO_NOT.search(figures)
+        return numbers[0] + 1 if _CALLER.search(figures) or shared else None
     stated = _EVERYONE.search(figures) or _ONLY_A_NUMBER.fullmatch(figures)
     return numbers[0] if stated else None
 
@@ -306,6 +322,39 @@ def clock_time(text: str, today: date | None = None) -> str | None:
         times.append(_as_24_hour(*found.groups(default="")) if _settled(found, today) else None)
     times += ["12:00" if _settled(found, today) else None for found in _NOON.finditer(rest)]
     return times[0] if len(times) == 1 else None
+
+
+def working_day_time(
+    text: str, working_day: tuple[int, int], today: date | None = None
+) -> str | None:
+    """The hour a caller names with no morning or afternoon, as the one in the working day.
+
+    Only for an answer to a question about a deadline: "my meeting is at three so before then"
+    is 15:00. One hour, after a word that makes it a time, with no other number said. An hour
+    that is in the working day both ways, or neither, is not guessed.
+
+    A part of the day said right after the hour decides instead: "by ten this evening" is
+    22:00, whatever the working day. One said anywhere else is not placed, so nothing is read.
+    """
+    figures = with_figures(text)
+    numbers = whole_numbers(figures) if figures is not None else None
+    if figures is None or numbers is None or len(numbers) != 1:
+        return None
+    if clock_time(text, today) is not None:
+        return None
+    found = _BARE_HOUR.search(figures)
+    if found is None or not _settled(found, today):
+        return None
+    hour = int(found[1])
+    part = _PART_OF_DAY.match(figures, found.end())
+    if part is not None or _A_PART_OF_DAY.search(figures):
+        others = figures[: found.end()] + figures[part.end() :] if part is not None else figures
+        if part is None or _A_PART_OF_DAY.search(others) or not 1 <= hour <= 11:
+            return None  # "twelve at night" and "this evening by ten" are not guessed either
+        return f"{hour + (0 if part[1] == 'morning' else 12):02d}:00"
+    first, last = working_day
+    fits = [each for each in {hour % 24, (hour + 12) % 24} if first <= each <= last]
+    return f"{fits[0]:02d}:00" if 1 <= hour <= 12 and len(fits) == 1 else None
 
 
 def _settled(found: re.Match[str], today: date | None) -> bool:

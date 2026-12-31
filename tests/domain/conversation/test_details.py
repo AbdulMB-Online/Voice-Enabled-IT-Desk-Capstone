@@ -12,6 +12,7 @@ from deskagent.domain.conversation.details import (
     own_request,
     says_no_deadline,
     worked_before,
+    working_day_time,
     yes_or_no,
 )
 
@@ -52,6 +53,11 @@ from deskagent.domain.conversation.details import (
         ("just me and two others", 3),
         ("hold on, the two people beside me have the same thing", 3),
         ("two others here have lost it too so it's three of us", 3),
+        # Others who share the caller's problem are counted with the caller.
+        ("two colleagues here see the same thing", 3),
+        ("three coworkers have the same problem", 4),
+        ("two colleagues get it too", 3),
+        ("two others have it as well", 3),
     ],
 )
 def test_affected_count_clear_answer_includes_the_caller(text: str, count: int) -> None:
@@ -93,6 +99,10 @@ def test_affected_count_clear_answer_includes_the_caller(text: str, count: int) 
         "there aren't ten people",
         "I don't think it's ten people",
         "not me and two others",
+        "two colleagues",
+        "two colleagues are here today",
+        "two colleagues do not see the same thing",
+        "two colleagues are fine too",
     ],
 )
 def test_affected_count_unclear_answer_is_not_guessed(text: str) -> None:
@@ -516,3 +526,71 @@ def test_affected_count_others_who_are_fine_is_unclear(text: str) -> None:
 )
 def test_affected_count_others_who_are_affected_are_counted(text: str) -> None:
     assert affected_count(text) == 3
+
+
+# An answer to "do you need this by a certain time": an hour with no morning or afternoon.
+WORKING_DAY = (8, 18)
+
+
+@pytest.mark.parametrize(
+    ("said", "time"),
+    [
+        ("my meeting is at three so before then", "15:00"),
+        ("I need it before ten", "10:00"),
+        ("by one", "13:00"),
+        ("before 11", "11:00"),
+        ("at twelve", "12:00"),
+        ("by six", "18:00"),
+        ("until about four", "16:00"),
+    ],
+)
+def test_working_day_time_reads_an_hour_as_the_one_in_the_working_day(said: str, time: str) -> None:
+    assert working_day_time(said, WORKING_DAY) == time
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "by seven",
+        "in two hours",
+        "before three or four",
+        "at three and again at five",
+        "before three tomorrow",
+        "it is for three people",
+        "not before three",
+        "no rush",
+    ],
+)
+def test_working_day_time_does_not_guess_at_anything_else(said: str) -> None:
+    assert working_day_time(said, WORKING_DAY) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "time"),
+    [
+        ("by ten this evening", "22:00"),
+        ("at ten tonight", "22:00"),
+        ("by nine at night", "21:00"),
+        ("by three in the morning", "03:00"),
+        ("before nine in the morning", "09:00"),
+        ("by three this afternoon", "15:00"),
+        ("by three o'clock in the afternoon", "15:00"),
+    ],
+)
+def test_working_day_time_takes_the_part_of_the_day_the_caller_names(said: str, time: str) -> None:
+    """The caller said which three they mean, so the working day does not decide."""
+    assert working_day_time(said, WORKING_DAY) == time
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "by twelve at night",
+        "by twelve in the morning",
+        "this evening by ten",
+        "good morning before three",
+        "by three in the morning or the afternoon",
+    ],
+)
+def test_working_day_time_with_a_part_of_the_day_it_cannot_place_is_not_guessed(said: str) -> None:
+    assert working_day_time(said, WORKING_DAY) is None

@@ -221,6 +221,13 @@ def test_report_with_no_service_agreed_is_refused() -> None:
         ("Applies to: laptops on the Harbor or Classic image.", False),
         ("Applies to: laptops on the Harbor image\nwith a docking station.", False),
         ("Applies to: all laptops.\nApplies to: laptops on the Classic image.", False),
+        ("Applies to: laptops on the Harbor build.", True),
+        ("Applies to: laptops already moved to the Harbor build.", True),
+        ("Applies to: laptops already moved to the Classic build.", False),
+        ("Applies to: laptops still on the Harbor build.", True),
+        ("Applies to: laptops still on the Classic build.", False),
+        ("Applies to: laptops not yet moved to the Harbor build.", False),
+        ("Applies to: laptops moved off the Harbor build.", False),
     ],
 )
 def test_applies_to_a_laptop(line: str, expected: bool) -> None:

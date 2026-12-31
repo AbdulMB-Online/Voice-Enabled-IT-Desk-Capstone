@@ -74,8 +74,10 @@ class _File(Contract):
     open_states: frozenset[str] = Field(min_length=1)
     no_decision_markers: frozenset[str] = Field(min_length=1)
     owner_decision_markers: frozenset[str] = Field(min_length=1)
+    job_markers: frozenset[str]
     status_words: frozenset[str]
     access_words: frozenset[str]
+    own_ticket_phrases: frozenset[str]
     workspace_words: frozenset[str] = Field(min_length=1)
     permission_words: frozenset[str] = Field(min_length=1)
     access_group: str
@@ -98,7 +100,7 @@ class _File(Contract):
             raise ValueError("blank")
         return value
 
-    @field_validator("no_decision_markers", "owner_decision_markers")
+    @field_validator("no_decision_markers", "owner_decision_markers", "job_markers")
     @classmethod
     def _none_blank(cls, values: frozenset[str]) -> frozenset[str]:
         if any(not value.strip() for value in values):
@@ -118,8 +120,10 @@ def load_triage_config(path: Path = DEFAULT_FILE) -> TriageConfig:
         open_states=file.open_states,
         no_decision_markers=frozenset(m.lower() for m in file.no_decision_markers),
         owner_decision_markers=frozenset(m.lower() for m in file.owner_decision_markers),
+        job_markers=frozenset(m.lower() for m in file.job_markers),
         status_words=frozenset(word.lower() for word in file.status_words),
         access_words=frozenset(word.lower() for word in file.access_words),
+        own_ticket_phrases=frozenset(" ".join(p.lower().split()) for p in file.own_ticket_phrases),
         workspace_words=frozenset(word.lower() for word in file.workspace_words),
         permission_words=frozenset(word.lower() for word in file.permission_words),
         access_group=GroupId(file.access_group),

@@ -28,6 +28,7 @@ class _File(Contract):
     maximum_searches: int = Field(ge=1)
     maximum_detail_words: int = Field(ge=1)
     longest_unlisted_yes: int = Field(ge=1)
+    working_day: tuple[int, int]
     filler_words: frozenset[str]
     app_reply_words: frozenset[str] = Field(min_length=1)
     trouble_signs: frozenset[str] = Field(min_length=1)
@@ -62,6 +63,13 @@ class _File(Contract):
             raise ValueError("more digits at least than at most")
         return self
 
+    @model_validator(mode="after")
+    def _a_working_day(self) -> Self:
+        first, last = self.working_day
+        if not 0 <= first < last <= 23:
+            raise ValueError("the working day must start before it ends, within one day")
+        return self
+
 
 def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
     try:
@@ -86,6 +94,7 @@ def load_settings(path: Path = DEFAULT_FILE) -> ConversationSettings:
         maximum_ticket_digits=file.maximum_ticket_digits,
         maximum_detail_words=file.maximum_detail_words,
         longest_unlisted_yes=file.longest_unlisted_yes,
+        working_day=file.working_day,
         app_reply_words=frozenset(word.lower() for word in file.app_reply_words),
         trouble_signs=frozenset(sign.lower() for sign in file.trouble_signs),
         reply_words=filler | {word.lower() for word in file.reply_words},

@@ -21,7 +21,14 @@ from deskagent.contracts import (
 )
 from deskagent.contracts.enums import BlockReason
 from deskagent.domain.conversation.config import NameSearch
-from deskagent.domain.conversation.names import Candidate, Match, rank, sharing_a_word, words
+from deskagent.domain.conversation.names import (
+    Candidate,
+    Match,
+    named_by_one_word,
+    rank,
+    sharing_a_word,
+    words,
+)
 from deskagent.ports import Blocked, CatalogReader, DirectoryReader
 
 _SHORTEST_SEARCH = 3  # the service refuses anything shorter
@@ -85,14 +92,22 @@ class NameFinder:
         return await self._matches("resource", search, guesses, loosely)
 
     async def services(
-        self, context: RequestContext, guesses: Sequence[HeardText], *, loosely: bool = False
+        self,
+        context: RequestContext,
+        guesses: Sequence[HeardText],
+        *,
+        loosely: bool = False,
+        by_one_word: bool = False,
     ) -> tuple[Match, ...]:
+        """`by_one_word` is for an answer to "which service is it": a caller says "the vpn",
+        not the whole name. Elsewhere a word of a name may be ordinary speech."""
+
         async def search(piece: str) -> _Found:
             reply = await self._catalog.search_services(context, piece)
             found = frozenset(Candidate(s.service_id, s.name) for s in reply.results)
             return _Found(found, reply.truncated)
 
-        return await self._matches("service", search, guesses, loosely)
+        return await self._matches("service", search, guesses, loosely, by_one_word)
 
     async def buildings(
         self, context: RequestContext, guesses: Sequence[HeardText], *, loosely: bool = False
@@ -175,7 +190,12 @@ class NameFinder:
         return cut_off or any(word in words(name) for name in names)
 
     async def _matches(
-        self, kind: str, search: _Search, guesses: Sequence[HeardText], loosely: bool
+        self,
+        kind: str,
+        search: _Search,
+        guesses: Sequence[HeardText],
+        loosely: bool,
+        by_one_word: bool = False,
     ) -> tuple[Match, ...]:
         left = self._settings.maximum_searches
 
@@ -200,7 +220,10 @@ class NameFinder:
                 if word not in self._settings.filler_words:
                     following = spoken[position + 1 : position + 1 + _FOLLOWING_WORDS]
                     candidates |= await _candidates(kept, word, following)
-        return self._chosen(guesses, candidates, loosely)
+        chosen = self._chosen(guesses, candidates, loosely)
+        if chosen or not by_one_word:
+            return chosen
+        return named_by_one_word(guesses, candidates, self._settings.filler_words)
 
 
 async def _candidates(search: _Search, word: str, following: Sequence[str]) -> set[Candidate]:

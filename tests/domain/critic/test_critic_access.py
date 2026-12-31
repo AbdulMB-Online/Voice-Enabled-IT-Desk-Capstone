@@ -100,6 +100,11 @@ def test_approver_with_nobody_named_is_the_owner(leave: dict[str, object] | None
         ((GONE,), PastAccess.LOST),
         ((grant("2026-08-20", OWNER_REASON),), PastAccess.ENDED_BY_OWNER),
         ((grant("2026-08-20", "Cleared by a script"),), PastAccess.CANNOT_SAY),
+        ((grant("2026-08-20", "Removed by a nightly cleanup job"),), PastAccess.LOST),
+        (
+            (grant("2026-08-20", "Removed by the workspace owner via a cleanup job"),),
+            PastAccess.ENDED_BY_OWNER,
+        ),
         ((grant("2026-08-20"),), PastAccess.CANNOT_SAY),
         ((grant("2026-03-01", OWNER_REASON), GONE), PastAccess.LOST),
         (

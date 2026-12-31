@@ -5,7 +5,7 @@ has to agree to it before anything uses it.
 """
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from itertools import pairwise
@@ -105,6 +105,39 @@ def rank(
         if scores:
             matches.append(Match(candidate.key, candidate.name, max(scores)))
     return tuple(sorted(matches, key=lambda match: (-match.score, -len(match.name), match.key)))
+
+
+def named_by_one_word(
+    guesses: Sequence[HeardText], candidates: Iterable[Candidate], filler: frozenset[str]
+) -> tuple[Match, ...]:
+    """The one name that holds a word that was said: "the vpn" for Remote Access VPN.
+
+    For an answer to "which service is it", where the words are about some service. A word in
+    two names means neither, and so do words from two names. The name is read back in full.
+    """
+    listed = tuple(candidates)
+    meant: dict[str, Match] = {}
+    for guess in guesses:
+        spoken = words(guess.text)
+        for at, word in enumerate(spoken):
+            holders = [each for each in listed if word in words(each.name)]
+            if word in filler or len(holders) != 1:
+                continue
+            if undecided(spoken, at, at + 1) or denied_from(spoken, at) is not None:
+                return ()  # ruled out, or one side of a choice
+            known = meant.get(holders[0].key)
+            if known is None or guess.confidence > known.score:
+                meant[holders[0].key] = Match(holders[0].key, holders[0].name, guess.confidence)
+    return tuple(meant.values()) if len(meant) == 1 else ()
+
+
+def says_only(
+    guesses: Sequence[HeardText], used: Collection[str], nothing: Collection[str]
+) -> bool:
+    """Whether every guess holds some of the words used and, besides them, only words that
+    say nothing: "um hello the vpn" says only "vpn"."""
+    spoken = [set(words(guess.text)) for guess in guesses]
+    return bool(spoken) and all(said & set(used) and said <= {*used, *nothing} for said in spoken)
 
 
 def sharing_a_word(

@@ -5,7 +5,7 @@ only ever a best guess, and the caller has to agree to it before anything uses i
 """
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 
@@ -33,6 +33,7 @@ from deskagent.domain.conversation.details import (
     says_none,
     speaks_to,
     worked_before,
+    working_day_time,
 )
 from deskagent.domain.conversation.names import (
     Candidate,
@@ -40,9 +41,11 @@ from deskagent.domain.conversation.names import (
     closest_run,
     closest_span,
     meant,
+    says_only,
     sharing_a_word,
     words,
 )
+from deskagent.domain.conversation.names import words as spoken_words
 from deskagent.domain.conversation.numbers import (
     NUMBER_WORDS,
     digits_said,
@@ -103,14 +106,17 @@ class DetailReader:
         slot: Slot,
         guesses: Sequence[HeardText],
         today: date | None = None,
+        *,
+        answering: bool = False,
     ) -> Reading | None:
-        """`today` is the day of the call. Without it, "by three pm Friday" is unclear."""
+        """`today` is the day of the call. Without it, "by three pm Friday" is unclear.
+        `answering` says the words answer our question about this detail."""
         guesses = sorted(guesses, key=lambda guess: -guess.confidence)
         match slot:
             case Slot.RESOURCE:
                 return self._named(slot, guesses, await self._finder.resources(context, guesses))
             case Slot.SERVICE:
-                return await self._service(context, guesses)
+                return await self._service(context, guesses, answering)
             case Slot.LOCATION:
                 return await self._location(context, guesses)
             case Slot.EMPLOYEE_ID:
@@ -120,9 +126,13 @@ class DetailReader:
             case Slot.DEVICE:
                 return None  # devices are private records, which Conversation may not read
             case _:
-                return _first(slot, guesses, lambda text: self._plain(slot, text, today), today)
+                return _first(
+                    slot, guesses, lambda text: self._plain(slot, text, today, answering), today
+                )
 
-    def _plain(self, slot: Slot, text: str, today: date | None) -> Reading | None:
+    def _plain(
+        self, slot: Slot, text: str, today: date | None, answering: bool = False
+    ) -> Reading | None:
         """Details that need no lookup."""
         match slot:
             case Slot.TICKET_REF:
@@ -133,6 +143,8 @@ class DetailReader:
                 time = clock_time(text, today)
                 if time is None and says_no_deadline(text):
                     return Reading(none=True)
+                if time is None and answering:  # "before three", said of today's working day
+                    time = working_day_time(text, self._settings.working_day, today)
                 return _reading(slot, time)
             case Slot.ACCESS_LEVEL:
                 level = access_level(text, self._settings.minimum_level_similarity)
@@ -166,7 +178,7 @@ class DetailReader:
         return Reading(used=frozenset(pieces(text))) if _ALREADY_SAID.search(said) else None
 
     async def _service(
-        self, context: RequestContext, guesses: Sequence[HeardText]
+        self, context: RequestContext, guesses: Sequence[HeardText], answering: bool
     ) -> Reading | None:
         """Callers often name a workspace instead, so that is recorded with its own service."""
         service = self._named(Slot.SERVICE, guesses, await self._finder.services(context, guesses))
@@ -176,12 +188,40 @@ class DetailReader:
             Slot.RESOURCE, guesses, await self._finder.resources(context, guesses)
         )
         if workspace is None:
-            return None
+            return await self._service_by_a_word(context, guesses) if answering else None
         service_id = await self.service_of(context, ResourceId(str(workspace.values[0][1])))
         if service_id is None:
             return workspace
         values = (*workspace.values, (Slot.SERVICE, service_id))
         return replace(workspace, values=values)
+
+    async def _service_by_a_word(
+        self, context: RequestContext, guesses: Sequence[HeardText]
+    ) -> Reading | None:
+        """ "The vpn" is too little of a name to be like it, and still names one service. Only
+        after no whole name fitted: a workspace can have a word of a service in its name."""
+        found = await self._finder.services(context, guesses, by_one_word=True)
+        if len(found) != 1:
+            return None
+        best = found[0]
+        used = frozenset[str]().union(*(_words_of(guess.text, best.name) for guess in guesses))
+        return Reading(((Slot.SERVICE, best.key),), used, named=Slot.SERVICE, score=best.score)
+
+    async def service_named_alone(
+        self, context: RequestContext, guesses: Sequence[HeardText], nothing: Collection[str]
+    ) -> Reading | None:
+        """The one service whose name the caller said a word of, when they said nothing else:
+        "um hello the vpn". `nothing` holds the words that say nothing. Not when a workspace
+        fits, which can have a word of a service in its name."""
+        workspaces = await self._finder.resources(context, guesses)
+        if self._named(Slot.RESOURCE, guesses, workspaces) is not None:
+            return None
+        found = await self._finder.services(context, guesses, by_one_word=True)
+        if len(found) != 1 or not says_only(guesses, spoken_words(found[0].name), nothing):
+            return None
+        best = found[0]
+        used = frozenset[str]().union(*(_words_of(guess.text, best.name) for guess in guesses))
+        return Reading(((Slot.SERVICE, best.key),), used, named=Slot.SERVICE, score=best.score)
 
     async def _location(
         self, context: RequestContext, guesses: Sequence[HeardText]

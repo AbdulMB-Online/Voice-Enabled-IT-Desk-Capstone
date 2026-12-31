@@ -61,6 +61,27 @@ def test_consent_anything_else_is_not_a_yes_to_a_write(text: str) -> None:
 
 
 @pytest.mark.parametrize(
+    "text", ["yes please add that", "yeah log it", "yes report that please", "yes go ahead send it"]
+)
+def test_consent_yes_that_tells_us_to_carry_it_out_is_a_yes_to_a_write(text: str) -> None:
+    assert answer(text) is Consent.YES
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "add that",
+        "yes add contributor",
+        "yes add that i need it by five",
+        "yes but add that later",
+        "yes and add my colleague too",
+    ],
+)
+def test_consent_carrying_out_without_a_yes_or_with_more_is_not_a_yes(text: str) -> None:
+    assert answer(text) is Consent.UNCLEAR
+
+
+@pytest.mark.parametrize(
     "text",
     ["yes that's correct", "that's right", "yep that is it", "correct", "exactly", "yes"],
 )
@@ -98,6 +119,26 @@ def test_consent_plain_no_is_no(text: str) -> None:
 )
 def test_consent_no_with_something_else_said_is_marked(text: str) -> None:
     assert answer(text) is Consent.NO_AND_MORE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "hang on it's not just me a few of us have this",
+        "it's not only me",
+        "it isn't just us the whole floor has it",
+    ],
+)
+def test_consent_more_people_than_the_caller_is_not_a_no_to_a_write(text: str) -> None:
+    assert answer(text) is Consent.UNCLEAR
+
+
+def test_consent_no_before_more_people_than_the_caller_is_still_a_no() -> None:
+    assert answer("no it's not just me") is Consent.NO_AND_MORE
+
+
+def test_consent_more_people_than_the_caller_denies_a_detail_read_back() -> None:
+    assert answer("it's not just me", about=About.DETAIL) is Consent.NO
 
 
 @pytest.mark.parametrize(

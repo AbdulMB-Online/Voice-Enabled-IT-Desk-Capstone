@@ -24,11 +24,19 @@ CONFIG = TriageConfig(
     no_decision_markers=frozenset(
         {"no owner decision recorded", "without a decision by the owner"}
     ),
+    job_markers=frozenset({"cleanup job", "directory resync"}),
     owner_decision_markers=frozenset(
-        {"removed by the workspace owner", "removed by the owner", "ended by the workspace owner"}
+        {
+            "removed by the workspace owner",
+            "removed by workspace owner",
+            "removed by the owner",
+            "owner removed",
+            "ended by the workspace owner",
+        }
     ),
     status_words=frozenset({"status", "check"}),
     access_words=frozenset({"access", "into"}),
+    own_ticket_phrases=frozenset({"my request", "ticket i opened"}),
     workspace_words=frozenset({"workspace"}),
     permission_words=frozenset({"permission", "permissions"}),
     access_group=GroupId("GRP-ACCESS"),

@@ -11,8 +11,11 @@ from deskagent.contracts import Device
 _APPLIES = re.compile(r"(?im)^applies to:(.*)$")
 _ALL_LAPTOPS = "all laptops."
 # "laptops on the X image, models Y and Z only." Either condition may be missing, not both.
+# The service's documents fix no wording. An image is also called a build, and a laptop is
+# "still on" the one it has or has "already moved to" it.
 _CONDITIONS = re.compile(
-    r"(?i)(?:all )?laptops(?: on the (?P<image>\w+) image)?"
+    r"(?i)(?:all )?laptops"
+    r"(?: (?:on|still on|already on|moved to|already moved to) the (?P<image>\w+) (?:image|build))?"
     r"(?:, models? (?P<models>.+?)(?: only)?)?\."
 )
 _BETWEEN_MODELS = re.compile(r", (?:and |or )?| and | or ")
@@ -47,11 +50,26 @@ def symptom_of(text: str) -> str | None:
     return found[1].strip() if found else None
 
 
+def describes(title: str, text: str) -> str:
+    """What the article is for, as it is compared with a caller's symptom: its title, and its
+    symptom line when it has one. Never the whole article."""
+    said = symptom_of(text)
+    return f"{title}. {said}" if said else title
+
+
+def gives_steps(text: str) -> bool:
+    """Whether the article has a numbered line at all. One with none gives nothing to try, so
+    it is not an article for a fault, whatever else it says."""
+    return any(_STEP.match(line) for line in text.splitlines())
+
+
 def steps_of(text: str) -> tuple[str, ...]:
-    """The numbered lines after `Steps:`. Empty when the list cannot be read whole: a gap in the
-    numbering, a wrapped line, or a step after a break."""
-    _, _, after = text.partition("\nSteps:\n")
-    lines = after.splitlines()
+    """The numbered lines after `Steps:`, or else the first run of them from "1.". Empty when
+    the list cannot be read whole: a gap in the numbering, a wrapped line, or a step after a
+    break."""
+    lines = text.splitlines()
+    start = lines.index("Steps:") + 1 if "Steps:" in lines else _first_step(lines)
+    lines = lines[start:]
     steps: list[str] = []
     for line in lines:
         found = _STEP.match(line)
@@ -66,3 +84,8 @@ def steps_of(text: str) -> tuple[str, ...]:
     if wrapped or any(_STEP.match(line.strip()) for line in rest):
         return ()
     return tuple(steps)
+
+
+def _first_step(lines: list[str]) -> int:
+    """Where the first numbered line is, whatever its number. None at all starts at the end."""
+    return next((at for at, line in enumerate(lines) if _STEP.match(line)), len(lines))

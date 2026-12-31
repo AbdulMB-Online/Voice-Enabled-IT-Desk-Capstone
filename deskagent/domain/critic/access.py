@@ -65,7 +65,9 @@ def past_access(
     if any(words in reason for words in config.no_decision_markers):
         return PastAccess.LOST
     if any(words in reason for words in config.owner_decision_markers):
-        return PastAccess.ENDED_BY_OWNER
+        return PastAccess.ENDED_BY_OWNER  # before a job, which says how and not who
+    if any(words in reason for words in config.job_markers):
+        return PastAccess.LOST
     return PastAccess.CANNOT_SAY
 
 

@@ -145,6 +145,7 @@ class CallSettings(Section):
     rounds_without_progress: PositiveInt  # the same question to Triage, having learned nothing
     quote_seconds: PositiveFloat  # to read what is quoted, before the caller hears the ending
     model_summary: bool  # whether a model may rewrite the details of a call summary
+    offer_deadline: bool  # whether a caller is asked for a deadline before a request or a note
 
 
 class SignalSettings(Section):

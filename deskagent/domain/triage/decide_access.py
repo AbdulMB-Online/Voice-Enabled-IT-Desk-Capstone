@@ -54,6 +54,7 @@ def decide_access(case: AccessCase, book: PolicyBook, config: TriageConfig) -> D
         case.resource.resource_id,
         config.no_decision_markers,
         config.owner_decision_markers,
+        config.job_markers,
     )
     if _cannot_be_a_request(history, case.level):
         return _hand_off(case, book)

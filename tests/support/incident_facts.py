@@ -5,7 +5,7 @@ from typing import Any
 
 from deskagent.contracts import CallContext, CallFacts, Contract, ModelRole
 from deskagent.contracts.enums import DetailStatus
-from deskagent.domain.triage.articles import symptom_of
+from deskagent.domain.triage.articles import describes
 from deskagent.domain.triage.security_question import (
     SecurityQuestion,
     SecurityReply,
@@ -64,7 +64,7 @@ class AnswerKey:
             for found in DATASET["incidents"].values()
         }
         self._codes |= {
-            f"{found['title']}. {symptom_of(found['text'])}": CODES[found["_symptom"]]
+            describes(found["title"], found["text"]): CODES[found["_symptom"]]
             for found in DATASET["articles"].values()
         }
 

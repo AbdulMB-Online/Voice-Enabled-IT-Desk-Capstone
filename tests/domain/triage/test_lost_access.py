@@ -43,6 +43,14 @@ PLATFORM = ComponentId("CMP-1")
         ("After migration wave 7, some members lost access. No owner asked for it.", {7}),
         ("Some members lost access during the migration", set()),
         ("Migration wave 2 and 12: access lost. After migration wave 2 and 12, some did.", {2, 12}),
+        # What went wrong is often said with a "not". That leaves no wave out.
+        ("Migration wave 6: permissions not copied across", {6}),
+        ("Wave 6: access was never restored. Members in wave 6 cannot get in.", {6}),
+        ("After wave 6, members are without access", {6}),
+        # One wave may be followed by what happened to it.
+        ("Members of workspaces in migration wave 6 lost access after the move", {6}),
+        ("Wave 6: memberships not carried over. Members in wave 6 can't get in.", {6}),
+        ("Members in wave 6 no longer have access to their workspaces", {6}),
     ],
 )
 def test_waves_named_reads_the_numbers(text: str, waves: set[int]) -> None:
@@ -90,6 +98,20 @@ def test_waves_named_reads_the_numbers(text: str, waves: set[int]) -> None:
         "all workspaces except wave 8",
         "wave 8 is unaffected",
         "Migration wave 2: access lost. Wave 8 was excluded.",
+        "wave 8: not affected",
+        "wave 8 - no impact",
+        "wave 8: not in scope",
+        "Migration wave 2: access lost. Not wave 8.",
+        "Migration wave 2: access lost, apart from wave 8.",
+        "Members in wave 6 with 14 others lost access",
+        "Members in wave 6 are fine",
+        # A "not" clears a wave unless it says what went wrong.
+        "Migration wave 4: access lost. Migration wave 6: users did not lose access.",
+        "Wave 4 lost access. Wave 6 access was not removed.",
+        "Wave 4 lost access. Wave 6 has no problems.",
+        "Wave 4 lost access. Wave 6 has no access problems.",
+        "Wave 4 lost access. Wave 6 came through without access problems.",
+        "Wave 4 lost access. Wave 6 was never touched.",
     ],
 )
 def test_waves_named_cannot_read(text: str) -> None:

@@ -23,10 +23,16 @@ def write(folder: Path, text: str) -> Path:
 def test_load_critic_config_reads_the_services_words_as_triage_does() -> None:
     critic, triage = load_critic_config(), load_triage_config()
 
-    assert (critic.open_states, critic.no_decision_markers, critic.owner_decision_markers) == (
+    assert (
+        critic.open_states,
+        critic.no_decision_markers,
+        critic.owner_decision_markers,
+        critic.job_markers,
+    ) == (
         triage.open_states,
         triage.no_decision_markers,
         triage.owner_decision_markers,
+        triage.job_markers,
     )
 
 

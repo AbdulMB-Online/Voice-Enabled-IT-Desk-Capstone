@@ -191,10 +191,16 @@ Also since: `review` v4 tells the Critic that steps which failed are no sign of 
 
 Also since: five more of those calls were put right ([needs the model misreads](../adr/VOI-29-needs-the-model-misreads.md), [the symptom in its sentence](../adr/VOI-23-symptom-in-its-sentence.md)), with `symptom` v3. Each symptom question was asked again, and a replay passes every gate and 351 of 355 calls, with write correctness at 0.997. The 40-call sample passes 40 of 40. That is not another live run: run live, two of the five still vary with the model's answer.
 
+Also since: `review` v5 has the Critic compare the kind of fault, not the words or the part an incident names ([VOI-10](../adr/VOI-10-the-kind-of-fault.md)). The Critic was asked every review question again, and a replay passes every gate and 351 of 355 calls, with write correctness at 0.997. That is not another live run. `CALL-B101` now passes and `CALL-B054` no longer does.
+
 Still open in that replay, 4 calls:
 
-- **The Critic is unsure that the article fits,** five times in five: `CALL-B101`. "No paper ever comes out" beside an article about jobs held in the queue.
+- **The Critic refuses an access request** for a need that says only "set the approver to me", seven or eight times in eight: `CALL-B054`. It passed before on one lucky recorded answer.
 - The three pinned M21 calls, which fail only the case type.
+
+## What the build set cannot show
+
+The build set writes articles, removal reasons and an incident's next update in forms our own generator chose. The client's development records write them differently, and until 2026-12-31 the desk could read none of their articles or removal reasons ([VOI-23](../adr/VOI-23-the-services-own-formats.md)). Every build-set check passed all the while. The generator does not write the client's forms yet.
 
 ## Found by the changed worlds
 

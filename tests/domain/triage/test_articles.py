@@ -1,7 +1,13 @@
 import pytest
 
 from deskagent.contracts import Device
-from deskagent.domain.triage.articles import applies_to, steps_of, symptom_of
+from deskagent.domain.triage.articles import (
+    applies_to,
+    describes,
+    gives_steps,
+    steps_of,
+    symptom_of,
+)
 
 HARBOR = Device.model_validate(
     {"device_id": "DEV-1", "owner_id": "EMP-1", "model": "Northbay 14", "image": "Harbor"}
@@ -28,6 +34,12 @@ TEXT = (
         ("Applies to: laptops on the Harbor image, model Northbay 14 only.", True),
         ("Applies to: laptops on the Harbor image, models A 1, B 2, and Northbay 14 only.", True),
         ("Applies to: all laptops, models Northbay 14 or Northbay 15.", True),
+        # The service's documents fix no wording, and an image is also called a build.
+        ("Applies to: laptops on the Harbor build.", True),
+        ("Applies to: laptops already moved to the Harbor build.", True),
+        ("Applies to: laptops already moved to the Classic build.", False),
+        ("Applies to: laptops still on the Harbor build.", True),
+        ("Applies to: laptops still on the Classic build.", False),
     ],
 )
 def test_applies_to_a_readable_condition_says_whether_the_device_meets_it(
@@ -45,6 +57,8 @@ def test_applies_to_a_readable_condition_says_whether_the_device_meets_it(
         "Applies to: all laptops, models newer than Northbay 13.",
         "Applies to: all laptops.\nApplies to: all laptops.",
         "Symptom: nothing says what it applies to.",
+        "Applies to: laptops not yet moved to the Harbor build.",
+        "Applies to: laptops moved off the Harbor build.",
     ],
 )
 def test_applies_to_a_condition_it_cannot_read_is_unknown(text: str) -> None:
@@ -74,3 +88,48 @@ def test_symptom_of_an_article_is_its_symptom_line() -> None:
 )
 def test_steps_of_a_list_that_cannot_be_read_whole_are_none(steps: str) -> None:
     assert steps_of("Symptom: x.\nSteps:\n" + steps) == ()
+
+
+# An article with its symptom as the title, and its steps with no heading.
+TITLED = (
+    "# Shared calendar shows no new entries\n"
+    "Applies to: laptops already moved to the Harbor build.\n"
+    "On the Harbor build, the setting is under Accounts.\n"
+    "1. Close the calendar.\n2. Clear its cache.\n3. Open it again.\n"
+)
+EXPLAINER = "# Asking for a workspace\nA first request goes to the workspace's owner.\n"
+
+
+def test_steps_of_an_article_with_no_heading_are_its_numbered_lines() -> None:
+    assert steps_of(TITLED) == ("Close the calendar.", "Clear its cache.", "Open it again.")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# Title\n1. One.\n3. Three.\n",
+        "# Title\n1. One.\n   and more of it.\n2. Two.\n",
+        "# Title\n1. One.\n\n2. Two.\n",
+        "# Title\n2. Two.\n3. Three.\n",
+    ],
+    ids=["a-gap", "a-wrapped-line", "a-break", "no-first-step"],
+)
+def test_steps_of_a_list_with_no_heading_that_cannot_be_read_whole_are_none(text: str) -> None:
+    assert steps_of(text) == ()
+
+
+@pytest.mark.parametrize(("text", "expected"), [(TITLED, True), (TEXT, True), (EXPLAINER, False)])
+def test_gives_steps_is_true_for_an_article_with_a_numbered_line(text: str, expected: bool) -> None:
+    assert gives_steps(text) is expected
+
+
+def test_describes_an_article_by_its_title_and_symptom_line() -> None:
+    assert describes("Huddle Meetings: no sound", TEXT) == (
+        "Huddle Meetings: no sound. no sound in Huddle Meetings. Video works."
+    )
+
+
+def test_describes_an_article_with_no_symptom_line_by_its_title() -> None:
+    assert describes("Shared calendar shows no new entries", TITLED) == (
+        "Shared calendar shows no new entries"
+    )

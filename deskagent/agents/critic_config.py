@@ -47,6 +47,7 @@ def load_critic_config(
         open_states=triage.open_states,
         no_decision_markers=triage.no_decision_markers,
         owner_decision_markers=triage.owner_decision_markers,
+        job_markers=triage.job_markers,
         access_group=triage.access_group,
         identity_group=GroupId(file.identity_group),
         desk_group=GroupId(file.desk_group),

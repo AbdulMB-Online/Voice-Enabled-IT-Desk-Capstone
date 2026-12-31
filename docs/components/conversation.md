@@ -46,6 +46,8 @@ A symptom and "did it work before" are not read back. A device is `UNRESOLVED`. 
 | Changes a detail, with or without a yes | `CHANGED`. The new value is only heard, so Triage has it read back |
 | Says it is not the right one | Asked once which one it should be, then `CHANGED`, or `DECLINED` if they name no other. A ticket that was found by its workspace is asked for by workspace |
 | Is unclear | Asked once more in plainer words, then `GAVE_UP`: nothing is written and a person follows up |
+| Says it is not just them, with nothing new | Unclear, not a no ([why](../adr/VOI-14-answers-to-the-write-question.md)) |
+| Says yes and to add, log or report it | `REACHED`: those words name what was read out |
 
 Naming another workspace for a note drops the ticket that was found for the old one.
 
@@ -168,6 +170,9 @@ Of the talking:
 - Words that nothing could read are not kept, unless they show a compromise. A new problem raised by interrupting needs the model.
 - A compromise first mentioned during the goodbye is missed.
 - With no model, or when the model finds no need, the opening is kept as one need in the caller's words, and the details are asked for one at a time. Code still finds a ticket number said as "it four seven one two" ([VOI-29](../adr/VOI-29-ticket-number-without-a-model.md)). So is a deadline, which is only heard until it is read back. A workspace said only in the opening is then lost.
+- An answer to the question about a deadline may give an hour alone. It is read as the one in the working day (`working_day` in `conversation.json`), so "before three" is 15:00, and it is read back like any deadline. A part of the day said right after the hour decides instead ("by ten this evening" is 22:00) ([VOI-8](../adr/VOI-8-offering-a-deadline.md)).
+- Four readings follow what the client's callers say ([VOI-29](../adr/VOI-29-what-the-clients-callers-say.md)): colleagues who share the problem are counted with the caller, an answer to the service question may give one word of the name, a person is read back to the service by their ID, and "multi factor" is a second factor.
+- An opening that says one word of a service's name and nothing else, such as "um hello the vpn", names that service as heard ([VOI-29](../adr/VOI-29-a-service-named-alone.md)). An opening that says more is asked which service it is.
 - A model's answer is put right in three ways before it is recorded ([VOI-29](../adr/VOI-29-needs-the-model-misreads.md)): a statement copied around words the screen withheld is kept, two needs in one reply that name the same ticket are one, and a need for access with a ticket number said outside its own words is two.
 - Without a model, a change is looked for only among the details that belong to the write. "It's for my colleague" is then unclear, so it is asked again and handed off.
 - "Yes" said over the end of the question is asked again.
