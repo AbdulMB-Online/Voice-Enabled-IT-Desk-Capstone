@@ -53,6 +53,8 @@ Raise a `PortError` when you cannot go on. That need is handed off, and the next
 | `SECURITY_CONCERN` | It may be a compromised account | The call ends in a handoff to `Q-SECOPS` |
 | `SILENT`, `HUNG_UP` | The caller is gone | The call ends |
 
+**A deadline is offered once.** Before you are asked to get the caller's yes to a request, a note or a lost-access ticket, you are asked for a deadline with one try, unless the caller gave one. `GAVE_UP` then hands nothing off: the caller has none. `calls.offer_deadline` switches this ([VOI-8](../adr/VOI-8-offering-a-deadline.md)).
+
 **A symptom Triage asks for again.** When Triage holds a symptom and asks for one, what was said tells it too little. The orchestrator clears the symptom, asks you for it with one try, and puts the first one back if you return none. So you are asked for a symptom only when the facts hold none ([VOI-23](../adr/VOI-23-asking-what-goes-wrong.md)).
 
 `AgreeToWrite.ticket_status` is what to tell the caller about their ticket before asking about the write.

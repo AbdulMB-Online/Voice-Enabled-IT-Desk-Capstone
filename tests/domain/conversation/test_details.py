@@ -12,6 +12,7 @@ from deskagent.domain.conversation.details import (
     own_request,
     says_no_deadline,
     worked_before,
+    working_day_time,
     yes_or_no,
 )
 
@@ -525,3 +526,40 @@ def test_affected_count_others_who_are_fine_is_unclear(text: str) -> None:
 )
 def test_affected_count_others_who_are_affected_are_counted(text: str) -> None:
     assert affected_count(text) == 3
+
+
+# An answer to "do you need this by a certain time": an hour with no morning or afternoon.
+WORKING_DAY = (8, 18)
+
+
+@pytest.mark.parametrize(
+    ("said", "time"),
+    [
+        ("my meeting is at three so before then", "15:00"),
+        ("I need it before ten", "10:00"),
+        ("by one", "13:00"),
+        ("before 11", "11:00"),
+        ("at twelve", "12:00"),
+        ("by six", "18:00"),
+        ("until about four", "16:00"),
+    ],
+)
+def test_working_day_time_reads_an_hour_as_the_one_in_the_working_day(said: str, time: str) -> None:
+    assert working_day_time(said, WORKING_DAY) == time
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "by seven",
+        "in two hours",
+        "before three or four",
+        "at three and again at five",
+        "before three tomorrow",
+        "it is for three people",
+        "not before three",
+        "no rush",
+    ],
+)
+def test_working_day_time_does_not_guess_at_anything_else(said: str) -> None:
+    assert working_day_time(said, WORKING_DAY) is None

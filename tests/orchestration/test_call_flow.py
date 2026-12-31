@@ -33,12 +33,14 @@ from deskagent.contracts import (
     CriticCode,
     CriticVerdict,
     Decision,
+    DetailStatus,
     GetDetail,
     Goal,
     GoalEnd,
     GoalResult,
     HandoffReason,
     IdentityResult,
+    IncidentAction,
     NeedMore,
     Outcome,
     Rebuild,
@@ -998,6 +1000,66 @@ async def test_call_a_detail_the_caller_cannot_give_hands_off_that_need() -> Non
     await test.work()
 
     assert test.writes == [FOLLOW_UP, ("note", "IT-1001")]
+
+
+# Offering a deadline
+
+OFFERING = limits(offer_deadline=True)
+A_FAULT = IncidentAction(service_id="SVC-1", site_id="SITE-1", affected_count=3)
+
+
+async def test_call_a_deadline_is_offered_once_before_the_caller_is_asked_to_agree() -> None:
+    """DESK-RECORDS-2026 section 1: offer to add context, such as a deadline."""
+    test = CallTest(settings=OFFERING)
+
+    await test.work()
+
+    assert [
+        goal if isinstance(goal, GetDetail) else type(goal).__name__
+        for goal in test.conversation.goals
+    ] == [GetDetail(slot=Slot.DEADLINE, need_number=1, tries=1), "AgreeToWrite"]
+
+
+async def test_call_a_caller_with_no_deadline_to_give_still_gets_the_write() -> None:
+    """One try, and no answer is no deadline: nobody is handed off for it."""
+    test = CallTest(settings=OFFERING, steps=[ends(GoalEnd.GAVE_UP)])
+
+    await test.work()
+
+    assert test.writes == [("note", "IT-1001")]
+
+
+async def test_call_a_deadline_the_caller_gives_is_what_triage_decides_on() -> None:
+    def by_three(_: Goal, facts: CallFacts) -> GoalResult:
+        told = put(
+            facts, Slot.DEADLINE, "15:00", turn=2, need_number=1, status=DetailStatus.CONFIRMED
+        )
+        return reached(revised(facts, told))
+
+    test = CallTest(settings=OFFERING, steps=[by_three])
+
+    await test.work()
+
+    assert [
+        request.facts.needs[0].deadline and request.facts.needs[0].deadline.value
+        for request in test.triage.requests
+    ] == [None, "15:00"]
+
+
+async def test_call_no_deadline_is_offered_for_a_fault() -> None:
+    test = CallTest(settings=OFFERING, decisions=[proceed(A_FAULT)])
+
+    await test.work()
+
+    assert [type(goal).__name__ for goal in test.conversation.goals] == ["AgreeToWrite"]
+
+
+async def test_call_no_deadline_is_offered_when_the_setting_is_off() -> None:
+    test = CallTest()
+
+    await test.work()
+
+    assert [type(goal).__name__ for goal in test.conversation.goals] == ["AgreeToWrite"]
 
 
 # Asking what goes wrong

@@ -137,6 +137,7 @@ class Orchestrator:
             follow_up=QueueId(book.handoff_queue),
             security=QueueId(book.security_queue),
             tries_per_detail=self._settings.tries_per_detail,
+            offer_deadline=self._settings.offer_deadline,
         )
         agents = await self._answer(call, guarded, book)
         results = [result for _, result in call.results]

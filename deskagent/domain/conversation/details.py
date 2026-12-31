@@ -118,6 +118,11 @@ _SHARE_IT = re.compile(r"\b(?:the same|too|also|as well)\b")
 _DO_NOT = re.compile(r"\b(?:not|dont|doesnt|arent|isnt|never|no)\b")
 
 _HALF = r"(am|pm|a m|p m)\b"
+# An hour alone, after a word that makes it a time. Not "in two hours" or "for three people".
+_BARE_HOUR = re.compile(
+    r"\b(?:at|by|before|until|till)(?: (?:about|around))? (\d{1,2})\b"
+    r"(?! (?:hours?|minutes?|mins?|days?|weeks?|months?|people|persons?|of|or|and)\b)"
+)
 # Minutes are two digits, so "one two pm" is not read as two minutes past one.
 _TIME = re.compile(rf"(?<!\d )\b(\d{{1,2}})(?: (0 \d|[0-5]\d))? {_HALF}")
 # "five to six pm" may be a range, so only a quarter is read as minutes to the hour.
@@ -311,6 +316,30 @@ def clock_time(text: str, today: date | None = None) -> str | None:
         times.append(_as_24_hour(*found.groups(default="")) if _settled(found, today) else None)
     times += ["12:00" if _settled(found, today) else None for found in _NOON.finditer(rest)]
     return times[0] if len(times) == 1 else None
+
+
+def working_day_time(
+    text: str, working_day: tuple[int, int], today: date | None = None
+) -> str | None:
+    """The hour a caller names with no morning or afternoon, as the one in the working day.
+
+    Only for an answer to a question about a deadline: "my meeting is at three so before then"
+    is 15:00. One hour, after a word that makes it a time, with no other number said. An hour
+    that is in the working day both ways, or neither, is not guessed.
+    """
+    figures = with_figures(text)
+    numbers = whole_numbers(figures) if figures is not None else None
+    if figures is None or numbers is None or len(numbers) != 1:
+        return None
+    if clock_time(text, today) is not None:
+        return None
+    found = _BARE_HOUR.search(figures)
+    if found is None or not _settled(found, today):
+        return None
+    hour = int(found[1])
+    first, last = working_day
+    fits = [each for each in {hour % 24, (hour + 12) % 24} if first <= each <= last]
+    return f"{fits[0]:02d}:00" if 1 <= hour <= 12 and len(fits) == 1 else None
 
 
 def _settled(found: re.Match[str], today: date | None) -> bool:

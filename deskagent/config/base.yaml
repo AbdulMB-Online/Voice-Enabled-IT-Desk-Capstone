@@ -28,6 +28,7 @@ calls:
   rounds_without_progress: 3
   quote_seconds: 3
   model_summary: false  # on: a model may rewrite the details of the call summary
+  offer_deadline: true  # before a request, a note or a lost-access ticket is proposed
 signals:  # faults compared across calls, to advise the desk lead: docs/components/signals.md
   mode: "off"  # until a live run: its model request shares a rate limit and breaker with calls
   window_hours: 4

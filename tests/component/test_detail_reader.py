@@ -382,3 +382,17 @@ async def test_detail_reader_workspace_with_a_word_of_a_service_in_its_name_is_t
     )
 
     assert reading is not None and reading.values[0] == (Slot.RESOURCE, "RES-1")
+
+
+async def test_detail_reader_answer_with_an_hour_alone_is_a_time_in_the_working_day() -> None:
+    """ "Before three" is 15:00 when it answers our question about a deadline."""
+    reading = await reader().read(
+        CONTEXT, Slot.DEADLINE, [heard("my meeting is at three so before then")], answering=True
+    )
+
+    assert reading is not None and reading.values == ((Slot.DEADLINE, "15:00"),)
+
+
+async def test_detail_reader_hour_alone_outside_an_answer_is_not_a_deadline() -> None:
+    """In an opening "at three" may be about anything."""
+    assert await reader().read(CONTEXT, Slot.DEADLINE, [heard("it broke at three")]) is None

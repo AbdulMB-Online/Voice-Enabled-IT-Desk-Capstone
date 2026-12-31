@@ -33,6 +33,7 @@ from deskagent.domain.conversation.details import (
     says_none,
     speaks_to,
     worked_before,
+    working_day_time,
 )
 from deskagent.domain.conversation.names import (
     Candidate,
@@ -123,9 +124,13 @@ class DetailReader:
             case Slot.DEVICE:
                 return None  # devices are private records, which Conversation may not read
             case _:
-                return _first(slot, guesses, lambda text: self._plain(slot, text, today), today)
+                return _first(
+                    slot, guesses, lambda text: self._plain(slot, text, today, answering), today
+                )
 
-    def _plain(self, slot: Slot, text: str, today: date | None) -> Reading | None:
+    def _plain(
+        self, slot: Slot, text: str, today: date | None, answering: bool = False
+    ) -> Reading | None:
         """Details that need no lookup."""
         match slot:
             case Slot.TICKET_REF:
@@ -136,6 +141,8 @@ class DetailReader:
                 time = clock_time(text, today)
                 if time is None and says_no_deadline(text):
                     return Reading(none=True)
+                if time is None and answering:  # "before three", said of today's working day
+                    time = working_day_time(text, self._settings.working_day, today)
                 return _reading(slot, time)
             case Slot.ACCESS_LEVEL:
                 level = access_level(text, self._settings.minimum_level_similarity)

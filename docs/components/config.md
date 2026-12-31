@@ -48,6 +48,7 @@ uv run --env-file .env python -m deskagent.cli check-config
 | `rounds_without_progress` | 3 | Times Triage is asked the same thing |
 | `quote_seconds` | 3 | Time to read the incidents and articles a call quotes |
 | `model_summary` | false | Whether a model may rewrite the details of a call summary |
+| `offer_deadline` | true | Whether a caller is asked once for a deadline before a request, a note or a lost-access ticket is proposed |
 
 Reaching one of the counts hands the call off. `quote_seconds` does not: the quote that was not read in time is left out.
 
