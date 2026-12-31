@@ -48,9 +48,9 @@ def asks_about_another_persons_ticket(world: dict[str, Any]) -> None:
 
 
 def answers_in_unknown_words(world: dict[str, Any]) -> None:
-    """A yes and a no to the desk in words no rule reads, so that the model is asked."""
+    """A yes and a no to a write in words no rule reads, so that the model is asked."""
     unknown = [{"text": "you have my vote", "confidence": 0.9}]
-    for said in ("confirm_yes", "consent_yes", "consent_no"):
+    for said in ("consent_yes", "consent_no"):
         world["utterances"][said] = unknown
 
 

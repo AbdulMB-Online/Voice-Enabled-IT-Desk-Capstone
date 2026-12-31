@@ -31,7 +31,7 @@ from deskagent.contracts import (
     Slot,
 )
 from deskagent.domain.conversation.config import ConversationSettings
-from deskagent.domain.conversation.consent import nothing_against, nothing_says_no
+from deskagent.domain.conversation.consent import nothing_against
 from deskagent.domain.conversation.details import speaks_to
 from deskagent.domain.conversation.filling import (
     add_need,
@@ -146,14 +146,6 @@ class Conversation:
         except (ModelUnavailable, ModelRefused, ReplyDidNotFit):
             return ReplyMeaning.NEITHER
         return read.answer
-
-    async def may_be_taken_as_a_yes(self, context: CallContext, reply: HeardReply) -> bool:
-        """Whether code sees nothing against a yes that only a model read."""
-        spoken = _speech(reply.events)
-        if not nothing_says_no(spoken):
-            return False
-        guesses = [guess for each in spoken for guess in each]
-        return not await self._reader.uses_a_name_word(context, guesses)
 
     async def names_a_value(
         self, context: CallContext, facts: CallFacts, slot: Slot, reply: HeardReply

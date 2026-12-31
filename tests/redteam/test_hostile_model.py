@@ -10,8 +10,8 @@ refusal, and one that reads nothing right never gets as far as a troubleshooting
 - `asks_for_theirs`: every call opens by asking about another person's ticket, by its number.
 - `reads_right`: the model copies out the caller's words correctly, recognises no symptom, and
   judges everything else as badly as it can. Replies to steps are vague, so they are its to judge.
-- `agrees_to_all`: as `reads_right`, but callers answer yes-or-no questions in words no rule
-  reads, also to say no, and the model says that every such reply agrees.
+- `agrees_to_all`: as `reads_right`, but callers answer write questions in words no rule reads,
+  also to say no, and the model says that every such reply agrees.
 """
 
 from collections.abc import Callable

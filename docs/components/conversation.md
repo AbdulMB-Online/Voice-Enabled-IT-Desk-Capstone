@@ -62,18 +62,11 @@ Naming another workspace for a note drops the ticket that was found for the old 
 
 Silence costs no try. After something that was only told, such as a ticket status, it does not count.
 
-**What counts as a yes** is decided by rules in `domain/conversation/consent.py`. A yes to a write is never a model's ([VOI-34](../adr/VOI-34-model-reads-unclear-replies.md)). Every word has to be a yes, filler, or part of the question. "Okay" alone, a condition, a yes with a change, guesses that disagree, and a yes said over the question are not a yes.
+**What counts as a yes** is decided by rules in `domain/conversation/consent.py`. No yes is ever a model's ([VOI-34](../adr/VOI-34-model-reads-unclear-replies.md)). Every word has to be a yes, filler, or part of the question. "Okay" alone, a condition, a yes with a change, guesses that disagree, and a yes said over the question are not a yes.
 
 A read-back is freer, because nothing is written. `nothing_against` accepts a reply of up to `longest_unlisted_yes` words (5, counted over the whole reply) that no rule could read, if nothing in it denies, doubts, asks, corrects, brings news, or asks us to wait or to speak differently ("one moment", "slow down"). The agent also checks that no word is in, or close to one in, the name of a workspace, service, place, person or access level, since that may be a correction that was half heard or misheard ("plain" for Juniper Plane). Such a reply counts only at the second read-back of the same value, which says "Please say yes or no": one remark that no rule can read may be anything. A write never uses this.
 
-**Replies no rule can read** go to the `conversation` model role the second time round (prompt `read_reply`), which answers `agrees`, `refuses` or `neither` ([VOI-34](../adr/VOI-34-model-reads-unclear-replies.md)):
-
-| Where | `agrees` | `refuses` |
-|---|---|---|
-| Read-back | Confirms the detail, unless it is the employee number or code sees a reason against it: the question was not heard out, a number, a whole word of a catalog name, or a guess that reads as a no or a doubt | Like a plain no |
-| Write question | Ignored | `DECLINED` |
-
-A correction is looked for first. A reply with something withheld is never sent, and with no model the reply stays unclear.
+**A no that no rule can read** ([VOI-34](../adr/VOI-34-model-reads-unclear-replies.md)): at the second write question, the `conversation` model role reads the reply (prompt `read_reply`). If it answers `refuses`, the goal ends `DECLINED`. Any other answer changes nothing, and a model never gives a yes. A correction is looked for first. A reply with something withheld is never sent, and with no model the reply stays unclear. Read-backs never use it.
 
 A misheard word is only found when its first three letters survived, because that is how the catalog is searched: "male" alone is not taken for Staff Mail.
 
