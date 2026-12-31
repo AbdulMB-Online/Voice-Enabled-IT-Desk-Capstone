@@ -116,6 +116,11 @@ class GuardedReference(_Reader):
         reader = self._guard.service.catalog
         return await self._reference(context, lambda c: reader.service(c, service_id), service_id)
 
+    async def known_services(self, context: RequestContext) -> tuple[Service, ...]:
+        """Learnt from nothing: the caller has not been matched with any of them yet."""
+        read = self._guard.service.catalog.known_services
+        return await self._read(Operation.READ_REFERENCE, context, read, learn=False)
+
     async def component(self, context: RequestContext, component_id: ComponentId) -> Component:
         reader = self._guard.service.catalog
         return await self._reference(

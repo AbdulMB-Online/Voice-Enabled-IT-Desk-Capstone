@@ -25,6 +25,7 @@
     "principal": "I have this as being for {value}. Is that right?"
   },
   "not_caught": "Sorry, I did not catch that.",
+  "roughly": "Roughly how many people are affected, counting you?",
   "yes_or_no": "Please say yes or no.",
   "did_you_mean": "Did you mean {value}?",
   "keypad": {

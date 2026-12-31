@@ -65,6 +65,9 @@ class NamingCatalog:
         await self._named([found])
         return found
 
+    async def known_services(self, context: RequestContext) -> tuple[Service, ...]:
+        return await self._catalog.known_services(context)  # named when they were found
+
     async def component(self, context: RequestContext, component_id: ComponentId) -> Component:
         return await self._catalog.component(context, component_id)
 

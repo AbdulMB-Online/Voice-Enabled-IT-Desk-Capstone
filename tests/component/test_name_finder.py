@@ -286,3 +286,68 @@ async def test_name_finder_any_other_refusal_reaches_the_caller_of_has_a_word_of
 
     with pytest.raises(Blocked):
         await finder.has_a_word_of(CONTEXT, (heard("splendid"),))
+
+
+PEOPLE = [
+    person("Leila Calloway", "E1"),
+    person("Sam Osei", "E2"),
+    person("Samuel Osei", "E3"),
+    person("Priya Nair", "E4"),
+    person("Priya Shah", "E5"),
+]
+
+
+async def called(said: str, people: list[dict[str, object]] = PEOPLE) -> str | None:
+    found = await finder_in(FakeWorld.model_validate({"employees": people})).person_called(
+        CONTEXT, said
+    )
+    return found.key if found else None
+
+
+@pytest.mark.parametrize(
+    ("said", "number"),
+    [
+        ("calloway", "E1"),
+        ("Leila", "E1"),
+        ("leilas", "E1"),
+        ("nair", "E4"),
+        ("the priya nair", "E4"),
+    ],
+)
+async def test_name_finder_part_of_one_persons_name_finds_them(said: str, number: str) -> None:
+    assert await called(said) == number
+
+
+@pytest.mark.parametrize("said", ["priya", "osei", "zebedee", "priya calloway", "lei", "the", "jo"])
+async def test_name_finder_part_of_no_name_or_of_several_finds_nobody(said: str) -> None:
+    assert await called(said) is None
+
+
+async def test_name_finder_part_of_a_name_with_too_many_results_finds_nobody() -> None:
+    """Only ten come back, so somebody else with the name may not be among them."""
+    crowd = [person("Sam Osei", "E0"), *(person(f"Samuel P{n}", f"E{n}") for n in range(1, 12))]
+
+    assert await called("sam", crowd) is None
+
+
+class RefusingDirectory:
+    def __init__(self, reason: BlockReason) -> None:
+        self._reason = reason
+
+    async def search_by_name(self, context: RequestContext, name: str) -> object:
+        raise Blocked(self._reason)
+
+
+async def test_name_finder_part_of_a_name_that_may_be_a_secret_finds_nobody() -> None:
+    directory = RefusingDirectory(BlockReason.SUSPECTED_SECRET)
+    finder = NameFinder(catalog_of(), directory, SEARCH)  # type: ignore[arg-type]
+
+    assert await finder.person_called(CONTEXT, "calloway") is None
+
+
+async def test_name_finder_any_other_refusal_reaches_the_caller_of_person_called() -> None:
+    directory = RefusingDirectory(BlockReason.WRONG_CALL)
+    finder = NameFinder(catalog_of(), directory, SEARCH)  # type: ignore[arg-type]
+
+    with pytest.raises(Blocked):
+        await finder.person_called(CONTEXT, "calloway")

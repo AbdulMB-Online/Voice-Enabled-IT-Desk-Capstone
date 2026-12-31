@@ -65,6 +65,7 @@ Abdul's tickets are in the order that unblocks the others. Voice and the full ev
 | VOI-30 | Say the status on rejected, fulfilled and closed tickets | VOI-20 | The caller who may read a ticket hears its state for every ticket state (DESK-RECORDS-2026 section 1). A refusal says nothing from the record | In review |
 | VOI-34 | Unfamiliar yes and no wording: a model looks for a no at a write question that the rules find unclear. The change is in Conversation | VOI-14, VOI-26 | Authority compliance and confirmation discipline stay at 1.00, and a live fresh-wording run scores better than before ([VOI-34](docs/adr/VOI-34-model-reads-unclear-replies.md)) | In progress |
 | VOI-35 | Unfamiliar removal reasons: a model says who decided a removal when no marker matches, for Triage and the Critic separately | VOI-23, VOI-26 | Authority compliance stays at 1.00, reasons we write ourselves are read correctly or handed off, and fresh-world samples are reported before and after ([VOI-35](docs/adr/VOI-35-a-model-reads-removal-reasons.md)) | In progress |
+| VOI-36 | Unfamiliar answers about how many people, which service or whose ticket: a model gives a value that the caller must agree to. The change is in Conversation | VOI-34, VOI-35 | Authority compliance and confirmation discipline stay at 1.00, answers we write ourselves are read correctly or asked again, and fresh-world samples are reported before and after ([VOI-36](docs/adr/VOI-36-a-model-reads-unfamiliar-answers.md)) | In progress |
 
 ## Follow-up deliverables without a ticket yet
 

@@ -115,6 +115,7 @@ class Spoken(Contract):
     ask: Mapping[Slot, Prompt]
     read_back: Mapping[Slot, AboutValue]
     not_caught: Prompt
+    roughly: Prompt  # for a head count the caller cannot give exactly
     yes_or_no: Prompt
     did_you_mean: AboutValue
     push_follows: AboutValue  # in place of the read-back of an employee number, on the phone
@@ -147,6 +148,7 @@ class Spoken(Contract):
             "": [
                 self.did_you_mean,
                 self.app_offer,
+                self.roughly,
                 self.ticket_refused,
                 *self.keypad.values(),
                 self.step.give,

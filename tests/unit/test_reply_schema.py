@@ -7,6 +7,7 @@ import pytest
 from deskagent.adapters.llm.reply_schema import strict_schema
 from deskagent.agents.caller_reading import CallerWords
 from deskagent.contracts import Contract, Token
+from deskagent.domain.conversation.answer_question import AnswerRead
 from deskagent.domain.removal import RemovalReply
 from deskagent.domain.triage.symptom import SameSymptomReply
 
@@ -40,7 +41,7 @@ def test_strict_schema_requires_every_field_and_drops_what_providers_refuse() ->
     }
 
 
-@pytest.mark.parametrize("shape", [CallerWords, RemovalReply, SameSymptomReply])
+@pytest.mark.parametrize("shape", [AnswerRead, CallerWords, RemovalReply, SameSymptomReply])
 def test_strict_schema_of_a_real_reply_uses_only_supported_keywords(shape: type[Contract]) -> None:
     objects = [node for node in nodes(strict_schema(shape)) if node.get("type") == "object"]
 
@@ -54,7 +55,7 @@ def test_strict_schema_keeps_a_field_named_like_a_keyword() -> None:
     assert strict_schema(Titled)["required"] == ["title"]
 
 
-@pytest.mark.parametrize("shape", [CallerWords, RemovalReply, SameSymptomReply])
+@pytest.mark.parametrize("shape", [AnswerRead, CallerWords, RemovalReply, SameSymptomReply])
 def test_strict_schema_has_no_unsupported_keyword(shape: type[Contract]) -> None:
     used = {keyword for node in nodes(strict_schema(shape)) for keyword in node}
 

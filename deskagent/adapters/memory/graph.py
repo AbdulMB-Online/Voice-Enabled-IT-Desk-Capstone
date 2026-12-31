@@ -75,6 +75,10 @@ class MemoryGraph:
         self._outage.check()
         return self._services.get(service_id)
 
+    async def services(self) -> tuple[Service, ...]:
+        self._outage.check()
+        return tuple(sorted(self._services.values(), key=lambda each: (each.name, each.service_id)))
+
     async def resource(self, resource_id: ResourceId) -> Resource | None:
         self._outage.check()
         return self._resources.get(resource_id)

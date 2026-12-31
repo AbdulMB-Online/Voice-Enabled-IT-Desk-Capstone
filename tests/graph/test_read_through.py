@@ -246,3 +246,25 @@ class _KeepsServicesOnly:
 
 def _parts(*components: str) -> Dependencies:
     return Dependencies(components=frozenset(map(ComponentId, components)), missing=frozenset())
+
+
+async def test_known_services_are_those_a_search_has_found(world: CachedWorld) -> None:
+    await world.ports.catalog.search_services(CTX, "Project")
+
+    known = await world.ports.catalog.known_services(CTX)
+
+    assert [service.name for service in known] == ["Project Workspaces"]
+
+
+async def test_known_services_never_ask_the_service(world: CachedWorld) -> None:
+    """It has no bulk export, so what was not found yet is not looked for (decision 8)."""
+    known = await world.ports.catalog.known_services(CTX)
+
+    assert (known, world.asked) == ((), 0)
+
+
+async def test_known_services_with_the_graph_down_are_none(world: CachedWorld) -> None:
+    await world.ports.catalog.search_services(CTX, "Project")
+    world.memory.go_down()
+
+    assert await world.ports.catalog.known_services(CTX) == ()

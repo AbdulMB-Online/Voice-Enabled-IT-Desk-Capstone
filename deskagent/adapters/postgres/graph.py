@@ -46,6 +46,8 @@ VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING"""
 
 _READ_NODE = "SELECT record::text FROM graph_node WHERE run_id = %s AND kind = %s AND id = %s"
 
+_READ_KIND = "SELECT record::text FROM graph_node WHERE run_id = %s AND kind = %s"
+
 # UNION drops a component already reached, so parts that depend on each other end the walk.
 _DEPENDENCIES = """
 WITH RECURSIVE reached (id) AS (
@@ -131,6 +133,17 @@ class PostgresGraph:
 
     async def service(self, service_id: ServiceId) -> Service | None:
         return await self._read(Service, "service", service_id)
+
+    async def services(self) -> tuple[Service, ...]:
+        async def work(connection: Connection) -> list[tuple[str]]:
+            return await (
+                await connection.execute(_READ_KIND, (self._run_id, "service"))
+            ).fetchall()
+
+        rows = await self._database.run(None, work)
+        found = [Service.model_validate_json(record) for (record,) in rows]
+        # Sorted here, because the database's own order for text depends on its locale.
+        return tuple(sorted(found, key=lambda each: (each.name, each.service_id)))
 
     async def resource(self, resource_id: ResourceId) -> Resource | None:
         return await self._read(Resource, "resource", resource_id)

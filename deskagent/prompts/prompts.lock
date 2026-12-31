@@ -16,6 +16,15 @@
       }
     }
   },
+  "read_answer": {
+    "current": 1,
+    "versions": {
+      "1": {
+        "file": "read_answer.v1.md",
+        "sha256": "22a3cb726c44542ddd8b58afcb740d0bfccf126f6267ac062dc10496990034c8"
+      }
+    }
+  },
   "read_caller": {
     "current": 1,
     "versions": {

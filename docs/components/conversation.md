@@ -126,10 +126,21 @@ A failed lookup raises a `PortError` and changes nothing. A model that is down, 
 
 ## Who reads what
 
+At a question for one detail, step 5 comes last and only for three details ([VOI-36](../adr/VOI-36-a-model-reads-unfamiliar-answers.md)).
+
 1. Code reads a reply about one detail. If words are left over that are neither the answer nor filler, the model reads it too.
 2. The model reads every opening. Pieces with pauses between them are joined first (`domain/conversation/pauses.py`): the likeliest guess of each, then the others, one at a time. It returns words, never an ID, using the prompt `deskagent/prompts/read_caller.v1.md`, pinned in `prompts.lock`.
 3. Code drops anything the model returns that is not in a guess, word for word, then looks it up. A detail of more than `maximum_detail_words` words (100) is dropped too, and asked for.
 4. A need's statement has to be in the likeliest guess, because Triage classifies from it. Otherwise the whole likeliest guess is kept.
+5. **An answer about `scope`, `service` or `principal` that is still unread goes to a model for a value** (`agents/answer_reader.py`, prompt `read_answer`), from the first such answer. The value is only heard, so it is read back and needs the caller's yes.
+
+| Detail | What the model may return | What code checks |
+|---|---|---|
+| `scope` | A number, or `unclear`. After `unclear` the next question asks for a rough number | It is from 1 to 9999 |
+| `service` | One name from the services this run has already looked up, or `none` | It is on that list. With an empty list no model is asked |
+| `principal` | The name or number, in the caller's own words | The words were said and are not part of a longer number. Then the person is looked up. Part of a name is enough when only one person has it, and a misheard name has to be a whole one |
+
+Nothing is taken from an answer that corrects, denies or doubts itself, and a value the caller turned down is not offered again in that call unless they say it themselves in words the rules can read. An answer with something withheld is never sent. With no model, or a value that fails its check, the question is asked again and the try is spent, as before. A reply to a read-back or a write question never comes here.
 
 | Detail | Read as |
 |---|---|

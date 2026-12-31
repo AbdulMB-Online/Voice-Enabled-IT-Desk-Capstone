@@ -52,6 +52,15 @@ async def test_catalog_lists_every_site(harness: Harness) -> None:
     assert [site.site_id for site in sites] == ["SITE-1"]
 
 
+async def test_catalog_knows_no_service_that_was_not_found(harness: Harness) -> None:
+    """The service has no list of them, so one it was not asked about cannot be known."""
+    found = await harness.ports.catalog.search_services(CTX, "Project")
+
+    known = await harness.ports.catalog.known_services(CTX)
+
+    assert set(known) <= set(found.results)
+
+
 async def test_catalog_component_lists_what_it_depends_on(harness: Harness) -> None:
     component = await harness.ports.catalog.component(CTX, ComponentId("CMP-2"))
 

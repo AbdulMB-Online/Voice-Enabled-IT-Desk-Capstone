@@ -55,6 +55,9 @@ class Wording:
             say = f"{self._spoken.not_caught} {say}"
         return AskTurn(slot=slot, say=say)
 
+    def ask_roughly(self) -> AskTurn:
+        return AskTurn(slot=Slot.SCOPE, say=self._spoken.roughly)
+
     def keypad(self, slot: Slot) -> OfferChannelTurn:
         return OfferChannelTurn(channel="keypad", slot=slot, say=self._spoken.keypad[slot])
 

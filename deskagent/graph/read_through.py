@@ -138,6 +138,11 @@ class _Catalog:
             lambda: self._reader.service(context, service_id),
         )
 
+    async def known_services(self, context: RequestContext) -> tuple[Service, ...]:
+        with suppress(StoreUnavailable):
+            return await self._held.graph.services()
+        return ()
+
     async def component(self, context: RequestContext, component_id: ComponentId) -> Component:
         return await self._held.recall(
             context,

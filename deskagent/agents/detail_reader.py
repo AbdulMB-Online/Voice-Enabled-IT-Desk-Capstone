@@ -16,6 +16,7 @@ from deskagent.contracts import (
     EmployeeNumber,
     HeardText,
     Location,
+    RedactedText,
     RequestContext,
     ResourceId,
     ServiceId,
@@ -43,6 +44,7 @@ from deskagent.domain.conversation.names import (
     meant,
     says_only,
     sharing_a_word,
+    similarity,
     words,
 )
 from deskagent.domain.conversation.names import words as spoken_words
@@ -323,6 +325,25 @@ class DetailReader:
         used = frozenset[str]().union(*(_words_of(g.text, matches[0].name) for g in guesses))
         best = matches[0]
         return Reading(((slot, best.key),), used, tuple(matches[1:]), slot, score=best.score)
+
+    async def known_services(self, context: RequestContext) -> tuple[Candidate, ...]:
+        return await self._finder.known_services(context)
+
+    async def person_named(self, context: RequestContext, said: str) -> Reading | None:
+        """Who the words name, when they are all that was said of the person. Part of a name is
+        enough here if only one person has it. A misheard name has to be a whole one, because
+        half of it sounds as much like anybody else with that half."""
+        alone = (HeardText(text=RedactedText(said), confidence=1),)
+        number = await self._employee(context, Slot.PRINCIPAL, alone)
+        if number is not None:
+            return number
+        person = await self._finder.person_called(context, said)
+        if person is not None:
+            return Reading(((Slot.PRINCIPAL, EmployeeNumber(person.key)),), named=Slot.PRINCIPAL)
+        least = self._settings.names.minimum_similarity
+        alike = await self._finder.people(context, alone)
+        whole = [m for m in alike if all(similarity(said, word) >= least for word in words(m.name))]
+        return self._named(Slot.PRINCIPAL, alone, whole)
 
     async def service_of(
         self, context: RequestContext, resource_id: ResourceId

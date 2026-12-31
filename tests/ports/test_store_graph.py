@@ -59,6 +59,17 @@ async def test_graph_answers_nothing_for_a_record_not_loaded_yet(
     assert await getattr(stores.ports.graph, read)("NONE-1") is None
 
 
+async def test_graph_lists_the_services_loaded_so_far_by_name(stores: StoreHarness) -> None:
+    earlier = SERVICE.model_copy(update={"service_id": "SVC-2", "name": "Badge Print"})
+    await stores.ports.graph_writes.save(SERVICE, BUILDING, earlier)
+
+    assert await stores.ports.graph.services() == (earlier, SERVICE)
+
+
+async def test_graph_with_no_service_loaded_lists_none(stores: StoreHarness) -> None:
+    assert await stores.ports.graph.services() == ()
+
+
 async def test_graph_replaces_a_record_saved_again(stores: StoreHarness) -> None:
     renamed = SERVICE.model_copy(update={"name": "Workspaces"})
 

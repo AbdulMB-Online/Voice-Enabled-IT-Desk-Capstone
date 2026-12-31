@@ -7,7 +7,7 @@
 **Decision**
 
 - **Names are looked up during the call.** Each word that could be part of a name is searched, in every guess. A word that finds nothing is shortened, down to three letters. A search that was cut off at ten is asked again with letters from the words that follow. Results are kept for the rest of the call, not for later calls: the guarded ports belong to one call, and an answer kept from another call would skip the check on which records this call has looked up. This follows `decision.md` entry 8 (load as needed), but narrows the search, because first letters alone miss names past the tenth result.
-- **The model extracts, code decides.** The model returns the words said for each detail, never an ID. Code searches, scores and picks the record.
+- **The model extracts, code decides.** The model returns the words said for each detail, never an ID. Code searches, scores and picks the record. [VOI-36](VOI-36-a-model-reads-unfamiliar-answers.md) amends this for an answer about how many people, which service or whose ticket that no rule can read: a model may then give a value, never an ID, for the caller to agree to.
 - **The best match over all guesses is recorded as heard, never confirmed.** The score is the likeness of the names, ignoring spaces, times the recognizer's confidence. A minimum likeness applies before confidence. Runners-up stay inside Conversation, for when the caller says no.
 - **Code answers first when we asked for one detail.** The model reads the opening, and any reply with meaningful words left over after the match. If no model answers, Conversation asks for one detail at a time.
 - **All 12 slots are in VOI-13.** Keypad entry, corrections and read-backs are VOI-14.

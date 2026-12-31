@@ -36,6 +36,11 @@ class CatalogReader(Protocol):
 
     async def service(self, context: RequestContext, service_id: ServiceId) -> Service: ...
 
+    async def known_services(self, context: RequestContext) -> tuple[Service, ...]:
+        """The services found so far in this run, by name. It never asks the service, which has
+        no list of them, so an empty answer does not mean that there are none."""
+        ...
+
     async def component(self, context: RequestContext, component_id: ComponentId) -> Component: ...
 
     async def dependencies(self, context: RequestContext, service_id: ServiceId) -> Dependencies:

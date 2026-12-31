@@ -10,12 +10,14 @@ from support.llm import with_fallback
 from support.models import CTX
 
 from deskagent.adapters.llm.prompt_book import PromptBook
+from deskagent.agents.answer_reader import ANSWER_PROMPT
 from deskagent.agents.conversation import REPLY_PROMPT
 from deskagent.agents.critic import REVIEW_PROMPT
 from deskagent.agents.removal_reader import REMOVAL_PROMPT
 from deskagent.agents.triage import COMPARE_PROMPT, COMPROMISE_PROMPT, SYMPTOM_PROMPT
 from deskagent.agents.trying_steps import STEP_PROMPT
-from deskagent.contracts import HeardText, ModelRole, RedactedText
+from deskagent.contracts import HeardText, ModelRole, RedactedText, Slot
+from deskagent.domain.conversation.answer_question import AnswerQuestion, AnswerRead
 from deskagent.domain.conversation.reply_question import ReplyQuestion, ReplyRead
 from deskagent.domain.conversation.step_question import StepQuestion, StepReply
 from deskagent.domain.critic.case import WriteCase
@@ -51,12 +53,22 @@ QUESTIONS: dict[str, Any] = {
         ReplyQuestion(question=text, said=((HeardText(text=text, confidence=1),),)),
         ReplyRead,
     ),
+    ANSWER_PROMPT: lambda text: (
+        AnswerQuestion(
+            asked=Slot.SERVICE,
+            question=text,
+            said=((HeardText(text=text, confidence=1),),),
+            services=(text,),
+        ),
+        AnswerRead,
+    ),
 }
 ANSWERS = {
     SYMPTOM_PROMPT: {"code": "other"},
     REMOVAL_PROMPT: {"answer": "unclear", "words": ""},
     STEP_PROMPT: {"answer": "unclear"},
     REPLY_PROMPT: {"answer": "neither"},
+    ANSWER_PROMPT: {"value": "none"},
 }
 
 
