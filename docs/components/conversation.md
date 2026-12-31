@@ -46,6 +46,8 @@ A symptom and "did it work before" are not read back. A device is `UNRESOLVED`. 
 | Changes a detail, with or without a yes | `CHANGED`. The new value is only heard, so Triage has it read back |
 | Says it is not the right one | Asked once which one it should be, then `CHANGED`, or `DECLINED` if they name no other. A ticket that was found by its workspace is asked for by workspace |
 | Is unclear | Asked once more in plainer words, then `GAVE_UP`: nothing is written and a person follows up |
+| Says it is not just them, with nothing new | Unclear, not a no ([why](../adr/VOI-14-answers-to-the-write-question.md)) |
+| Says yes and to add, log or report it | `REACHED`: those words name what was read out |
 
 Naming another workspace for a note drops the ticket that was found for the old one.
 

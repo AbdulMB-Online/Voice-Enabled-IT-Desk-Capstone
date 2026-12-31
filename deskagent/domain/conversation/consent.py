@@ -61,6 +61,13 @@ _NO = re.compile(
     r"\b(?:(?:dont|do not|not|isnt|wasnt|arent|never)(?: \w+){0,2}"
     r"|no|nope|nah|wrong|incorrect|leave (?:it|that)|forget (?:it|that)|cancel|stop|hold off)\b"
 )
+# Beside a yes to "shall I?", these only tell us to do what was read out. Any other word with
+# them still makes the reply unclear.
+_CARRY_OUT = re.compile(
+    r"\b(?:add|log|record|report|raise|submit|send|open|create|file) (?:it|that)\b"
+)
+# "It's not just me" over "shall I?" counts people. It does not turn the write down.
+_NOT_ONLY = re.compile(r"\b(?:not|isnt|wasnt) ((?:just|only) (?:me|us|myself))\b")
 # Words that add nothing. Anything outside these beside a yes makes it unclear.
 _FILLER = frozenset(
     {"please", "thanks", "thank", "you", "cheers", "sorry", "um", "uh", "er", "oh", "ah", "well"}
@@ -153,13 +160,18 @@ def _likeliest(guesses: Sequence[HeardText], about: About, restated: frozenset[s
 
 def _read(text: str, about: About, restated: frozenset[str]) -> _Said:
     said = " ".join(pieces(text))
+    if about is About.WRITE:
+        said = _NOT_ONLY.sub(r"\1", said)
     if _DOUBT.search(said):
         return _Said.OTHERWISE
     another = _ANOTHER.search(said) is not None
     rest = _NO.sub(" ", said)
     refused = rest != said
     agreed = _YES[about].search(rest) is not None
-    more = bool(set(_YES[about].sub(" ", rest).split()) - _FILLER - restated)
+    left = _YES[about].sub(" ", rest)
+    if about is About.WRITE:
+        left = _CARRY_OUT.sub(" ", left)
+    more = bool(set(left.split()) - _FILLER - restated)
     if agreed:
         return _Said.YES_AND_MORE if more or refused or another else _Said.YES
     if another:

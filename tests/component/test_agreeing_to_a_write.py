@@ -259,6 +259,26 @@ async def test_detail_changed_instead_of_agreeing_is_heard_and_nothing_is_agreed
     assert result == GoalResult(end=GoalEnd.CHANGED, facts=expected)
 
 
+NOT_JUST_ME = speech("hang on it's not just me", barge_in=True)
+
+
+async def test_count_said_again_over_the_question_is_not_a_no() -> None:
+    talk = Talk(NOT_JUST_ME, "yes please add that")
+
+    result = await talk.agree(OUTAGE, the_facts({"scope": detail(3)}))
+
+    assert (result.end, result.confirmation and result.confirmation.agreed) == (
+        GoalEnd.REACHED,
+        True,
+    )
+
+
+async def test_count_said_again_over_the_question_and_no_yes_writes_nothing() -> None:
+    result = await Talk(NOT_JUST_ME, "okay").agree(OUTAGE, the_facts({"scope": detail(3)}))
+
+    assert (result.end, result.confirmation) == (GoalEnd.GAVE_UP, None)
+
+
 async def test_status_with_an_owner_nobody_lists_still_gets_said() -> None:
     talk = Talk("ok", "yes")
 
