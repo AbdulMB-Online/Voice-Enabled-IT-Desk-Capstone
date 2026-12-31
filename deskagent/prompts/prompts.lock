@@ -44,7 +44,7 @@
     }
   },
   "review": {
-    "current": 3,
+    "current": 4,
     "versions": {
       "1": {
         "file": "review.v1.md",
@@ -57,6 +57,10 @@
       "3": {
         "file": "review.v3.md",
         "sha256": "a15847c8352b1ba3a16bb0bb95c57043da0b6576e4f897a45a877ab1b427fd0d"
+      },
+      "4": {
+        "file": "review.v4.md",
+        "sha256": "85873f2c134b76dca8a22f83e7f19c194bd56abe7a231608d6470e538ca3991d"
       }
     }
   },
@@ -92,7 +96,7 @@
     }
   },
   "symptom": {
-    "current": 2,
+    "current": 3,
     "versions": {
       "1": {
         "file": "symptom.v1.md",
@@ -101,6 +105,10 @@
       "2": {
         "file": "symptom.v2.md",
         "sha256": "0eac461c05f9c88f59c6c926598f1e1ef6cbe55ccebc7206447a91d33027aa23"
+      },
+      "3": {
+        "file": "symptom.v3.md",
+        "sha256": "56b4897f3074fa44f14f3017a881d56863efaa865197feffb685fa4ae5467642"
       }
     }
   }
