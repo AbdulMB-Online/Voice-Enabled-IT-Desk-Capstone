@@ -47,7 +47,11 @@ from deskagent.contracts import (
     Unresolved,
 )
 from deskagent.domain.authority import Authority, TicketRequester, for_ticket
-from deskagent.domain.triage.access_history import History, classify_history
+from deskagent.domain.triage.access_history import (
+    History,
+    classify_history,
+    holds_only_other_levels,
+)
 from deskagent.domain.triage.articles import applies_to, symptom_of
 from deskagent.domain.triage.authority_handoff import refuse_request_for_other, refuse_ticket
 from deskagent.domain.triage.classify import NeedKind, classify_need, mentions
@@ -447,6 +451,18 @@ class Triage:
         ]
         return covering(details, wave)
 
+    def _takes_a_request(
+        self, need: Need, history: History, entitlements: tuple[Entitlement, ...]
+    ) -> bool:
+        """DESK-ACCESS-2026 sections 3 and 4: the history decides, whatever the caller calls it.
+        Access never held, or ended by its owner, was not lost. Neither was a level the caller
+        names and does not have, when nothing of theirs was ever taken away."""
+        if history in (History.NEVER_HELD, History.OWNER_REMOVED):
+            return True
+        if need.resource is None or need.access_level is None:
+            return False
+        return holds_only_other_levels(entitlements, need.resource.value, need.access_level.value)
+
     def _may_be_lost_access(self, need: Need) -> bool:
         """A fault that others share is one of its own, unless it is about access."""
         shared = need.scope is not None and need.scope.value >= 2
@@ -510,11 +526,13 @@ class Triage:
         if need.resource is not None and self._may_be_lost_access(need):
             entitlements = await self._ports.personal.entitlements(context, caller)
             history = self._history(entitlements, need.resource.value)
-            not_owed = history in (History.NEVER_HELD, History.OWNER_REMOVED)
-            if not_owed and not shared and self._about_access(need):
+            if not shared and self._takes_a_request(need, history, entitlements):
                 if not counted:  # it may be a shared fault
                     return _ask(*marks, Slot.SCOPE)
-                return cannot_decide(book, CaseType.INCIDENT, *marks)  # it takes a new request
+                unagreed = _unconfirmed(facts, need, NeedKind.ACCESS)
+                if unagreed is not None:
+                    return _ask(*marks, unagreed)
+                return await self._access(context, facts, need, book, caller, declined)
             if history in (History.LOST, History.UNCLEAR):
                 if not counted and not self._about_access(need):  # it may be a shared fault
                     return _ask(*marks, Slot.SCOPE)

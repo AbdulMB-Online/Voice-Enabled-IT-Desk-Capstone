@@ -46,6 +46,16 @@ def classify_history(
     return AccessHistory(_history_of(latest, lost, owner), latest.level)
 
 
+def holds_only_other_levels(
+    entitlements: Iterable[Entitlement], resource_id: ResourceId, level: AccessLevel
+) -> bool:
+    """The caller has the resource today, nothing was ever taken away, and this level is not
+    part of it. So it cannot have been lost: asking for it is asking for new access."""
+    grants = [found for found in entitlements if found.resource_id == resource_id]
+    untouched = all(found.removed is None for found in grants)
+    return bool(grants) and untouched and all(found.level is not level for found in grants)
+
+
 def _history_of(latest: Entitlement, lost: frozenset[str], owner: frozenset[str]) -> History:
     if latest.removed is None:
         return History.HELD

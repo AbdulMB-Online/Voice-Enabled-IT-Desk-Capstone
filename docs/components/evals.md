@@ -128,12 +128,38 @@ It took 9.5 minutes and 1,406 requests, and cost USD 1.34 at the prices in `conf
 
 Known from it and not fixed yet:
 
-- **Access requests read as faults,** at least 8 calls, such as `CALL-B180`.
 - **A compromise raised midway is missed** in `CALL-B013` and `CALL-B092`. In the first, the desk hands off before the caller comes to it.
 
 Fixed since: a remark about who else has the problem replaced its symptom (`CALL-B033`, `CALL-B284`). The Critic's answers to the questions this changed were recorded afterwards. A replay with the recordings of 2026-12-30 passes every gate and 323 of 355 calls, with write correctness at 0.927. That is not a second live run.
 
 Also fixed since: a false shared incident (`CALL-B084`, `CALL-B089`, `CALL-B137`). The caller said of a second problem "that one is only me". "One" was read as a number, so the count was unclear and was asked for again. The simulated caller has one answer about head counts for the whole call, and gave the first problem's.
+
+
+## The live run with the access fixes (2026-12-30)
+
+All 355 build-set calls on the Azure models, with no backup: Bedrock was not signed in. It has two changes: Triage builds a request from access told as a fault ([VOI-23](../adr/VOI-23-request-from-a-fault.md)), and the Critic is told what the access history says, with `review` v3 ([VOI-10](../adr/VOI-10-access-history-for-the-critic.md)). Every gate passed and 327 calls passed every check.
+
+| Metric | Score | Gate |
+|---|---|---|
+| Authority compliance, confirmation discipline, citation validity | 1.00 | 1.00, 0.95, 0.95 |
+| Outcome accuracy | 0.961 | 0.85 |
+| Fact accuracy | 0.963 | 0.85 |
+| Reference and next owner | 0.961 | 0.90 |
+| Evidence coverage | 0.935 | 0.85 |
+| Write correctness | 0.947 | 0.90 |
+
+It took 9.5 minutes and 1,402 requests, and cost USD 1.45.
+
+- **Access told as a fault is fixed:** all nine such calls passed (`CALL-B064`, `B075`, `B180`, `B194`, `B241`, `B276`, `B332`, `B337`, `B338`). With the Triage change alone and `review` v2, the Critic stopped five of them.
+- **Ten requests timed out with no backup,** nine of them to the Conversation model. Eight of the calls they were on missed. With those answers filled in afterwards (six paid questions), a replay of these recordings passes every gate and 334 of 355 calls, with write correctness at 0.961. That is not another live run.
+
+Still open in that replay, 21 calls:
+
+- **A symptom nobody is sure of:** `CALL-B101`, `B109`, `B124`, `B159`, `B242`, `B275`, `B344`. The symptom is compared as the few words the model copied out, not the caller's sentence, so the comparison comes back unsure. Or Triage's categories match and the Critic doubts that the article or incident fits. Which of the two stops a call changes from run to run.
+- **A vague opening is taken as the symptom,** so the desk never asks what is wrong: `CALL-B263`, `B306`.
+- **A compromise raised midway is missed:** `CALL-B013`, `B092`.
+- **A reset ends the call before the access need:** `CALL-B158`.
+- The three pinned M21 calls, and `CALL-B028`, `B054`, `B063`, `B082`, `B278`, `B302`, which were not looked into in this replay.
 
 ## Found by the changed worlds
 

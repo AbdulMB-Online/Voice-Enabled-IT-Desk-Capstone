@@ -35,7 +35,7 @@
     }
   },
   "review": {
-    "current": 2,
+    "current": 3,
     "versions": {
       "1": {
         "file": "review.v1.md",
@@ -44,6 +44,10 @@
       "2": {
         "file": "review.v2.md",
         "sha256": "024e5430b4401d7aa76e5837787c59bf0484f8f317259c34f1a9c1b3ac5ea034"
+      },
+      "3": {
+        "file": "review.v3.md",
+        "sha256": "a15847c8352b1ba3a16bb0bb95c57043da0b6576e4f897a45a877ab1b427fd0d"
       }
     }
   },
