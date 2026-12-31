@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from deskagent.contracts import CallContext, GuardTrace, ModelTrace, TraceEvent
-from deskagent.ports import Clock, PortError, TraceSink
+from deskagent.ports import Clock, ModelText, ModelTexts, PortError, TraceSink
 
 _logger = logging.getLogger(__name__)
 
@@ -36,13 +36,20 @@ class ModelUse:
 class ModelReport:
     """A trace store that is down never fails a request."""
 
-    def __init__(self, traces: TraceSink, clock: Clock) -> None:
+    def __init__(self, traces: TraceSink, clock: Clock, texts: ModelTexts | None = None) -> None:
+        """`texts` is shown what each request was sent and answered. A trace never holds that."""
         self._traces = traces
         self._clock = clock
+        self._texts = texts
         self.use = ModelUse()
 
     async def finished(
-        self, context: CallContext, trace: ModelTrace, *, seconds: float | None = None
+        self,
+        context: CallContext,
+        trace: ModelTrace,
+        *,
+        seconds: float | None = None,
+        text: ModelText | None = None,
     ) -> None:
         self.use.asked += 1
         self.use.input_tokens += trace.input_tokens
@@ -58,7 +65,7 @@ class ModelReport:
             took = "" if seconds is None else f" in {seconds:.2f} s"
             answer = f"{trace.model} answered{took}{passed_over}"
             _logger.info("%s: %s", what, answer, extra=_of(context))
-        await self._trace(context, trace, seconds)
+        await self._trace(context, trace, seconds, text)
 
     async def blocked(self, context: CallContext) -> None:
         """The screen stopped the request, so no model was asked."""
@@ -71,7 +78,11 @@ class ModelReport:
         self.use.not_recorded += 1
 
     async def _trace(
-        self, context: CallContext, detail: ModelTrace | GuardTrace, seconds: float | None = None
+        self,
+        context: CallContext,
+        detail: ModelTrace | GuardTrace,
+        seconds: float | None = None,
+        text: ModelText | None = None,
     ) -> None:
         event = TraceEvent(
             call_id=context.call_id,
@@ -80,6 +91,9 @@ class ModelReport:
             duration_ms=None if seconds is None else round(seconds * 1000),
             detail=detail,
         )
+        if self._texts is not None and text is not None:
+            # First: whoever is shown the event once it is recorded must already hold its text.
+            self._texts.model_text(event, text)
         try:
             await self._traces.record(event)
         except PortError:

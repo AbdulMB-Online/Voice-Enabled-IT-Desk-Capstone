@@ -11,8 +11,10 @@ from deskagent.adapters.llm.provider import ModelRequest
 from deskagent.adapters.llm.reply_schema import strict_schema
 from deskagent.contracts import Contract, ModelRole, ModelTrace, SkippedModel
 from deskagent.guardrails.model_input import SecretNotIsolated, screen_model_input
-from deskagent.ports import ModelInputBlocked
+from deskagent.ports import ModelInputBlocked, ModelText
 from deskagent.settings import Effort
+
+NOT_SHOWN = "(not shown: the answer may hold a secret)"
 
 
 @dataclass(frozen=True)
@@ -39,6 +41,14 @@ class Prepared:
             effort=effort,
             max_output_tokens=max_output_tokens,
         )
+
+    def text(self, answer: Contract | None) -> ModelText:
+        """What was sent, as it was sent, and the answer unless it may hold a secret."""
+        if answer is None:
+            return ModelText(system=self.prompt.text, user=self.user)
+        said = answer.model_dump(mode="json")
+        shown = json.dumps(said, ensure_ascii=False) if is_clean(said) else NOT_SHOWN
+        return ModelText(system=self.prompt.text, user=self.user, answer=shown)
 
     def trace(
         self,

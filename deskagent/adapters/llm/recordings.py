@@ -120,11 +120,12 @@ class RecordedLLM:
         answer = _replayed(recording, reply)
         if recording is None or answer is None:
             self._report.not_recorded()
-            await self._report.finished(context, prepared.trace(None))
+            await self._report.finished(context, prepared.trace(None), text=prepared.text(None))
             if self._strict:
                 raise NoRecording(f"{prompt} v{prepared.prompt.version} for {role.value}")
             raise ModelUnavailable
-        await self._report.finished(context, prepared.trace(recording.model))
+        shown = prepared.text(answer)
+        await self._report.finished(context, prepared.trace(recording.model), text=shown)
         return answer
 
 
