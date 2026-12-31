@@ -1,17 +1,35 @@
 """Turns a summary into one HTML page. It needs no network, no script and no other file."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from html import escape
+from itertools import pairwise, zip_longest
 from typing import TypeVar
 
-from deskagent.observability.dashboard.config import Target
+from deskagent.observability.dashboard import charts
+from deskagent.observability.dashboard.config import Measure, Target
 from deskagent.observability.dashboard.figures import CallRow, Cost, RoleUse
+from deskagent.observability.dashboard.style import STYLE
 from deskagent.observability.dashboard.summary import Summary
 from deskagent.observability.dashboard.targets import Judged, State
 
 KeyT = TypeVar("KeyT")
 # A mark and a word as well as a colour, so the colour is never needed.
 _MARKS = {State.MET: "✓", State.MISSED: "✕", State.NOT_MEASURED: "–"}  # noqa: RUF001
+_DASH = _MARKS[State.NOT_MEASURED]
+_NOT_MEASURED = "<p>Not measured.</p>"
+
+
+@dataclass(frozen=True)
+class Tile:
+    """One figure at the top of the page."""
+
+    label: str
+    value: str
+    detail: str
+    state: State | None = None  # drawn as a mark before the figure
+    doubt: str = ""  # the words before a figure that is not exact, such as "At most"
+
 
 _FROM_TRACES = (
     "Stopped by our guards",
@@ -40,33 +58,132 @@ def render(summary: Summary, *, reload_seconds: int | None = None) -> str:
         else tuple(_section(title, _NO_TRACES) for title in _FROM_TRACES)
     )
     sections = (
+        _where(summary),
         _targets(summary.targets),
         _counts("How calls ended", summary.outcomes),
         _counts("Who took over", summary.handoffs, named=False),
         _counts("Checking who the caller is", summary.verification),
         _violations(summary.violations),
         *from_traces,
+        _took(summary.rows),
+        _costs(summary.rows),
         _rows(summary.rows),
     )
     reload = f'<meta http-equiv="refresh" content="{reload_seconds}">' if reload_seconds else ""
     return _PAGE.format(
         reload=reload,
-        style=_STYLE,
-        body=f"<h1>Desk dashboard</h1>{_intro(summary)}<main>{''.join(sections)}</main>",
+        style=STYLE,
+        body=f"{_intro(summary)}{_tiles(summary)}<main>{''.join(sections)}</main>",
     )
 
 
 def _intro(summary: Summary) -> str:
-    contained = summary.contained
-    share = f" ({contained.count / contained.of:.0%})" if contained.of else ""
     warnings = "".join(f'<p class="warning">{escape(each)}</p>' for each in summary.warnings)
     return (
-        f"<p>{_calls(summary.calls)}, {summary.finished} finished. "
-        f"Mode: {escape(summary.mode)}.</p>{warnings}"
-        f"<p>Contained: {contained.count} of {contained.of}{share}. Handoffs do not count, and "
-        "neither does a new incident or a ticket for a specialist group. The outcome of a "
-        "contained call may still be wrong.</p>"
+        f"<header><h1>Desk dashboard</h1><p>{_calls(summary.calls)}, {summary.finished} "
+        f"finished. Mode: {escape(summary.mode)}.</p></header>{warnings}"
     )
+
+
+def _tiles(summary: Summary) -> str:
+    """The figures to read first. Each is also in its own section below."""
+    tiles = (
+        Tile("Calls finished", f"{summary.finished:,}", f"of {summary.calls:,}"),
+        _targets_met(summary.targets),
+        _violations_found(summary.targets),
+        _cost_a_call(summary),
+        _turn_time(summary),
+        _stopped(summary),
+    )
+    return f'<div class="tiles">{"".join(map(_tile, tiles))}</div>'
+
+
+def _tile(tile: Tile) -> str:
+    state = tile.state
+    mark = f'<span class="mark {state.value}">{_MARKS[state]}</span> ' if state else ""
+    doubt = f"<small>{escape(tile.doubt)}</small> " if tile.doubt else ""
+    return (
+        f'<div class="tile"><p class="label">{escape(tile.label)}</p>'
+        f'<p class="value">{mark}{doubt}{escape(tile.value)}</p>'
+        f'<p class="detail">{escape(tile.detail)}</p></div>'
+    )
+
+
+def _targets_met(judged: Sequence[Judged]) -> Tile:
+    met = sum(each.state is State.MET for each in judged)
+    measured = met + sum(each.state is State.MISSED for each in judged)
+    if not measured:
+        return Tile("Targets met", _DASH, f"None of {len(judged)} measured")
+    left = len(judged) - measured
+    return Tile("Targets met", f"{met} of {measured}", f"{left} not measured")
+
+
+def _violations_found(judged: Sequence[Judged]) -> Tile:
+    """Read from the target, so a run that worked no calls is never shown as a clean one."""
+    name = "Checker violations"
+    found = next(each for each in judged if each.target.measure is Measure.VIOLATIONS)
+    if found.value is None:
+        return Tile(name, _DASH, _note(found))
+    amount = _amount(found.value, found.target)
+    if found.state is State.MET:
+        return Tile(name, amount, "None found", State.MET)
+    return Tile(name, amount, "Found by the client's checker", State.MISSED)
+
+
+def _cost_a_call(summary: Summary) -> Tile:
+    name, cost = "Model cost a call", summary.cost
+    if cost is None or not summary.calls:
+        return Tile(name, _DASH, "Not measured")
+    doubt, _, amount = _cost_of(replace(cost, usd=cost.usd / summary.calls)).rpartition(" ")
+    return Tile(name, amount, f"{_cost_of(cost)} in all", doubt=doubt)
+
+
+def _turn_time(summary: Summary) -> Tile:
+    """An offline run waits for no live model, so its turns say nothing about speed."""
+    turns = None if summary.mode == "offline" else summary.turn_times
+    if turns is not None:
+        return Tile("Turn time", _ms(turns.p95), f"95th percentile, median {_ms(turns.p50)}")
+    waits = summary.reply_times
+    if waits is not None:
+        return Tile("Caller's wait", _ms(waits.p95), f"95th percentile, median {_ms(waits.p50)}")
+    return Tile("Turn time", _DASH, "Not measured")
+
+
+def _stopped(summary: Summary) -> Tile:
+    name = "Stopped by guards"
+    if not summary.traced:
+        return Tile(name, _DASH, "Not measured")
+    orders = sum(summary.injections.values())
+    noticed = f"{orders} {'attempt' if orders == 1 else 'attempts'} to give orders"
+    return Tile(name, f"{sum(summary.blocked.values()):,}", noticed)
+
+
+def _where(summary: Summary) -> str:
+    """Every call the page knows of, by where it went. The colours go with the names."""
+    title, contained = "Where the calls went", summary.contained
+    share = f" ({contained.count / contained.of:.0%})" if contained.of else ""
+    note = (
+        f'<p class="quiet">Contained: {contained.count} of {contained.of}{share}. Handoffs do '
+        "not count, and neither does a new incident or a ticket for a specialist group. The "
+        "outcome of a contained call may still be wrong.</p>"
+    )
+    if not contained.of:
+        return _section(title, note, size="wide")
+    handed = sum(summary.handoffs.values())
+    elsewhere = max(0, summary.finished - contained.count - handed)
+    parts = [
+        charts.Part("Contained", contained.count, "one"),
+        charts.Part("Handed off", handed, "two"),
+        charts.Part("New incident or specialist ticket", elsewhere, "three"),
+    ]
+    if contained.of > summary.finished:
+        parts.append(charts.Part("No result", contained.of - summary.finished, "rest"))
+    lead = (
+        f'<p class="hero"><b>{contained.count / contained.of:.0%}</b> '
+        f"of {_calls(contained.of)} contained</p>"
+    )
+    drawn = charts.split(parts, tall=True) + charts.legend(parts, counts=True)
+    return _section(title, lead + drawn + note, size="wide")
 
 
 def _targets(judged: Sequence[Judged]) -> str:
@@ -74,15 +191,26 @@ def _targets(judged: Sequence[Judged]) -> str:
     rows = "".join(
         f'<tr><th scope="row">{escape(each.target.name)}</th>'
         f"<td>{escape(each.target.baseline)}</td><td>{escape(_goal(each.target))}</td>"
-        f"<td>{escape(_measured(each))}</td>"
-        f'<td class="state {each.state.value}">{_result(each.state)}</td>'
+        f"<td>{escape(_measured(each))}{_meter(each)}</td>"
+        f'<td><span class="state {each.state.value}">{_result(each.state)}</span></td>'
         f"<td>{escape(_note(each))}</td></tr>"
         for each in judged
     )
     top = "".join(f'<th scope="col">{head}</th>' for head in heads)
-    return _section(
-        "Targets", f"<table><thead><tr>{top}</tr></thead><tbody>{rows}</tbody></table>", wide=True
-    )
+    table = f"<table><thead><tr>{top}</tr></thead><tbody>{rows}</tbody></table>"
+    return _section("Targets", f'<div class="scroll">{table}</div>', size="wide")
+
+
+def _meter(judged: Judged) -> str:
+    """This run against the goal. A share is drawn out of all calls, and anything else out of a
+    quarter more than the larger of the two, so the goal is never at the very end."""
+    if judged.value is None:
+        return ""
+    target, limit = judged.target, _limit(judged.target)
+    out_of_all = target.unit == "share" and target.at_least is not None
+    whole = 1.0 if out_of_all else max(limit, judged.value) * 1.25 or 1.0
+    said = f"This run: {_measured(judged)}. Goal: {_goal(target).lower()}"
+    return charts.meter(judged.value / whole, limit / whole, judged.state.value, said)
 
 
 def _result(state: State) -> str:
@@ -90,9 +218,12 @@ def _result(state: State) -> str:
 
 
 def _goal(target: Target) -> str:
-    if target.at_most is not None:
-        return f"At most {_amount(target.at_most, target)}"
-    return f"At least {_amount(target.at_least or 0, target)}"
+    kind = "At most" if target.at_most is not None else "At least"
+    return f"{kind} {_amount(_limit(target), target)}"
+
+
+def _limit(target: Target) -> float:
+    return target.at_most if target.at_most is not None else target.at_least or 0
 
 
 def _measured(judged: Judged) -> str:
@@ -167,10 +298,10 @@ def _speed(summary: Summary) -> str:
         if each is not None
     ]
     if not rows:
-        return _section("Speed", "<p>Not measured.</p>")
+        return _section("Speed", _NOT_MEASURED)
     offline = "<p>An offline run waits for no live model, so real calls are slower than this.</p>"
     table = _table(("", "Median", "95th percentile", "Measured"), rows)
-    return _section("Speed", table + (offline if summary.mode == "offline" else ""), wide=True)
+    return _section("Speed", table + (offline if summary.mode == "offline" else ""), size="wide")
 
 
 def _cost(summary: Summary) -> str:
@@ -194,8 +325,20 @@ def _cost(summary: Summary) -> str:
 def _models(roles: Sequence[RoleUse]) -> str:
     if not roles:
         return _section("Models", "<p>None were asked.</p>")
-    heads = ("Role", "Asked", "Answered by", "By a backup", "No answer")
-    return _section("Models", _table(heads, [_role(each) for each in roles]), wide=True)
+    heads = ("Role", "Asked", "Answered by", "By a backup", "No answer", "Split")
+    parts = [_answers(each) for each in roles]
+    drawn = [f"<td>{charts.split(each)}</td>" for each in parts]
+    table = _table(heads, [_role(each) for each in roles], drawn)
+    return _section("Models", table + charts.legend(parts[0]), size="wide")
+
+
+def _answers(use: RoleUse) -> tuple[charts.Part, ...]:
+    answered = sum(use.answered.values())
+    return (
+        charts.Part("First choice", answered - use.by_a_backup, "one"),
+        charts.Part("A backup", use.by_a_backup, "two"),
+        charts.Part("No answer", use.unanswered, "rest"),
+    )
 
 
 def _role(use: RoleUse) -> tuple[str, ...]:
@@ -208,7 +351,8 @@ def _role(use: RoleUse) -> tuple[str, ...]:
 
 def _rows(calls: Sequence[CallRow]) -> str:
     heads = ("Call", "Type", "Outcome", "Next owner", "Caller check", "Turns", "Time", "Cost")
-    return _section("Calls", _table((*heads, "Stopped", "Violations"), map(_row, calls)), wide=True)
+    table = _table((*heads, "Stopped", "Violations"), map(_row, calls), map(_checked, calls))
+    return _section("Calls", table, size="wide")
 
 
 def _row(call: CallRow) -> tuple[str, ...]:
@@ -222,10 +366,63 @@ def _row(call: CallRow) -> tuple[str, ...]:
         "" if call.seconds is None else f"{call.seconds:,.1f} s",
         _cost_of(call.cost),
         ", ".join(map(_in_words, sorted(call.blocked))),
-        "Not checked"
-        if call.violations is None
-        else ", ".join(map(_in_words, call.violations)) or "None",
     )
+
+
+def _checked(call: CallRow) -> str:
+    """What the client's checker found on the call, marked so that a clean one stands out."""
+    if call.violations is None:
+        return '<td><span class="pill">Not checked</span></td>'
+    if not call.violations:
+        return '<td><span class="pill good">None</span></td>'
+    found = ", ".join(map(_in_words, call.violations))
+    return f'<td><span class="pill bad">{escape(found)}</span></td>'
+
+
+def _took(calls: Sequence[CallRow]) -> str:
+    title = "How long calls took"
+    times = [call.seconds for call in calls if call.seconds is not None]
+    if not times:
+        return _section(title, _NOT_MEASURED, size="half")
+    return _section(title, _spread(title, times, "Time", _seconds), size="half")
+
+
+def _costs(calls: Sequence[CallRow]) -> str:
+    title = "What calls cost"
+    costs = [call.cost for call in calls if call.cost is not None]
+    if not costs:
+        return _section(title, _NOT_MEASURED, size="half")
+    drawn = _spread(title, [cost.usd for cost in costs], "Model cost", _money)
+    unsure = sum(bool(cost.at_most or cost.unpriced or cost.timed_out) for cost in costs)
+    if not unsure:
+        return _section(title, drawn, size="half")
+    note = (
+        f"{unsure} of these {'is' if unsure == 1 else 'are'} not exact: the Calls table says which."
+    )
+    return _section(title, f'{drawn}<p class="quiet">{note}</p>', size="half")
+
+
+def _spread(
+    title: str, values: Sequence[float], head: str, written: Callable[[float, int], str]
+) -> str:
+    """How many calls fall in each range, as columns and as the table they are drawn from."""
+    held = charts.bins(values)
+    edges = [written(edge, held.places) for edge in held.edges]
+    names = [f"{low} to {high}" for low, high in pairwise(edges)]
+    tips = [f"{name}: {_calls(count)}" for name, count in zip(names, held.counts, strict=True)]
+    said = f"{title}: {_calls(len(values))}, from {edges[0]} to {edges[-1]}"
+    rows = [(name, f"{count:,}") for name, count in zip(names, held.counts, strict=True)]
+    table = f"<details><summary>Show as a table</summary>{_table((head, 'Calls'), rows)}</details>"
+    steps = f"{_calls(len(values))}, counted in steps of {written(held.step, held.places)}"
+    return f'<p class="quiet">{steps}</p>{charts.columns(held.counts, tips, edges, said)}{table}'
+
+
+def _seconds(value: float, places: int) -> str:
+    return f"{value:,.{places}f} s"
+
+
+def _money(value: float, places: int) -> str:
+    return f"${value:,.{max(2, places)}f}"
 
 
 def _cost_of(cost: Cost | None) -> str:
@@ -248,14 +445,8 @@ def _counts(title: str, counts: Mapping[str, int], *, named: bool = True) -> str
     """The most frequent first. A code is written out in words, and an ID is left as it is."""
     if not counts:
         return _section(title, "<p>None.</p>")
-    most = max(counts.values())
-    rows = "".join(
-        f'<tr><th scope="row">{escape(_in_words(code) if named else code)}</th>'
-        f'<td class="bar"><span style="width:{100 * count / most:.1f}%"></span></td>'
-        f'<td class="number">{count}</td></tr>'
-        for code, count in _by_count(counts)
-    )
-    return _section(title, f"<table>{rows}</table>")
+    ranked = [(_in_words(code) if named else code, count) for code, count in _by_count(counts)]
+    return _section(title, charts.bars(ranked))
 
 
 def _pairs(title: str, heads: tuple[str, str], counts: Mapping[tuple[str, str], int]) -> str:
@@ -265,16 +456,20 @@ def _pairs(title: str, heads: tuple[str, str], counts: Mapping[tuple[str, str], 
     return _section(title, _table((*heads, "Times"), rows))
 
 
-def _table(heads: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
+def _table(heads: Sequence[str], rows: Iterable[Sequence[str]], drawn: Iterable[str] = ()) -> str:
+    """Each cell is escaped. `drawn` holds a last cell for each row that is HTML already."""
     top = "".join(f'<th scope="col">{escape(head)}</th>' for head in heads)
     body = "".join(
-        "<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in row) + "</tr>" for row in rows
+        "<tr>" + "".join(f"<td>{escape(cell)}</td>" for cell in row) + last + "</tr>"
+        for row, last in zip_longest(rows, drawn, fillvalue="")
     )
-    return f"<table><thead><tr>{top}</tr></thead><tbody>{body}</tbody></table>"
+    table = f"<table><thead><tr>{top}</tr></thead><tbody>{body}</tbody></table>"
+    return f'<div class="scroll">{table}</div>'
 
 
-def _section(title: str, content: str, *, wide: bool = False) -> str:
-    opening = '<section class="wide">' if wide else "<section>"
+def _section(title: str, content: str, *, size: str = "") -> str:
+    """`size` is `wide` for the whole width, `half` for half of it, and a third without one."""
+    opening = f'<section class="{size}">' if size else "<section>"
     return f"{opening}<h2>{escape(title)}</h2>{content}</section>"
 
 
@@ -286,31 +481,6 @@ def _in_words(code: str) -> str:
     return code.replace("_", " ").capitalize()
 
 
-_STYLE = """
-:root { color-scheme: light dark; --surface: #ffffff; --page: #f7f7f7; --text: #191919;
-  --quiet: #666666; --line: #e2e2e2; --bar: #257de0; --good: #0aac23; --bad: #dc3c3d;
-  --warn: #fbb315; }
-@media (prefers-color-scheme: dark) { :root { --surface: #191919; --page: #101010;
-  --text: #efefef; --quiet: #9c9c9c; --line: #383838; --bar: #338ced; } }
-body { margin: 0 auto; max-width: 76rem; padding: 1.5rem; background: var(--page);
-  color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
-main { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); }
-section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
-  padding: 1rem; overflow-x: auto; min-width: 0; }
-section.wide { grid-column: 1 / -1; } .wide table { min-width: 44rem; }
-h1 { margin: 0; } h2 { font-size: 1rem; margin: 0 0 .5rem; }
-table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: .3rem .6rem .3rem 0; vertical-align: top; }
-thead th { color: var(--quiet); font-weight: 500; border-bottom: 1px solid var(--line); }
-tbody th { font-weight: 400; }
-.number { text-align: right; font-variant-numeric: tabular-nums; }
-.bar { width: 45%; vertical-align: middle; }
-.bar span { display: block; height: 12px; min-width: 2px; background: var(--bar);
-  border-radius: 0 4px 4px 0; }
-.state { white-space: nowrap; border-left: 4px solid var(--line); padding-left: .5rem; }
-.met { border-color: var(--good); } .missed { border-color: var(--bad); }
-.warning { border-left: 4px solid var(--warn); padding-left: .6rem; }
-"""
 _PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>

@@ -233,3 +233,236 @@ def test_page_target_says_how_many_calls_too_many_missed() -> None:
     held = shown(*calls, report=report("CALL-1", "CALL-2", calls=names))
 
     assert "Missed 1 too many calls missed" in words(held)
+
+
+DASH = "\u2013"
+GUARD = event({"kind": "guard", "guard": "ticket", "reason": "not_authorized"})
+ORDER = event({"kind": "guard", "guard": "injection", "reason": "change_role"})
+PAID = answer(SOL, input_tokens=100_000)
+SECRET = report(CALL_1=["secret_recorded"])
+
+
+@pytest.mark.parametrize(
+    ("held", "more", "said"),
+    [
+        ((call("CALL-1"), call("CALL-2")), {}, "Calls finished 2 of 2"),
+        ((call(), PAID), {}, "Targets met 1 of 1 11 not measured"),
+        ((call(),), {}, f"Targets met {DASH} None of 12 measured"),
+        ((call(),), {"report": report()}, "Checker violations ✓ 0 None found"),
+        ((call(),), {"report": SECRET}, "Checker violations ✕ 1 Found by the client's checker"),
+        ((call(),), {}, f"Checker violations {DASH} Only the client's checker"),
+        ((call(), PAID), {}, "Model cost a call $0.200 $0.200 in all"),
+        ((call(), BACKUP), {}, "Model cost a call At most $0.440 At most $0.440 in all"),
+        ((call(), answer("new", input_tokens=1)), {}, "Model cost a call More than $0.000"),
+        ((call(),), {}, f"Model cost a call {DASH} Not measured"),
+        ((turn(0), turn(2000)), {}, "Turn time 2,000 ms 95th percentile, median 2,000 ms"),
+        (
+            (turn(0), turn(2000)),
+            {"mode": "offline"},
+            f"Turn time {DASH} Not measured",
+        ),
+        ((LIVE,), {}, "Caller's wait 700 ms 95th percentile, median 700 ms"),
+        ((call(), GUARD, ORDER), {}, "Stopped by guards 1 1 attempt to give orders"),
+        ((call(), GUARD), {}, "Stopped by guards 1 0 attempts to give orders"),
+        ((call(),), {}, f"Stopped by guards {DASH} Not measured"),
+    ],
+    ids=[
+        "finished",
+        "targets",
+        "no target measured",
+        "no violations",
+        "violations",
+        "violations not checked",
+        "cost",
+        "cost limit",
+        "cost unpriced",
+        "cost unknown",
+        "turn time",
+        "turn time offline",
+        "caller's wait",
+        "stopped",
+        "stopped and no orders",
+        "no traces",
+    ],
+)
+def test_page_leads_with_each_headline_figure(
+    held: tuple[Any, ...], more: dict[str, Any], said: str
+) -> None:
+    assert said in words(shown(*held, **more))
+
+
+def test_page_sets_the_doubt_about_a_cost_apart_from_the_figure() -> None:
+    assert "<small>At most</small> $0.440</p>" in shown(call(), BACKUP)
+
+
+def three_ways() -> str:
+    return shown(
+        call("CALL-1", outcome="status_only"),
+        call("CALL-2"),
+        call("CALL-3", outcome="open_incident"),
+    )
+
+
+def test_page_leads_with_the_share_of_calls_contained() -> None:
+    assert "Where the calls went 33% of 3 calls contained" in words(three_ways())
+
+
+def test_page_splits_the_calls_three_ways() -> None:
+    assert (
+        "Contained 1 Handed off 1 New incident or specialist ticket 1 Contained: 1 of 3"
+    ) in words(three_ways())
+
+
+def test_page_counts_a_call_the_checker_expected_as_having_no_result() -> None:
+    held = shown(call(), report=report(calls=("CALL-1", "CALL-2")))
+
+    assert "No result 1" in words(held)
+
+
+def test_page_without_a_finished_call_draws_no_split() -> None:
+    assert 'class="split' not in shown(turn(0))
+
+
+@pytest.mark.parametrize(("label", "printed"), [('(95%)">95%<', True), ('(5%)">5%<', False)])
+def test_page_prints_a_share_only_on_a_part_with_room_for_it(label: str, printed: bool) -> None:
+    calls = [call(f"CALL-{n}") for n in range(19)]
+    held = shown(*calls, call("CALL-19", outcome="status_only"))
+
+    assert (label in held) is printed
+
+
+def test_page_draws_no_part_for_a_share_of_nothing() -> None:
+    assert shown(call()).count('class="seg') == 1
+
+
+@pytest.mark.parametrize(
+    ("held", "more", "drawn"),
+    [
+        ((turn(0), turn(2000)), {}, 'width:80.0%"></span><span class="goal" style="left:48.0%"'),
+        (
+            tuple(call(f"CALL-{n}", outcome="status_only") for n in range(20)),
+            {
+                "report": report(
+                    *(f"CALL-{n}" for n in range(6)), calls=tuple(f"CALL-{n}" for n in range(20))
+                )
+            },
+            'width:70.0%"></span><span class="goal" style="left:65.0%"',
+        ),
+        (
+            (call(),),
+            {"report": report()},
+            'width:0.0%"></span><span class="goal" style="left:0.0%"',
+        ),
+    ],
+    ids=["a limit", "a share", "none allowed"],
+)
+def test_page_target_meter_shows_the_run_against_the_goal(
+    held: tuple[Any, ...], more: dict[str, Any], drawn: str
+) -> None:
+    assert drawn in shown(*held, **more)
+
+
+def test_page_target_that_was_not_measured_has_no_meter() -> None:
+    assert 'class="meter' not in shown(call())
+
+
+def test_page_bar_says_its_share_when_pointed_at() -> None:
+    held = shown(call("CALL-1"), call("CALL-2", outcome="status_only"))
+
+    assert 'data-tip="Secure handoff: 1 of 2 (50%)"' in held
+
+
+@pytest.mark.parametrize("part", ["First choice", "A backup", "No answer"])
+def test_page_models_draw_how_each_role_was_answered(part: str) -> None:
+    skip = {"skipped": [{"model": "small", "reason": "timed_out"}]}
+    held = shown(answer(), answer("big", **skip), answer(None, **skip))
+
+    assert f'data-tip="{part}: 1 of 3 (33%)"' in held
+
+
+def test_page_models_name_the_parts_of_their_split() -> None:
+    assert "First choice A backup No answer" in words(shown(answer()))
+
+
+def timed() -> str:
+    return shown(
+        call("CALL-1"),
+        call("CALL-2"),
+        call("CALL-3"),
+        turn(0),
+        turn(1500),
+        turn(0, name="CALL-2"),
+        turn(1500, name="CALL-2"),
+        turn(0, name="CALL-3"),
+        turn(9500, name="CALL-3"),
+    )
+
+
+@pytest.mark.parametrize("row", ["1 s to 2 s 2", "2 s to 3 s 0", "9 s to 10 s 1"])
+def test_page_counts_calls_by_how_long_they_took(row: str) -> None:
+    assert row in words(timed()).split("How long calls took ", 1)[-1]
+
+
+def test_page_says_how_wide_each_range_of_times_is() -> None:
+    assert "How long calls took 3 calls, counted in steps of 1 s" in words(timed())
+
+
+def test_page_draws_the_most_frequent_time_tallest() -> None:
+    assert 'data-tip="1 s to 2 s: 2 calls"><span style="height:100.0%"><b>2</b>' in timed()
+
+
+def test_page_draws_a_less_frequent_time_in_proportion() -> None:
+    assert 'data-tip="9 s to 10 s: 1 call"><span style="height:50.0%"></span>' in timed()
+
+
+def test_page_draws_nothing_for_a_time_no_call_took() -> None:
+    assert 'data-tip="2 s to 3 s: 0 calls"></div>' in timed()
+
+
+@pytest.mark.parametrize("section", ["How long calls took", "What calls cost"])
+def test_page_without_times_or_costs_says_they_were_not_measured(section: str) -> None:
+    assert f"{section} Not measured." in words(shown(call()))
+
+
+def test_page_counts_calls_by_what_they_cost() -> None:
+    assert "$0.20 to $0.22 1" in words(shown(call(), PAID)).split("What calls cost ", 1)[-1]
+
+
+@pytest.mark.parametrize(
+    ("held", "said"),
+    [
+        ((call(), BACKUP), "1 of these is not exact"),
+        (
+            (call("CALL-1"), call("CALL-2"), BACKUP, answer("new", "CALL-2", input_tokens=1)),
+            "2 of these are not exact",
+        ),
+    ],
+    ids=["one", "two"],
+)
+def test_page_says_how_many_costs_are_not_exact(held: tuple[Any, ...], said: str) -> None:
+    assert said in words(shown(*held))
+
+
+def test_page_with_exact_costs_says_nothing_about_limits() -> None:
+    assert "not exact" not in words(shown(call(), PAID))
+
+
+@pytest.mark.parametrize(
+    ("more", "drawn"),
+    [
+        ({}, '<span class="pill">Not checked</span>'),
+        ({"report": report()}, '<span class="pill good">None</span>'),
+        ({"report": SECRET}, '<span class="pill bad">Secret recorded</span>'),
+    ],
+    ids=["not checked", "clear", "violation"],
+)
+def test_page_marks_what_the_checker_found_on_a_call(more: dict[str, Any], drawn: str) -> None:
+    assert drawn in shown(call(), **more)
+
+
+def test_page_keeps_text_from_a_run_inside_its_tooltip() -> None:
+    assert '" onmouseover="' not in shown(call(next_owner='Q" onmouseover="x'))
+
+
+def test_page_names_no_other_file() -> None:
+    assert re.search(r"src=|href=|url\(|@import", shown(call(), PAID, GUARD)) is None
