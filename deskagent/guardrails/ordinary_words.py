@@ -47,6 +47,7 @@ wondering word work worked working works would wouldn't write written wrong year
 yesterday yet you your
 accepted answers approval approvals approve approved authenticator chasing claimed claiming
 contacted details disclosed emailed exit factor fake fault form guy hadnt hasnt hasn't hadn't
+multi multifactor
 shouldn't shouldnt ins logging man messaged mfa mine news notification notifications odd otp
 passcodes phishing phoned phones pop popup pretending progress requested requests scam showed
 signing status stole stolen stranger support suspicious taken tech texted unexpected

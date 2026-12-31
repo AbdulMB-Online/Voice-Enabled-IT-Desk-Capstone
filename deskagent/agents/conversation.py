@@ -282,7 +282,7 @@ class Conversation:
         after, answer = facts, None
         degraded = False
         for guesses in spoken:
-            reading = await self._reader.read(context, asked, guesses, self._today)
+            reading = await self._reader.read(context, asked, guesses, self._today, answering=True)
             if reading is not None:
                 reading = await self._completed(context, after, reading, need_number)
                 after = self._record(after, asked, reading, reply.turn, need_number)

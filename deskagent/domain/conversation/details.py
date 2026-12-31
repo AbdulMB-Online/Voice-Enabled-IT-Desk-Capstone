@@ -112,6 +112,10 @@ _OTHERS_ARE_FINE = re.compile(
     r"|(?:dont|do not) have)\b"
 )
 _CALLER = re.compile(r"\b(?:me|myself|i|im)\b")
+# Others who "see the same thing" or "have it too" share the caller's problem, so the caller is
+# one of those counted though never named. A "not" before it says that they do not.
+_SHARE_IT = re.compile(r"\b(?:the same|too|also|as well)\b")
+_DO_NOT = re.compile(r"\b(?:not|dont|doesnt|arent|isnt|never|no)\b")
 
 _HALF = r"(am|pm|a m|p m)\b"
 # Minutes are two digits, so "one two pm" is not read as two minutes past one.
@@ -248,7 +252,8 @@ def affected_count(text: str) -> int | None:
     if others is not None:
         if _OTHERS_ARE_FINE.search(figures) or _FINE_BEFORE.search(figures[: others.start()]):
             return None
-        return numbers[0] + 1 if _CALLER.search(figures) else None
+        shared = _SHARE_IT.search(figures) and not _DO_NOT.search(figures)
+        return numbers[0] + 1 if _CALLER.search(figures) or shared else None
     stated = _EVERYONE.search(figures) or _ONLY_A_NUMBER.fullmatch(figures)
     return numbers[0] if stated else None
 

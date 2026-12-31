@@ -129,6 +129,30 @@ async def test_name_finder_failed_search_is_not_kept() -> None:
     assert len(await finder.resources(CONTEXT, (heard("larkspur glen"),))) == 1
 
 
+def finder_of_services(*names: str) -> NameFinder:
+    services = [
+        {"service_id": f"SVC-{n}", "name": name, "depends_on": [], "owner_group": "GRP-1"}
+        for n, name in enumerate(names, start=1)
+    ]
+    ports = fake_ports(FakeDesk(FakeWorld.model_validate({"services": services})))
+    return NameFinder(ports.catalog, ports.directory, SEARCH)
+
+
+async def test_name_finder_service_named_by_one_of_its_words_is_found_when_asked_to() -> None:
+    finder = finder_of_services("Remote Access Gateway", "Staff Mail")
+
+    found = await finder.services(CONTEXT, (heard("its the gateway"),), by_one_word=True)
+
+    assert [match.name for match in found] == ["Remote Access Gateway"]
+
+
+async def test_name_finder_service_named_by_one_word_is_not_found_unasked() -> None:
+    """In an opening a word of a name may be ordinary speech: "I need access"."""
+    finder = finder_of_services("Remote Access Gateway", "Staff Mail")
+
+    assert await finder.services(CONTEXT, (heard("its the gateway"),)) == ()
+
+
 async def test_name_finder_service_is_found() -> None:
     world = FakeWorld.model_validate(
         {

@@ -103,14 +103,17 @@ class DetailReader:
         slot: Slot,
         guesses: Sequence[HeardText],
         today: date | None = None,
+        *,
+        answering: bool = False,
     ) -> Reading | None:
-        """`today` is the day of the call. Without it, "by three pm Friday" is unclear."""
+        """`today` is the day of the call. Without it, "by three pm Friday" is unclear.
+        `answering` says the words answer our question about this detail."""
         guesses = sorted(guesses, key=lambda guess: -guess.confidence)
         match slot:
             case Slot.RESOURCE:
                 return self._named(slot, guesses, await self._finder.resources(context, guesses))
             case Slot.SERVICE:
-                return await self._service(context, guesses)
+                return await self._service(context, guesses, answering)
             case Slot.LOCATION:
                 return await self._location(context, guesses)
             case Slot.EMPLOYEE_ID:
@@ -166,7 +169,7 @@ class DetailReader:
         return Reading(used=frozenset(pieces(text))) if _ALREADY_SAID.search(said) else None
 
     async def _service(
-        self, context: RequestContext, guesses: Sequence[HeardText]
+        self, context: RequestContext, guesses: Sequence[HeardText], answering: bool
     ) -> Reading | None:
         """Callers often name a workspace instead, so that is recorded with its own service."""
         service = self._named(Slot.SERVICE, guesses, await self._finder.services(context, guesses))
@@ -176,12 +179,24 @@ class DetailReader:
             Slot.RESOURCE, guesses, await self._finder.resources(context, guesses)
         )
         if workspace is None:
-            return None
+            return await self._service_by_a_word(context, guesses) if answering else None
         service_id = await self.service_of(context, ResourceId(str(workspace.values[0][1])))
         if service_id is None:
             return workspace
         values = (*workspace.values, (Slot.SERVICE, service_id))
         return replace(workspace, values=values)
+
+    async def _service_by_a_word(
+        self, context: RequestContext, guesses: Sequence[HeardText]
+    ) -> Reading | None:
+        """ "The vpn" is too little of a name to be like it, and still names one service. Only
+        after no whole name fitted: a workspace can have a word of a service in its name."""
+        found = await self._finder.services(context, guesses, by_one_word=True)
+        if len(found) != 1:
+            return None
+        best = found[0]
+        used = frozenset[str]().union(*(_words_of(guess.text, best.name) for guess in guesses))
+        return Reading(((Slot.SERVICE, best.key),), used, named=Slot.SERVICE, score=best.score)
 
     async def _location(
         self, context: RequestContext, guesses: Sequence[HeardText]

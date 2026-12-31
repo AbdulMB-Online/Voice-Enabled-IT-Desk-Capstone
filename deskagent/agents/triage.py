@@ -530,7 +530,7 @@ class Triage:
             entitlements = await self._ports.personal.entitlements(context, caller)
             history = self._history(entitlements, need.resource.value)
             if not shared and self._takes_a_request(need, history, entitlements):
-                if not counted:  # it may be a shared fault
+                if not counted and not self._about_access(need):  # it may be a shared fault
                     return _ask(*marks, Slot.SCOPE)
                 unagreed = _unconfirmed(facts, need, NeedKind.ACCESS)
                 if unagreed is not None:

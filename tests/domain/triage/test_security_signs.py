@@ -96,6 +96,8 @@ def test_concern_in_a_contact_claiming_to_be_it_is_a_compromise(said: str) -> No
         "I changed phones and the authenticator needs resetting",
         "I got a new phone so my sign in approvals don't reach me",
         "I can't give you my password but I need it reset",
+        "I have a new phone and need my multi factor reset before I travel",
+        "please reset my multifactor sign in",
     ],
 )
 def test_concern_in_a_request_for_new_credentials_is_a_reset(said: str) -> None:

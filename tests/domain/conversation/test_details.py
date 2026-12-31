@@ -52,6 +52,11 @@ from deskagent.domain.conversation.details import (
         ("just me and two others", 3),
         ("hold on, the two people beside me have the same thing", 3),
         ("two others here have lost it too so it's three of us", 3),
+        # Others who share the caller's problem are counted with the caller.
+        ("two colleagues here see the same thing", 3),
+        ("three coworkers have the same problem", 4),
+        ("two colleagues get it too", 3),
+        ("two others have it as well", 3),
     ],
 )
 def test_affected_count_clear_answer_includes_the_caller(text: str, count: int) -> None:
@@ -93,6 +98,10 @@ def test_affected_count_clear_answer_includes_the_caller(text: str, count: int) 
         "there aren't ten people",
         "I don't think it's ten people",
         "not me and two others",
+        "two colleagues",
+        "two colleagues are here today",
+        "two colleagues do not see the same thing",
+        "two colleagues are fine too",
     ],
 )
 def test_affected_count_unclear_answer_is_not_guessed(text: str) -> None:

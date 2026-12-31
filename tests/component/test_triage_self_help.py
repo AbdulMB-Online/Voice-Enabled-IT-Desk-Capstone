@@ -697,10 +697,36 @@ async def test_shared_access_fault_links_the_incident_whatever_the_callers_own_a
     assert isinstance(decision, Proceed) and decision.outcome is Outcome.LINK_INCIDENT
 
 
-@pytest.mark.parametrize("resource", [None, "RES-1"], ids=["unnamed", "never-held"])
-async def test_access_fault_with_no_count_asks_how_many_first(resource: str | None) -> None:
-    given = counted(saying(NOBODY, resource=resource), None)
+async def test_access_fault_with_no_workspace_and_no_count_asks_how_many_first() -> None:
+    given = counted(saying(NOBODY), None)
 
     decision = await decide(held_until_removed(None), given)
+
+    assert isinstance(decision, NeedMore) and decision.wanted == DetailWanted(slot=Slot.SCOPE)
+
+
+@NOT_OWED
+async def test_access_not_owed_said_in_words_about_access_is_not_asked_how_many(
+    removal: str | None,
+) -> None:
+    """A request is for the caller alone whatever the count, and a caller who only wants
+    access may have no answer to "how many people are affected"."""
+    given = counted(saying(NO_ACCESS, resource="RES-1"), None)
+
+    decision = await decide(with_no_open_request(held_until_removed(removal)), given)
+
+    assert isinstance(decision, NeedMore) and decision.wanted == DetailWanted(
+        slot=Slot.ACCESS_LEVEL
+    )
+
+
+@NOT_OWED
+async def test_access_not_owed_said_in_other_words_is_asked_how_many_first(
+    removal: str | None,
+) -> None:
+    """It may be a fault that others share."""
+    given = counted(saying(OTHER_WORDS, resource="RES-1"), None)
+
+    decision = await decide(with_no_open_request(held_until_removed(removal)), given)
 
     assert isinstance(decision, NeedMore) and decision.wanted == DetailWanted(slot=Slot.SCOPE)

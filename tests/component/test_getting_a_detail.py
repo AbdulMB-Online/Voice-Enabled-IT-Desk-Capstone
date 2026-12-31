@@ -172,7 +172,14 @@ SITE = {"site_id": "SITE-1"}
             "I have employee number E10002.",
         ),
         (Slot.TICKET_REF, {"ticket_ref": "IT-1001"}, "IT-1001", "I have ticket IT-1001."),
-        (Slot.PRINCIPAL, {"principal": "E10002"}, "E10002", "I have this as being for Ben Okoro."),
+        # The service is told the person's ID. Its callers know a colleague by ID or by name,
+        # and not always by their employee number.
+        (
+            Slot.PRINCIPAL,
+            {"principal": "E10002"},
+            "EMP-1002",
+            "I have this as being for Ben Okoro.",
+        ),
         (Slot.ACCESS_LEVEL, {"access_level": "read-only"}, "read-only", "I have read only access."),
         (Slot.SCOPE, {"scope": 3}, "3", "That is 3 people, including you."),
         (Slot.SCOPE, {"scope": 1}, "1", "That is only you."),
