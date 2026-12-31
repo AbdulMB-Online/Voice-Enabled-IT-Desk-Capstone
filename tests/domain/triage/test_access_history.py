@@ -5,7 +5,11 @@ from datetime import date
 import pytest
 
 from deskagent.contracts import AccessLevel, EmployeeId, Entitlement, ResourceId
-from deskagent.domain.triage.access_history import History, classify_history
+from deskagent.domain.triage.access_history import (
+    History,
+    classify_history,
+    holds_only_other_levels,
+)
 
 ANA = EmployeeId("EMP-1")
 RES = ResourceId("RES-1")
@@ -150,3 +154,32 @@ def test_classify_history_the_policys_own_phrase_is_lost_not_owner_removed(reaso
 def test_classify_history_no_lost_markers_is_refused() -> None:
     with pytest.raises(ValueError, match="marker"):
         classify_history((), RES, frozenset(), OWNERS)
+
+
+CONTRIBUTOR = AccessLevel.CONTRIBUTOR
+
+
+def test_holds_only_other_levels_with_another_level_in_place_is_true() -> None:
+    assert holds_only_other_levels((held("2026-01-01"),), RES, CONTRIBUTOR)
+
+
+def test_holds_only_other_levels_when_the_level_is_in_place_is_false() -> None:
+    assert not holds_only_other_levels((held("2026-01-01"),), RES, AccessLevel.READ_ONLY)
+
+
+def test_holds_only_other_levels_with_no_grant_is_false() -> None:
+    assert not holds_only_other_levels((), RES, CONTRIBUTOR)
+
+
+def test_holds_only_other_levels_ignores_other_resources() -> None:
+    other = held("2026-01-01").model_copy(update={"resource_id": ResourceId("RES-2")})
+
+    assert not holds_only_other_levels((other,), RES, CONTRIBUTOR)
+
+
+@pytest.mark.parametrize("reason", [LOST, OWNER, None], ids=["lost", "owner", "no-reason"])
+def test_holds_only_other_levels_after_any_removal_is_false(reason: str | None) -> None:
+    """Something was taken away, so it may be a loss: the history's own rules decide that."""
+    entitlements = (held("2025-01-01", "2025-06-01", reason), held("2026-01-01"))
+
+    assert not holds_only_other_levels(entitlements, RES, CONTRIBUTOR)

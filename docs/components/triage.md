@@ -71,7 +71,7 @@ A range, "and later", words after a number where punctuation or the end is expec
 
 DESK-TRIAGE-2026 section 5. A need naming another person is refused before anything is read, as on every incident path. It needs a service, a symptom and a count of one, and reads the caller's own tickets and devices.
 
-An access fault on a named workspace the caller never held, or that its owner removed, hands off before any of this when the caller is the only one affected: only a new request can give it (DESK-ACCESS-2026 sections 3 and 4). Words about a workspace or permissions with no workspace named (`workspace_words` with `access_words`, or `permission_words`) ask which one first. With no confirmed count, both ask how many are affected before that, and a count of two or more stays a shared problem.
+A fault on a named workspace the caller never held, or that its owner removed, is decided as an access request before any of this when the caller is the only one affected: only a new request can give it (DESK-ACCESS-2026 sections 3 and 4). So does a level the caller names and does not hold, when they hold the workspace and nothing of theirs on it was ever removed. The history decides this, not the caller's words, and the level is asked for when none was given ([VOI-23](../adr/VOI-23-request-from-a-fault.md)). Words about a workspace or permissions with no workspace named (`workspace_words` with `access_words`, or `permission_words`) ask which one first. With no confirmed count, both ask how many are affected before that, and a count of two or more stays a shared problem.
 
 1. **An open incident ticket** of the caller's for the workspace they named, or else the service, gets a note. Two or more hand off, and so does any other open ticket of any type on the same workspace or service, because the Critic would refuse the note. A named workspace with a ticket only on its service hands off, because the Critic would refuse both a note and a second ticket.
 2. **The laptop.** The only one on record, or else the one the caller identifies. Triage asks `NeedMore(DEVICE)` and matches `unresolved` words against their own devices. A reply counts only when every word besides the laptop's name is known to be harmless or a fault. "Using", "on" and "this is" must come right before the name, so "I am using this one" settles nothing. Still unclear hands off.
@@ -135,7 +135,7 @@ A need with a principal and an access level, or a principal and an access word w
 | Module | Job |
 |---|---|
 | `domain/triage/classify.py` | Status, access, incident or unclear, from the need's details |
-| `domain/triage/access_history.py` | Never held, held, owner removed, lost, unclear. The latest grant decides. The lost and owner-decision markers are config, the lost ones are checked first, and a reason matching neither is unclear |
+| `domain/triage/access_history.py` | Never held, held, owner removed, lost, unclear. The latest grant decides. The lost and owner-decision markers are config, the lost ones are checked first, and a reason matching neither is unclear. Also whether the caller holds a workspace only at other levels than the one named, with nothing ever removed |
 | `domain/triage/approver.py` | The owner, or the delegate approver on a day of leave (both ends count) |
 | `domain/triage/open_request.py` | The caller's open request on a workspace. The open states are config |
 | `domain/triage/decide_access.py`, `decide_status.py` | The decisions, as pure functions over records already read |
