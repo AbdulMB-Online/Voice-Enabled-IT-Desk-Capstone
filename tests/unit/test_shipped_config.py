@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+import yaml
 from support.models_config import KEYS
 
 from deskagent.contracts import ModelRole
@@ -20,7 +21,9 @@ def test_shipped_config_loads_for_every_mode(mode: Mode, monkeypatch: pytest.Mon
 
 @pytest.mark.parametrize("path", sorted(CONFIG_DIR.glob("*.yaml")), ids=lambda p: p.name)
 def test_shipped_config_sets_no_service_url(path: Path) -> None:
-    assert "url:" not in path.read_text(encoding="utf-8")
+    held = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+    assert "url" not in held.get("service", {})
 
 
 def test_env_example_lists_every_accepted_variable_without_a_value() -> None:

@@ -95,7 +95,7 @@ from deskagent.ports.tickets import (
     TicketReader,
     TicketWriter,
 )
-from deskagent.ports.traces import TraceReader, TraceSink
+from deskagent.ports.traces import ModelText, ModelTexts, TraceMirror, TraceReader, TraceSink
 from deskagent.ports.unconfirmed import Delivery, UnconfirmedHandoff, UnconfirmedHandoffs
 from deskagent.ports.voice import Heard, SpeechSwitched, VoiceLine
 
@@ -153,6 +153,8 @@ __all__ = [
     "ModelBlocked",
     "ModelInputBlocked",
     "ModelRefused",
+    "ModelText",
+    "ModelTexts",
     "ModelUnavailable",
     "NotAuthorized",
     "NotFound",
@@ -180,6 +182,7 @@ __all__ = [
     "TicketReader",
     "TicketWriter",
     "Timer",
+    "TraceMirror",
     "TraceReader",
     "TraceSink",
     "TransportFailure",

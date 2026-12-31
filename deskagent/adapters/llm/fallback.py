@@ -132,7 +132,9 @@ class FallbackLLM:
             input_tokens=asking.input_tokens,
             output_tokens=asking.output_tokens,
         )
-        await self._report.finished(context, trace, seconds=timer.elapsed() - started)
+        await self._report.finished(
+            context, trace, seconds=timer.elapsed() - started, text=prepared.text(answer)
+        )
         if answered_by is None or answer is None:
             raise _why(asking.failures)
         if self._recorder is not None:

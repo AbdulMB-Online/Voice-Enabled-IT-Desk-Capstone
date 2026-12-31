@@ -29,6 +29,7 @@ The stores are grouped in `StorePorts`:
 | `RecordsReader`, `RecordsWriter` | Steps, call records, incident signals | `records`, `record_writes` |
 | `WriteJournal` | Each write, before it is sent and after | `journal` |
 | `TraceSink`, `TraceReader` | What happened on a call | `traces`, `trace_reads` |
+| `TraceMirror`, `ModelTexts` | Shown each event the trace file holds, with its line number, and the text of each model request. Only [Phoenix](phoenix.md) is one | none |
 
 `PossibleIncidentList` is passed on its own. It holds what the desk lead is told: [signals](signals.md).
 

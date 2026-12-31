@@ -16,11 +16,13 @@ from deskagent.bootstrap import (
     DatabaseNotReady,
     DeskTeam,
     ModelsNotReady,
+    PhoenixUse,
     UnknownCall,
     bootstrap,
     browser_voice,
     check_models,
     init_database,
+    load_into_phoenix,
     read_call_openings,
     watch_dashboard,
     work_live_call,
@@ -47,6 +49,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parse(argv)
     if arguments.command == "dashboard":
         return _dashboard(arguments)
+    if arguments.command == "phoenix":
+        return _phoenix(arguments)
     try:
         settings: Settings = load_settings(mode=arguments.mode, service_url=arguments.service_url)
     except ConfigError as error:
@@ -118,7 +122,43 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     dashboard.add_argument(
         "--watch", action="store_true", help="make the page again and again until the run ends"
     )
+    phoenix = commands.add_parser(
+        "phoenix",
+        help="load a run's folder into the Arize Phoenix on this machine. It can be run again",
+    )
+    phoenix.add_argument("--run-dir", type=Path, required=True, help="the run's folder")
+    phoenix.add_argument(
+        "--checker-report", type=Path, help="label each call with the client's checker's results"
+    )
     return parser.parse_args(argv)
+
+
+def _phoenix(arguments: argparse.Namespace) -> int:
+    """The run's own mode and service are read from its folder."""
+    try:
+        loaded, address = asyncio.run(
+            load_into_phoenix(arguments.run_dir, arguments.checker_report)
+        )
+    except (RunFolderError, ConfigError) as error:
+        print(f"phoenix error: {error}", file=sys.stderr)
+        return EXIT_BAD_CONFIG
+    except PortError:
+        print(
+            "phoenix error: Phoenix did not take the traces. Start it with: docker compose up -d "
+            "--wait phoenix, and load the folder again",
+            file=sys.stderr,
+        )
+        return EXIT_BAD_CONFIG
+    print(f"project: {loaded.project}")
+    print(f"spans sent: {loaded.spans}")
+    print(f"calls: {loaded.calls} with a span of their own, {loaded.open_calls} still open")
+    if loaded.labelled is not None:
+        print(
+            f"checker results: {loaded.labelled} calls labelled, {loaded.not_labelled} without a "
+            "span to label"
+        )
+    print(f"see: {address}")
+    return 0
 
 
 def _dashboard(arguments: argparse.Namespace) -> int:
@@ -219,6 +259,7 @@ def _live(settings: Settings, call_id: CallId) -> int:
     print(f"incident emails: {worked.emails or 'none'}")
     _print_model_use(worked.models)
     _print_history(worked.history)
+    _print_phoenix(worked.phoenix, folder)
     return EXIT_UNFINISHED if worked.report.unfinished else 0
 
 
@@ -269,6 +310,7 @@ def _run(settings: Settings, arguments: argparse.Namespace) -> int:
     print(f"stand-ins: {', '.join(sorted(DeskTeam.stand_ins)) or 'none'}")
     _print_model_use(worked.models)
     _print_history(worked.history)
+    _print_phoenix(worked.phoenix, folder)
     return EXIT_UNFINISHED if report.unfinished or not copied else 0
 
 
@@ -282,6 +324,17 @@ def _print_model_use(use: ModelUse) -> None:
     print(f"answered by: {by_model or 'none'}")
     if use.not_recorded:
         print(f"no recorded answer: {use.not_recorded}, so those calls went on without a model")
+
+
+def _print_phoenix(use: PhoenixUse | None, folder: Path) -> None:
+    """Nothing unless traces are also shown in Phoenix."""
+    if use is None:
+        return
+    print(f"phoenix: {use.sent} spans sent to project {use.project}")
+    if use.not_sent != 0:
+        missing = "the traces" if use.not_sent is None else f"{use.not_sent} spans"
+        load = f"python -m deskagent.cli phoenix --run-dir {folder}"
+        print(f"phoenix: {missing} were not sent: load them with: {load}")
 
 
 def _print_history(history: RunHistory) -> None:

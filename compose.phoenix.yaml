@@ -1,0 +1,24 @@
+# Arize Phoenix, to look at a run's traces: docs/components/phoenix.md
+#   docker compose -f compose.phoenix.yaml up -d --wait      then open http://127.0.0.1:6006
+# In a file of its own, so that it starts without the database's passwords.
+name: deskagent-phoenix
+services:
+  phoenix:
+    image: arizephoenix/phoenix:version-22.1.0  # the version the desk was checked against
+    environment:
+      PHOENIX_ENABLE_AUTH: "false"  # no key: the port below is open to this machine only
+      PHOENIX_TELEMETRY_ENABLED: "false"  # it reports nothing about its use
+      PHOENIX_ALLOW_EXTERNAL_RESOURCES: "false"  # and fetches nothing from the internet
+      PHOENIX_WORKING_DIR: /mnt/data
+    ports:
+      - "127.0.0.1:${PHOENIX_PORT:-6006}:6006"  # this machine only
+    volumes:
+      - phoenix-data:/mnt/data
+    healthcheck:  # the image has no shell and no curl
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6006/readyz', timeout=2)"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+volumes:
+  phoenix-data:

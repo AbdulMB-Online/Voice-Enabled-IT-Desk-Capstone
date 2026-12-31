@@ -24,6 +24,7 @@ from deskagent.contracts import (
     RedactedText,
 )
 from deskagent.observability.model_report import ModelReport
+from deskagent.ports import ModelTexts
 from deskagent.resilience.breaker import Breaker
 from deskagent.resilience.cooldown import Cooldown
 from deskagent.settings import BackoffSettings, BreakerRules, CooldownSettings
@@ -82,10 +83,11 @@ class Bench:
     recorder: Recorder | None = None
     timer: ManualTimer = field(default_factory=ManualTimer)
     heard: Heard = field(default_factory=Heard)
+    texts: ModelTexts | None = None  # shown what each request was sent and answered
 
     def __post_init__(self) -> None:
         self.stores = MemoryStores()
-        self.report = ModelReport(self.stores.ports().traces, FixedClock(NOW))
+        self.report = ModelReport(self.stores.ports().traces, FixedClock(NOW), self.texts)
         self.providers = [
             ScriptedProvider(self.timer, *self.first),
             ScriptedProvider(self.timer, *self.second),

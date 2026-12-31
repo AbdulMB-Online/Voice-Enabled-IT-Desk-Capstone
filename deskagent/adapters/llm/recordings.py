@@ -13,9 +13,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from deskagent.adapters.llm.requests import Prepared, RequestBook, screen_values
+from deskagent.adapters.llm.requests import Prepared, RequestBook, is_clean
 from deskagent.contracts import CallContext, Contract, ModelRole
-from deskagent.guardrails.model_input import SecretNotIsolated
 from deskagent.observability.model_report import ModelReport
 from deskagent.ports import LLMPort, ModelInputBlocked, ModelUnavailable
 from deskagent.ports.llm import ReplyT
@@ -65,7 +64,7 @@ class Recorder:
 
     def keep(self, prepared: Prepared, model: str, reply: Contract) -> None:
         said = reply.model_dump(mode="json")
-        if not _is_clean(said):
+        if not is_clean(said):
             _logger.warning("an answer to %s may hold a secret: not recorded", prepared.prompt.name)
             return
         recording = Recording(
@@ -121,11 +120,12 @@ class RecordedLLM:
         answer = _replayed(recording, reply)
         if recording is None or answer is None:
             self._report.not_recorded()
-            await self._report.finished(context, prepared.trace(None))
+            await self._report.finished(context, prepared.trace(None), text=prepared.text(None))
             if self._strict:
                 raise NoRecording(f"{prompt} v{prepared.prompt.version} for {role.value}")
             raise ModelUnavailable
-        await self._report.finished(context, prepared.trace(recording.model))
+        shown = prepared.text(answer)
+        await self._report.finished(context, prepared.trace(recording.model), text=shown)
         return answer
 
 
@@ -167,10 +167,3 @@ def _replayed(recording: Recording | None, reply: type[ReplyT]) -> ReplyT | None
         return reply.model_validate_json(json.dumps(recording.reply))
     except ValidationError:
         return None
-
-
-def _is_clean(said: object) -> bool:
-    try:
-        return bool(screen_values(said) == said)
-    except SecretNotIsolated:
-        return False

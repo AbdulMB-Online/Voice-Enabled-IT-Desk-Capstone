@@ -1,4 +1,5 @@
-# A database for `make check-db`. It is held in memory and thrown away afterwards.
+# A database for `make check-db`, and a Phoenix for `make check-phoenix`. Both are held in memory
+# and thrown away afterwards.
 name: deskagent-test
 services:
   db:
@@ -17,6 +18,24 @@ services:
       - ./docker/create-logins.sh:/docker-entrypoint-initdb.d/create-logins.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready --host 127.0.0.1 --username deskagent_admin --dbname deskagent"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  # For `make check-phoenix` only: `make check-db` does not start it.
+  phoenix:
+    profiles: [phoenix]
+    image: arizephoenix/phoenix:version-22.1.0  # the same as compose.phoenix.yaml
+    environment:
+      PHOENIX_ENABLE_AUTH: "false"
+      PHOENIX_TELEMETRY_ENABLED: "false"
+      PHOENIX_ALLOW_EXTERNAL_RESOURCES: "false"
+      PHOENIX_WORKING_DIR: /mnt/data
+    ports:
+      - "127.0.0.1:56006:6006"  # this machine only
+    tmpfs:
+      - /mnt/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6006/readyz', timeout=2)"]
       interval: 1s
       timeout: 3s
       retries: 60
