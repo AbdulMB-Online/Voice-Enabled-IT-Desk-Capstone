@@ -67,7 +67,13 @@ from deskagent.domain.call.report import (
     handed_over,
     is_compromise,
 )
-from deskagent.domain.conversation.filling import in_doubt, revised
+from deskagent.domain.conversation.filling import (
+    cleared,
+    detail_of,
+    in_doubt,
+    put_back,
+    revised,
+)
 from deskagent.domain.critic.codes import ABOUT_THE_TEXT
 from deskagent.domain.ticket.text import Background, handoff_detail
 from deskagent.graph.overlay import CallOverlay
@@ -376,6 +382,8 @@ class CallWork:
             )
         elif wanted.slot is Slot.EMPLOYEE_ID:
             await self._identify(need)
+        elif wanted.slot is Slot.SYMPTOM and need.symptom is not None:
+            await self._ask_what_goes_wrong(need.number, need.symptom)
         else:
             of_the_call = wanted.slot in SLOTS_OF_THE_CALL
             await self._ask_for(need, wanted.slot, None if of_the_call else need.number)
@@ -392,6 +400,22 @@ class CallWork:
             )
         elif result.end is GoalEnd.GAVE_UP:
             await self._give_up_on(need, HandoffReason.CANNOT_DECIDE)
+
+    async def _ask_what_goes_wrong(self, number: int, held: Detail[RedactedText]) -> None:
+        """Triage holds a symptom and asks for one, so what was said tells it too little.
+
+        A symptom is never read back, and Conversation takes one it holds as the answer. So it
+        is put aside and the caller is asked once. With nothing better, what they first said
+        stands, and nobody is handed off for having no more to say.
+        """
+        before = self._facts
+        aside = cleared(before, Slot.SYMPTOM, need_number=number)
+        await self._record(before, revised(before, aside))
+        await self._pursue(GetDetail(slot=Slot.SYMPTOM, need_number=number, tries=1))
+        now = self._facts
+        if detail_of(now, Slot.SYMPTOM, need_number=number) is None:
+            back = put_back(now, Slot.SYMPTOM, held, need_number=number)
+            await self._record(now, revised(now, back))
 
     async def _identify(self, need: Need) -> None:
         """Identity is asked once. It makes its own second attempt when the policy allows one.

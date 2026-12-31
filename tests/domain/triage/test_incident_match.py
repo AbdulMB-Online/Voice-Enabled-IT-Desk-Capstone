@@ -12,6 +12,7 @@ from deskagent.domain.triage.incident_match import (
     judge,
     normalise,
     possible,
+    says_too_little,
 )
 from deskagent.domain.triage.symptom import Likeness
 
@@ -119,3 +120,21 @@ def test_judge_no_incident_with_the_symptom_is_none(answers: tuple[Likeness, ...
 )
 def test_judge_cannot_tell_which_incident_it_is(answers: tuple[Likeness, ...]) -> None:
     assert judge(judged(*answers)) is Verdict.CANNOT_TELL
+
+
+def test_says_too_little_when_the_callers_words_fit_no_code_and_nobody_can_tell() -> None:
+    assert says_too_little(OTHER, Verdict.CANNOT_TELL)
+
+
+@pytest.mark.parametrize(
+    ("caller_code", "verdict"),
+    [
+        pytest.param("save_failure", Verdict.CANNOT_TELL, id="their_words_fit_a_code"),
+        pytest.param(OTHER, Verdict.NO_MATCH, id="it_is_plainly_different"),
+        pytest.param(OTHER, "INC-100", id="it_is_plainly_the_same"),
+    ],
+)
+def test_says_too_little_is_false_when_more_words_would_not_settle_it(
+    caller_code: str, verdict: object
+) -> None:
+    assert not says_too_little(caller_code, verdict)

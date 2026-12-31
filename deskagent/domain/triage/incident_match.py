@@ -17,6 +17,7 @@ FoundT = TypeVar("FoundT")
 class Verdict(StrEnum):
     NO_MATCH = "no_match"
     CANNOT_TELL = "cannot_tell"
+    SAYS_TOO_LITTLE = "says_too_little"  # the caller's words are why, so they are asked for more
 
 
 def possible(
@@ -56,3 +57,9 @@ def judge(answers: Sequence[tuple[FoundT, Likeness]]) -> FoundT | Verdict:
         return same[0]
     unsure = any(answer is Likeness.UNSURE for _, answer in answers)
     return Verdict.CANNOT_TELL if same or unsure else Verdict.NO_MATCH
+
+
+def says_too_little(caller_code: str, verdict: object) -> bool:
+    """Whether more words from the caller could settle it: theirs fit no code, and nobody can
+    tell whether what they describe is the same."""
+    return verdict is Verdict.CANNOT_TELL and caller_code == OTHER

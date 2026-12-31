@@ -58,6 +58,7 @@ from deskagent.contracts import (
     WriteProposal,
 )
 from deskagent.contracts.facts import CallFacts
+from deskagent.domain.conversation.filling import put, revised
 from deskagent.domain.ticket.text import plain_text
 from deskagent.orchestration.limits import CallLimitReached
 from deskagent.ports import (
@@ -997,6 +998,59 @@ async def test_call_a_detail_the_caller_cannot_give_hands_off_that_need() -> Non
     await test.work()
 
     assert test.writes == [FOLLOW_UP, ("note", "IT-1001")]
+
+
+# Asking what goes wrong
+
+THIN = {"service": detail("SVC-1"), "symptom": detail("it is broken", "heard")}
+
+
+def symptoms(test: CallTest) -> list[str | None]:
+    """The symptom Triage was shown each time it was asked."""
+    held = [request.facts.needs[0].symptom for request in test.triage.requests]
+    return [None if detail is None else detail.value for detail in held]
+
+
+async def test_call_a_symptom_triage_asks_for_again_is_put_aside_and_asked_for_once() -> None:
+    seen: list[tuple[Goal, object]] = []
+
+    def no_answer(goal: Goal, facts: CallFacts) -> GoalResult:
+        seen.append((goal, facts.needs[0].symptom))
+        return GoalResult(end=GoalEnd.GAVE_UP, facts=facts)
+
+    test = CallTest(
+        facts=the_facts(THIN), decisions=[wants(Slot.SYMPTOM), proceed(None)], steps=[no_answer]
+    )
+
+    await test.work()
+
+    assert seen == [(GetDetail(slot=Slot.SYMPTOM, need_number=1, tries=1), None)]
+
+
+async def test_call_a_symptom_nobody_bettered_stands_and_nothing_is_handed_off() -> None:
+    test = CallTest(
+        facts=the_facts(THIN),
+        decisions=[wants(Slot.SYMPTOM), proceed(None)],
+        steps=[ends(GoalEnd.GAVE_UP)],
+    )
+
+    await test.work()
+
+    assert (symptoms(test), test.writes) == (["it is broken", "it is broken"], [])
+
+
+async def test_call_a_better_symptom_is_what_triage_decides_on() -> None:
+    def better(_: Goal, facts: CallFacts) -> GoalResult:
+        told = put(facts, Slot.SYMPTOM, "it will not save", turn=2, need_number=1)
+        return reached(revised(facts, told))
+
+    test = CallTest(
+        facts=the_facts(THIN), decisions=[wants(Slot.SYMPTOM), proceed(None)], steps=[better]
+    )
+
+    await test.work()
+
+    assert symptoms(test) == ["it is broken", "it will not save"]
 
 
 @pytest.mark.parametrize("error", [ReplyDidNotFit(), RuntimeError("bug"), CallNotActive()])

@@ -61,11 +61,13 @@ from deskagent.domain.triage.decide_incident import IncidentCase, decide_inciden
 from deskagent.domain.triage.decide_status import StatusCase, decide_status
 from deskagent.domain.triage.devices import named_device
 from deskagent.domain.triage.incident_match import (
+    FoundT,
     Verdict,
     compare_codes,
     judge,
     normalise,
     possible,
+    says_too_little,
 )
 from deskagent.domain.triage.lost_access import (
     LostCase,
@@ -155,6 +157,7 @@ class Triage:
         # One answer for the same words all call, so a later turn cannot change what was decided.
         self._codes: dict[str, str] = {}
         self._likeness: dict[tuple[str, str], Likeness] = {}
+        self._asked_more: set[int] = set()  # needs whose caller was asked what goes wrong
 
     async def urgent(
         self, context: CallContext, facts: CallFacts, book: PolicyBook
@@ -560,7 +563,9 @@ class Triage:
             return _ask(*marks, Slot.LOCATION)
         service = await self._ports.catalog.service(context, need.service.value)
         site_id = facts.location.value.site_id
-        match = await self._match(context, facts, service, site_id, need.symptom.value)
+        match = await self._match(context, facts, need.number, service, site_id, need.symptom.value)
+        if match is Verdict.SAYS_TOO_LITTLE:
+            return _ask(*marks, Slot.SYMPTOM)
         if match is Verdict.CANNOT_TELL:
             return cannot_decide(book, CaseType.INCIDENT, *marks)
         # Only a report records a deadline, and one the caller corrected is so far only heard.
@@ -632,7 +637,9 @@ class Triage:
             if len(devices) > 1 and unagreed and not words_given:
                 return _ask(*marks, Slot.DEVICE)
             return cannot_decide(book, CaseType.INCIDENT, *marks)
-        article = await self._article(context, service, device, need.symptom.value)
+        article = await self._article(context, need.number, service, device, need.symptom.value)
+        if article is Verdict.SAYS_TOO_LITTLE:
+            return _ask(*marks, Slot.SYMPTOM)
         if article is Verdict.CANNOT_TELL:
             return cannot_decide(book, CaseType.INCIDENT, *marks)
         if article is not Verdict.NO_MATCH:
@@ -640,7 +647,12 @@ class Triage:
         return decide_self_help(case, book, self._config)
 
     async def _article(
-        self, context: CallContext, service: Service, device: Device, symptom: RedactedText
+        self,
+        context: CallContext,
+        need_number: Count,
+        service: Service,
+        device: Device,
+        symptom: RedactedText,
     ) -> Article | Verdict:
         """The one current article for this laptop that describes the caller's symptom."""
         listed = await self._ports.knowledge.articles(context, service.service_id)
@@ -663,12 +675,13 @@ class Triage:
             if answer is None:
                 answer = await self._compare(context, symptom, text)
             answers.append((found, answer))
-        return judge(answers)
+        return self._or_ask_for_more(need_number, caller_code, judge(answers))
 
     async def _match(
         self,
         context: CallContext,
         facts: CallFacts,
+        need_number: Count,
         service: Service,
         site_id: SiteId,
         symptom: RedactedText,
@@ -689,7 +702,17 @@ class Triage:
             if answer is None:
                 answer = await self._compare(context, symptom, text)
             answers.append((found, answer))
-        return judge(answers)
+        return self._or_ask_for_more(need_number, caller_code, judge(answers))
+
+    def _or_ask_for_more(
+        self, need_number: Count, caller_code: str, verdict: FoundT | Verdict
+    ) -> FoundT | Verdict:
+        """Words that fit no code and cannot be compared say too little. The caller is asked
+        what goes wrong, once for each need. After that, what they said is all there is."""
+        if not says_too_little(caller_code, verdict) or need_number in self._asked_more:
+            return verdict
+        self._asked_more.add(need_number)
+        return Verdict.SAYS_TOO_LITTLE
 
     async def _dependencies(
         self, context: CallContext, service: Service

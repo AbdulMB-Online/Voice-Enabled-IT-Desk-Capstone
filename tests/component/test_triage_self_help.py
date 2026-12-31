@@ -13,7 +13,7 @@ from support.triage import CONFIG
 from support.world import ANA, BEN, small_dataset
 
 from deskagent.adapters.fake import FakeDesk, fake_ports
-from deskagent.agents.triage import Triage, TriagePorts
+from deskagent.agents.triage import COMPARE_PROMPT, Triage, TriagePorts
 from deskagent.contracts import (
     Agent,
     CallContext,
@@ -46,6 +46,17 @@ class SaveFailure:
 
     async def complete(self, context, role: ModelRole, prompt, data, reply: type[ReplyT]) -> ReplyT:
         return reply.model_validate(SymptomReply(code="save_failure"))
+
+
+class CannotPlace:
+    """A model that fits the caller's words to no code, reads the article as a save error, and
+    cannot tell whether the two are the same."""
+
+    async def complete(self, context, role: ModelRole, prompt, data, reply: type[ReplyT]) -> ReplyT:
+        if prompt == COMPARE_PROMPT:
+            return reply.model_validate({"answer": "unsure"})
+        code = "other" if data.text == "it will not save" else "save_failure"
+        return reply.model_validate(SymptomReply(code=code))
 
 
 class Down:
@@ -123,19 +134,12 @@ def world(*articles: dict[str, Any], laptops: int = 1, ticket: str | None = None
     return data
 
 
-async def decide(
-    data: dict[str, Any],
-    given: CallFacts | None = None,
-    *,
-    llm: LLMPort | None = None,
-    said: str | None = None,
-    declined: bool = False,
-) -> Decision:
+def triage_on(data: dict[str, Any], llm: LLMPort | None = None) -> Triage:
     desk = FakeDesk(load_world(data))
     desk.set_caller(CallId("CALL-APP"), EmployeeId(ANA))
     desk.start_call(CallId("CALL-APP"))
     ports = fake_ports(desk)
-    triage = Triage(
+    return Triage(
         TriagePorts(
             ports.directory,
             ports.catalog,
@@ -147,6 +151,18 @@ async def decide(
         ),
         CONFIG,
     )
+
+
+async def decide(
+    data: dict[str, Any],
+    given: CallFacts | None = None,
+    *,
+    llm: LLMPort | None = None,
+    said: str | None = None,
+    declined: bool = False,
+    triage: Triage | None = None,
+) -> Decision:
+    triage = triage or triage_on(data, llm)
     given = given or facts()
     return await triage.decide(
         CallContext(call_id=CallId("CALL-APP"), client=Agent.TRIAGE),
@@ -162,6 +178,23 @@ async def decide(
 def reason(decision: Decision) -> HandoffReason:
     assert isinstance(decision, HandOff), decision
     return decision.reason
+
+
+async def test_self_help_words_that_fit_no_code_and_cannot_be_compared_ask_what_goes_wrong() -> (
+    None
+):
+    decision = await decide(world(), llm=CannotPlace())
+
+    assert isinstance(decision, NeedMore) and decision.wanted == DetailWanted(slot=Slot.SYMPTOM)
+
+
+async def test_self_help_the_same_words_after_asking_what_goes_wrong_hand_off() -> None:
+    triage = triage_on(world(), CannotPlace())
+    await decide(world(), triage=triage)
+
+    decision = await decide(world(), triage=triage)
+
+    assert reason(decision) is HandoffReason.CANNOT_DECIDE
 
 
 async def test_self_help_one_fitting_article_asks_for_its_first_step() -> None:
