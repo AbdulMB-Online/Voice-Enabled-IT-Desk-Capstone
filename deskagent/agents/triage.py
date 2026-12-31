@@ -422,6 +422,7 @@ class Triage:
             resource_id,
             self._config.no_decision_markers,
             self._config.owner_decision_markers,
+            self._config.job_markers,
         )
         return found.history
 

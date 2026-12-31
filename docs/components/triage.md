@@ -136,7 +136,7 @@ A need with a principal and an access level, or a principal and an access word w
 | Module | Job |
 |---|---|
 | `domain/triage/classify.py` | Status, access, incident or unclear, from the need's details |
-| `domain/triage/access_history.py` | Never held, held, owner removed, lost, unclear. The latest grant decides. The lost and owner-decision markers are config, the lost ones are checked first, and a reason matching neither is unclear. Also whether the caller holds a workspace only at other levels than the one named, with nothing ever removed |
+| `domain/triage/access_history.py` | Never held, held, owner removed, lost, unclear. The latest grant decides. The lost, owner-decision and job markers are config. A statement that no owner decided is checked first, then the owner's decision, then a job alone, which is lost. A reason matching none is unclear. Also whether the caller holds a workspace only at other levels than the one named, with nothing ever removed |
 | `domain/triage/approver.py` | The owner, or the delegate approver on a day of leave (both ends count) |
 | `domain/triage/open_request.py` | The caller's open request on a workspace. The open states are config |
 | `domain/triage/decide_access.py`, `decide_status.py` | The decisions, as pure functions over records already read |

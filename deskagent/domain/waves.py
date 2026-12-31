@@ -28,15 +28,22 @@ _CARRIES_ON = re.compile(
     r"\s+(?:and|or|plus|to|through|thru|as|along|then|also|with|&)(?:\b|(?=\s))", re.IGNORECASE
 )
 _SENTENCE_END = re.compile(r"[.!?;]+")
-# A sentence that leaves a wave out must not be read as covering it. What went wrong is often
-# said with a "not" as well ("memberships not carried over"), and that leaves none out. So only
-# words that clear a wave count, and a "not" that comes just before the wave.
+# A sentence that leaves a wave out must not be read as covering it. Any "not" or "no" in a
+# sentence about a wave may do that, so each one makes the text unreadable.
 _LEFT_OUT = re.compile(
-    r"\b(?:except|excluding|excluded|unaffected|other\s+than|apart\s+from|no\s+impact)\b"
-    r"|(?:\b(?:not|never)|n't)\s+(?:(?:been|being|be|yet|in)\s+){0,2}"
-    r"(?:affected|impacted|included|involved|covered|scope|part)\b"
-    r"|\b(?:is|are|was|were)\s+(?:fine|ok|okay|normal)\b"
-    r"|(?:\b(?:not|no|never)|n't)(?:\s+[\w-]+){0,3}?\s+waves?\b",
+    r"\b(?:not|no|never|except|excluding|excluded|unaffected|without|other\s+than|apart\s+from)\b"
+    r"|n't\b|\b(?:is|are|was|were)\s+(?:fine|ok|okay|normal)\b",
+    re.IGNORECASE,
+)
+# What went wrong is often said with a "not" as well. These say that access is gone and clear
+# no wave, so they are taken out of a sentence before it is checked. Nothing else is: "did not
+# lose access", "was not removed" and "no access problems" all clear the wave they are about.
+_WENT_WRONG = re.compile(
+    r"\b(?:not|never)\s+(?:(?:been|yet)\s+)*"
+    r"(?:carried\s+(?:over|across)|copied\s+(?:over|across)|transferred|restored)\b"
+    r"|\b(?:cannot|can't|can\s+not)\s+(?:get\s+in|sign\s+in|log\s+in|open|reach|access|use)\b"
+    r"|\bno\s+longer\s+(?:have|has|had)\s+access\b"
+    r"|\b(?:without|no)\s+access(?=\s*(?:[.,;:!?)]|$)|\s+to\b)",
     re.IGNORECASE,
 )
 # A number in figures or in words, as a count or a place in a list.
@@ -53,8 +60,9 @@ def waves_named(text: str) -> frozenset[int] | None:
 
     Any other number after the first list could be one more wave, however it is joined on.
     """
-    if any(_WAVE.search(part) and _LEFT_OUT.search(part) for part in _SENTENCE_END.split(text)):
-        return None
+    for part in _SENTENCE_END.split(text):
+        if _WAVE.search(part) and _LEFT_OUT.search(_WENT_WRONG.sub(" ", part)):
+            return None
     if _RANGE_BEFORE.search(text):
         return None
     waves: set[int] = set()

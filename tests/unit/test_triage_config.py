@@ -22,6 +22,7 @@ GOOD = {
     "open_states": ["pending_owner", "in_fulfillment", "open"],
     "no_decision_markers": ["no owner decision recorded"],
     "owner_decision_markers": ["removed by the owner"],
+    "job_markers": ["cleanup job"],
     "status_words": ["status", "check"],
     "access_words": ["access"],
     "own_ticket_phrases": ["my request"],
@@ -66,6 +67,7 @@ def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:
         {"no_decision_markers": [" "]},
         {"owner_decision_markers": []},
         {"owner_decision_markers": [" "]},
+        {"job_markers": [" "]},
         {"access_group": ""},
         {"access_group": "  "},
         {"surprise": 1},
@@ -81,6 +83,7 @@ def test_load_triage_config_reads_a_good_file(tmp_path: Path) -> None:
         "blank lost marker",
         "no owner markers",
         "blank owner marker",
+        "blank job marker",
         "empty group",
         "blank group",
         "unknown key",
@@ -124,6 +127,10 @@ def test_load_triage_config_error_does_not_echo_the_file(tmp_path: Path) -> None
         ("Removed by a nightly cleanup job", History.LOST),
         ("Dropped in a directory resync", History.LOST),
         ("Owner removed the member; no owner decision recorded", History.LOST),
+        # A job says how it was removed. With the owner named, the owner decided.
+        ("Removed by the workspace owner via a cleanup job", History.OWNER_REMOVED),
+        ("Owner removed the member in the directory resync", History.OWNER_REMOVED),
+        ("Cleanup job ran; no owner decision recorded", History.LOST),
         ("Cleared by a script", History.UNCLEAR),
     ],
 )
@@ -146,6 +153,7 @@ def test_shipped_markers_read_the_ways_the_service_words_a_removal(
         ResourceId("RES-1"),
         shipped.no_decision_markers,
         shipped.owner_decision_markers,
+        shipped.job_markers,
     )
 
     assert found.history is history

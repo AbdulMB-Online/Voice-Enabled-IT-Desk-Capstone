@@ -13,6 +13,7 @@ class CriticConfig:
     open_states: frozenset[str]
     no_decision_markers: frozenset[str]
     owner_decision_markers: frozenset[str]
+    job_markers: frozenset[str]
     access_group: GroupId
     # The Critic's own.
     identity_group: GroupId  # takes access lost with no decision by the owner

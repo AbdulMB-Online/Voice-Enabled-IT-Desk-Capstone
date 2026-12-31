@@ -30,6 +30,7 @@ def held(granted: str, removed: str | None = None, reason: str | None = None) ->
     )
 
 
+JOBS = frozenset({"cleanup job"})
 LOST = "Removed in error by a bulk cleanup; no owner decision recorded"
 OWNER = "Removed by the workspace owner at project close"
 
@@ -183,3 +184,25 @@ def test_holds_only_other_levels_after_any_removal_is_false(reason: str | None) 
     entitlements = (held("2025-01-01", "2025-06-01", reason), held("2026-01-01"))
 
     assert not holds_only_other_levels(entitlements, RES, CONTRIBUTOR)
+
+
+@pytest.mark.parametrize(
+    ("reason", "history"),
+    [
+        ("Removed by a nightly cleanup job", History.LOST),
+        ("Removed by the workspace owner via a cleanup job", History.OWNER_REMOVED),
+        ("Cleanup job; removed without a decision by the owner", History.LOST),
+        ("Removed by the owner in a cleanup job; no owner decision recorded", History.LOST),
+    ],
+    ids=["job alone", "owner and job", "job and no decision", "all three"],
+)
+def test_classify_history_job_says_how_and_not_who(reason: str, history: History) -> None:
+    removed = held("2026-01-01", "2026-05-01", reason)
+
+    assert classify_history((removed,), RES, MARKER, OWNERS, JOBS).history is history
+
+
+def test_classify_history_job_with_no_job_markers_is_unclear() -> None:
+    removed = held("2026-01-01", "2026-05-01", "Removed by a nightly cleanup job")
+
+    assert classify_history((removed,), RES, MARKER, OWNERS).history is History.UNCLEAR

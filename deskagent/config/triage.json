@@ -1,11 +1,7 @@
 {
   "open_states": ["pending_owner", "in_fulfillment", "open"],
-  "no_decision_markers": [
-    "no owner decision recorded",
-    "without a decision by the owner",
-    "cleanup job",
-    "directory resync"
-  ],
+  "no_decision_markers": ["no owner decision recorded", "without a decision by the owner"],
+  "job_markers": ["cleanup job", "directory resync"],
   "owner_decision_markers": [
     "removed by the workspace owner",
     "removed by workspace owner",
