@@ -109,6 +109,10 @@ In `models.yaml`: the models of each role, their time limits and their rests. Wh
 
 Under `voice`, and used by a live call only: [voice](voice.md). `vendors_approved` is `false` until a person sets it. That the page is on `127.0.0.1` is not a setting.
 
+## Phoenix
+
+Under `phoenix`, and off as shipped: [Phoenix](phoenix.md). `url` accepts only an address on this machine, so no file and no variable can send traces anywhere else.
+
 ## Logging
 
 `bootstrap` makes one JSON handler the only log handler. It removes known secret values from the message, traceback and stack, and also catches uncaught errors. Pass `extra={"call_id": ...}` to tag a line with its call.

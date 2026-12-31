@@ -163,6 +163,7 @@ make install    # uv sync --locked; uv provides Python 3.11
 make check      # what CI runs: lint, mypy --strict, import rules, tests with coverage on one worker per processor, build-set check
 make format     # ruff format and safe fixes
 make check-db  # the PostgreSQL tests, in a throwaway Docker database
+make check-phoenix  # the tests that need a real Arize Phoenix, in a throwaway Docker container
 make docker-check  # make check in a container with no network (docs/components/docker.md)
 make harness-run   # python -m harness run --mode offline: fresh service, whole build set, checker
 make evals         # hostile-model runs, then the build set, changed worlds and chaos runs with an answer key as every model; CI runs it in parts, side by side (docs/components/evals.md)
@@ -172,6 +173,8 @@ uv run python -m deskagent.cli check-config --mode offline --service-url http://
 uv run python -m deskagent.cli run --mode offline --service-url URL --run-dir NEW_DIR [--out FILE] [--recover]
 uv run python -m deskagent.cli init-db --mode offline --service-url URL    # makes the database's tables
 uv run python -m deskagent.cli dashboard --run-dir RUN_FOLDER [--checker-report FILE] [--watch]   # one page about a run (docs/components/dashboard.md)
+docker compose -f compose.phoenix.yaml up -d --wait    # Arize Phoenix on this machine; DESK_PHOENIX__ENABLED=true makes a run send its traces there
+uv run python -m deskagent.cli phoenix --run-dir RUN_FOLDER [--checker-report FILE]   # loads a run's traces into Phoenix (docs/components/phoenix.md)
 uv run python -m deskagent.cli check-models --mode live --service-url URL   # one tiny paid request per model
 uv run python -m harness run --mode live [--record evals/recordings]        # paid; use the 40-call sample first
 uv run python -m deskagent.cli live CALL-B033 --mode live --service-url URL  # one call with a person at a microphone; refuses until the speech vendors are approved (docs/components/voice.md)
@@ -183,4 +186,4 @@ uv run python -m harness openings --mode offline|live --model first|backup  # on
 
 The mode and the service URL have no default (`docs/components/config.md`).
 
-**Added as the build progresses** (keep this list current as tools appear): `python -m harness run --mode deployed`. How runs and recovery work: `docs/components/orchestrator.md`. Models, keys and recordings: `docs/components/llm.md`. The optional database: `docs/components/database.md`. Emails about new incidents: `docs/components/notifier.md`.
+**Added as the build progresses** (keep this list current as tools appear): `python -m harness run --mode deployed`. How runs and recovery work: `docs/components/orchestrator.md`. Models, keys and recordings: `docs/components/llm.md`. The optional database: `docs/components/database.md`. Emails about new incidents: `docs/components/notifier.md`. Traces in Arize Phoenix: `docs/components/phoenix.md`.

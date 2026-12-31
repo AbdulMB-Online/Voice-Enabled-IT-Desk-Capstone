@@ -54,6 +54,8 @@ When turned on, faults that several calls report are listed in the run folder fo
 
 Each run also gets one page to look at, `run/dashboard.html` in that folder: [docs/components/dashboard.md](docs/components/dashboard.md).
 
+To open one call and see what the desk did in order, a run can also be shown in Arize Phoenix on this machine: [docs/components/phoenix.md](docs/components/phoenix.md).
+
 Records stay in memory unless you set up the optional database: [docs/components/database.md](docs/components/database.md).
 
 This asks no model and needs no keys. To use real models, see [docs/components/llm.md](docs/components/llm.md).
