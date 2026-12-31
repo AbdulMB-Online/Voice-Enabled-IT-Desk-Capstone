@@ -90,9 +90,7 @@ def coding(*pairs: tuple[str, str]) -> ScriptedLLM:
 SAME = (("it will not save", "save_failure"), (INCIDENT_SAID, "save_failure"))
 
 
-async def decide(
-    llm: LLMPort, given: CallFacts | None = None, data: dict[str, Any] | None = None
-) -> tuple[Decision, FakeDesk]:
+def triage_on(llm: LLMPort, data: dict[str, Any] | None = None) -> tuple[Triage, FakeDesk]:
     desk = FakeDesk(load_world(data or small_dataset()))
     desk.set_caller(CallId("CALL-APP"), EmployeeId(ANA))
     desk.start_call(CallId("CALL-APP"))
@@ -109,10 +107,20 @@ async def decide(
         ),
         CONFIG,
     )
+    return triage, desk
+
+
+async def asked(triage: Triage, given: CallFacts | None = None) -> Decision:
     context = CallContext(call_id=CallId("CALL-APP"), client=Agent.TRIAGE)
     given = given or facts()
-    decision = await triage.decide(context, given, 1, real_book(given.started_at), EmployeeId(ANA))
-    return decision, desk
+    return await triage.decide(context, given, 1, real_book(given.started_at), EmployeeId(ANA))
+
+
+async def decide(
+    llm: LLMPort, given: CallFacts | None = None, data: dict[str, Any] | None = None
+) -> tuple[Decision, FakeDesk]:
+    triage, desk = triage_on(llm, data)
+    return await asked(triage, given), desk
 
 
 def outcome(decision: Decision) -> tuple[object, object]:
@@ -284,8 +292,29 @@ async def test_decide_an_unlisted_symptom_the_model_calls_different_opens() -> N
     assert outcome(decision) == (Outcome.OPEN_INCIDENT, None)
 
 
-async def test_decide_an_unlisted_symptom_the_model_is_unsure_of_hands_off() -> None:
+async def test_decide_an_unlisted_symptom_the_model_is_unsure_of_asks_what_goes_wrong() -> None:
+    """The caller's words fit no code and cannot be compared, so they are asked for more."""
     decision, _ = await decide(unlisted(Likeness.UNSURE))
+
+    assert isinstance(decision, NeedMore) and decision.wanted == DetailWanted(slot=Slot.SYMPTOM)
+
+
+async def test_decide_an_unlisted_symptom_still_unsure_after_asking_hands_off() -> None:
+    """They are asked once. The same words a second time are all there is to go on."""
+    triage, _ = triage_on(unlisted(Likeness.UNSURE))
+    await asked(triage)
+
+    decision = await asked(triage)
+
+    assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
+
+
+async def test_decide_an_incident_nobody_can_place_hands_off_without_asking_the_caller() -> None:
+    """The caller's words fit a code. More of them would not explain the incident's."""
+    llm = coding((CALLER_SAID, "save_failure"), (INCIDENT_SAID, "other"))
+    llm.expect(ModelRole.TRIAGE, COMPARE, SameSymptomReply(answer=Likeness.UNSURE), data=PAIR)
+
+    decision, _ = await decide(llm)
 
     assert isinstance(decision, HandOff) and decision.reason is HandoffReason.CANNOT_DECIDE
 

@@ -116,6 +116,13 @@ def cleared(facts: CallFacts, slot: Slot, *, need_number: int | None) -> CallFac
     return _replaced(facts, slot, None, need_number)
 
 
+def put_back(
+    facts: CallFacts, slot: Slot, detail: Detail[Any], *, need_number: int | None
+) -> CallFacts:
+    """A detail as it was before it was cleared, when asking again brought nothing better."""
+    return _replaced(facts, slot, detail, need_number)
+
+
 def _replaced(
     facts: CallFacts, slot: Slot, detail: Detail[Any] | None, need_number: int | None
 ) -> CallFacts:

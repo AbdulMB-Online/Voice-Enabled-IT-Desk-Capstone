@@ -48,7 +48,8 @@ Both are answered before identity, and neither reads a record.
 |---|---|
 | Exactly one with the same symptom | `link_incident`, owned by the incident's group. Rules `triage.2`, `triage.3` |
 | None, or only different symptoms | `open_incident`, owned by the service's group. Rules `triage.2`, `triage.4` |
-| Two with the same symptom, `unsure` with no match, or a component that did not load | A handoff with `CANNOT_DECIDE` |
+| `unsure` with no match, when the caller's own symptom is `other` | The symptom is asked for again, once for each need ([VOI-23](../adr/VOI-23-asking-what-goes-wrong.md)). The same result a second time hands off |
+| Two with the same symptom, any other `unsure` with no match, or a component that did not load | A handoff with `CANNOT_DECIDE` |
 | The model failed | A handoff with `DEPENDENCY_DOWN` |
 
 ## Lost access
@@ -75,7 +76,7 @@ A fault on a named workspace the caller never held, or that its owner removed, i
 
 1. **An open incident ticket** of the caller's for the workspace they named, or else the service, gets a note. Two or more hand off, and so does any other open ticket of any type on the same workspace or service, because the Critic would refuse the note. A named workspace with a ticket only on its service hands off, because the Critic would refuse both a note and a second ticket.
 2. **The laptop.** The only one on record, or else the one the caller identifies. Triage asks `NeedMore(DEVICE)` and matches `unresolved` words against their own devices. A reply counts only when every word besides the laptop's name is known to be harmless or a fault. "Using", "on" and "this is" must come right before the name, so "I am using this one" settles nothing. Still unclear hands off.
-3. **The article.** Current ones for the service whose condition line the laptop meets (`domain/triage/articles.py`), then the symptom, compared as for incidents.
+3. **The article.** Current ones for the service whose condition line the laptop meets (`domain/triage/articles.py`), then the symptom, compared as for incidents. That includes asking for the symptom again when the caller's words are too thin to compare.
 4. **One step at a time,** as `NeedMore` with a `StepWanted`. `decide` takes the answers in `tried`, where the last one for a step counts.
 
 | What happened | Decision |

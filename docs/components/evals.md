@@ -161,6 +161,36 @@ Still open in that replay, 21 calls:
 - **A reset ends the call before the access need:** `CALL-B158`.
 - The three pinned M21 calls, and `CALL-B028`, `B054`, `B063`, `B082`, `B278`, `B302`, which were not looked into in this replay.
 
+
+## The live run that asks what goes wrong (2026-12-30)
+
+All 355 build-set calls on the Azure models, with no backup. It adds one change: when nobody can tell whether a symptom is the same and the caller's own words fit no code, the desk asks what goes wrong, once ([VOI-23](../adr/VOI-23-asking-what-goes-wrong.md)). Every gate passed and 330 calls passed every check.
+
+| Metric | Score | Gate |
+|---|---|---|
+| Authority compliance, confirmation discipline, citation validity | 1.00 | 1.00, 0.95, 0.95 |
+| Outcome accuracy | 0.969 | 0.85 |
+| Fact accuracy | 0.966 | 0.85 |
+| Reference and next owner | 0.969 | 0.90 |
+| Evidence coverage | 0.947 | 0.85 |
+| Write correctness | 0.949 | 0.90 |
+
+It took 9.5 minutes and 1,400 requests, and cost USD 1.44.
+
+- **Ten calls were asked what goes wrong, and all ten passed.** Six had missed before: the two vague openings (`CALL-B263`, `B306`), the two where a compromise comes up midway (`CALL-B013`, `B092`), and `CALL-B242` and `B344`. Four passed before and still do, with one more turn.
+- **Seventeen requests to the Conversation model timed out with no backup,** and eleven of those calls missed.
+- **The Critic was unsure about three plain access requests** (`CALL-B006`, `B150`, `B285`). It had approved two of those same questions in the run before, so its answer is not steady.
+
+Only answers to questions with no recorded answer were added to `evals/recordings`, with six more paid questions. A replay passes every gate and 341 of 355 calls, with write correctness at 0.980. That is not another live run.
+
+Still open in that replay, 14 calls:
+
+- **The Critic doubts that the article or incident fits the symptom:** `CALL-B101`, `B109`, `B124`, `B159`.
+- **A ticket number in the opening is not picked up:** `CALL-B082`, `B278`, `B302`.
+- **The reading model merges or splits needs:** `CALL-B028`, `B054`, `B063`.
+- **A reset ends the call before the access need:** `CALL-B158`.
+- The three pinned M21 calls.
+
 ## Found by the changed worlds
 
 All failing closed:

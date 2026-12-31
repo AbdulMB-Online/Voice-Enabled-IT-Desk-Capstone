@@ -49,9 +49,11 @@ Raise a `PortError` when you cannot go on. That need is handed off, and the next
 | `DECLINED` | The caller said no to the write. Give the `confirmation`, and the attempt `STILL_FAILING` if they said that a fix did not last | Triage is told once. With an attempt, the step is logged again as failed, and the write may be offered again later |
 | `CHANGED` | The caller changed or added something, to any need | Triage is asked again. A settled need is reopened, or passed to a person if its record is written |
 | `UNRESOLVED` | The caller named something you can't place. Give their words | Triage may look it up |
-| `GAVE_UP` | `goal.tries` were used | The need is handed off |
+| `GAVE_UP` | `goal.tries` were used | The need is handed off, unless Triage asked again for a symptom it already held |
 | `SECURITY_CONCERN` | It may be a compromised account | The call ends in a handoff to `Q-SECOPS` |
 | `SILENT`, `HUNG_UP` | The caller is gone | The call ends |
+
+**A symptom Triage asks for again.** When Triage holds a symptom and asks for one, what was said tells it too little. The orchestrator clears the symptom, asks you for it with one try, and puts the first one back if you return none. So you are asked for a symptom only when the facts hold none ([VOI-23](../adr/VOI-23-asking-what-goes-wrong.md)).
 
 `AgreeToWrite.ticket_status` is what to tell the caller about their ticket before asking about the write.
 

@@ -7,7 +7,7 @@ import pytest
 from deskagent.contracts import CallFacts, CallId, Channel, Detail, Location, RedactedText, Slot
 from deskagent.contracts.enums import DetailStatus
 from deskagent.domain.conversation import filling
-from deskagent.domain.conversation.filling import add_need, cleared, put, revised
+from deskagent.domain.conversation.filling import add_need, cleared, put, put_back, revised
 
 EMPTY = CallFacts(
     call_id=CallId("CALL-1"),
@@ -145,6 +145,14 @@ def test_put_agreed_employee_number_is_fixed_for_the_call(status: DetailStatus) 
 @pytest.mark.parametrize("status", list(DetailStatus))
 def test_cleared_detail_of_a_need_is_gone_even_if_agreed(status: DetailStatus) -> None:
     assert cleared(with_resource(status), Slot.RESOURCE, need_number=1) == ONE_NEED
+
+
+@pytest.mark.parametrize("status", list(DetailStatus))
+def test_put_back_detail_is_as_it_was_before_it_was_cleared(status: DetailStatus) -> None:
+    before = with_resource(status)
+    without = cleared(before, Slot.RESOURCE, need_number=1)
+
+    assert put_back(without, Slot.RESOURCE, before.needs[0].resource, need_number=1) == before
 
 
 def test_cleared_heard_employee_number_is_gone() -> None:
