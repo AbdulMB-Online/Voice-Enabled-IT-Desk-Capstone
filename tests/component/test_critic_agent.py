@@ -41,6 +41,7 @@ from deskagent.contracts import (
     Unresolved,
     WriteProposal,
 )
+from deskagent.domain.critic.access import PastAccess
 from deskagent.domain.critic.case import WriteCase
 from deskagent.domain.critic.question import (
     Answer,
@@ -490,6 +491,7 @@ async def test_critic_shows_the_model_the_incident_and_the_wave_of_a_lost_report
             title="Workspace migration wave 1", summary="Some members lost access."
         ),
         migration_wave=1,
+        history=PastAccess.LOST,
         policy=policy("lost_report"),
     )
 
@@ -527,8 +529,38 @@ async def test_critic_shows_the_model_a_request() -> None:
             text=TEXT,
         ),
         need=CallerNeed(statement="i need a workspace", access_level="contributor"),
+        history=PastAccess.NEVER_HELD,
         policy=policy("request"),
     )
+
+
+ENDED = {**REMOVED, "removed_reason": "Removed by the workspace owner at project close."}
+READ_ONLY = {**HOLDS, "level": "read-only"}
+
+
+@pytest.mark.parametrize(
+    ("kind", "entitlements", "history"),
+    [
+        ("request", [ENDED], PastAccess.ENDED_BY_OWNER),
+        ("request", [READ_ONLY], PastAccess.HOLDS),
+        ("lost_access", [REMOVED], PastAccess.LOST),
+    ],
+    ids=["ended-by-owner", "holds-another-level", "lost"],
+)
+async def test_critic_tells_the_model_what_the_access_history_says(
+    kind: str, entitlements: list[dict[str, Any]], history: PastAccess
+) -> None:
+    """The model cannot see the entitlements, and the caller's own words may say otherwise."""
+    question = await asked(kind, {**CASES[kind].world, "entitlements": entitlements})
+
+    assert question.history is history
+
+
+@pytest.mark.parametrize("kind", ["note", "own_problem", "new_incident", "report"])
+async def test_critic_gives_no_access_history_for_a_write_that_is_not_about_access(
+    kind: str,
+) -> None:
+    assert (await asked(kind)).history is None
 
 
 async def test_critic_shows_the_model_the_article_and_the_steps_that_were_tried() -> None:

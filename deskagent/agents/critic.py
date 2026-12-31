@@ -91,6 +91,7 @@ class Critic:
             incident=_told(evidence.incident) if evidence.incident is not None else None,
             other_incidents=tuple(_told(found) for found in evidence.others),
             migration_wave=evidence.migration_wave,
+            history=evidence.past,
             policy=self._policy(case),
         )
         reply = await self._llm.complete(

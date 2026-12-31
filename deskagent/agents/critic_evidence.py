@@ -29,9 +29,11 @@ from deskagent.contracts import (
 from deskagent.domain.critic.access import (
     AccessRecords,
     LossRecords,
+    PastAccess,
     check_lost_access,
     check_lost_report,
     check_request,
+    past_access,
 )
 from deskagent.domain.critic.case import WriteCase, agreed
 from deskagent.domain.critic.config import CriticConfig
@@ -56,6 +58,7 @@ class Evidence:
     incident: Incident | None = None  # the one a report goes to
     others: tuple[Incident, ...] = ()
     migration_wave: int | None = None
+    past: PastAccess | None = None  # for a write about access to a workspace
 
 
 def _laptop_words(request: ReviewRequest) -> str | None:
@@ -115,9 +118,10 @@ class EvidenceReader:
             entitlements=await personal.entitlements(context, action.requester_id),
             tickets=await self._ports.tickets.tickets_for(context, action.requester_id),
         )
+        past = past_access(records.entitlements, action.subject_id, self._config)
         if case is WriteCase.REQUEST:
             codes = check_request(action, need, records, facts.started_at.date(), self._config)
-            return Evidence(codes, resource.name)
+            return Evidence(codes, resource.name, past=past)
         codes = check_lost_access(action, need, records, self._config)
         if codes:
             return Evidence(codes)
@@ -128,6 +132,7 @@ class EvidenceReader:
             target_name=resource.name,
             others=await self._in_full(context, found),
             migration_wave=resource.migration_wave,
+            past=past,
         )
 
     async def _lost_report(
@@ -161,6 +166,7 @@ class EvidenceReader:
             incident=next(i for i in records.incidents if i.incident_ref == ref),
             others=tuple(i for i in records.incidents if i.incident_ref != ref),
             migration_wave=resource.migration_wave,
+            past=past_access(records.entitlements, resource.resource_id, self._config),
         )
 
     async def _own_problem(

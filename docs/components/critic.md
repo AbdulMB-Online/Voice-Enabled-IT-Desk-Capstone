@@ -38,7 +38,9 @@ Every field of the write is checked against what the caller agreed to: the targe
 
 The write and its text, this need's words and agreed details, the steps tried, the title and text of the article they come from, and the policy sections. Whether the article is for the caller's symptom is its call, as no field says so. With an incident, also the title and summary of each one that passes every check code can make. All of it is screened for secrets on the way out.
 
-It never sees employee numbers or IDs, entitlements, devices, tickets, the caller's other needs, or the time a step was tried. The caller's deadline is kept.
+For a write about access to a workspace, also `history`: one word for what the entitlements say of the caller's own access to it (`never_held`, `ended_by_owner`, `holds` or `lost`). The caller's words can say otherwise, and the history decides ([VOI-10](../adr/VOI-10-access-history-for-the-critic.md)).
+
+It never sees employee numbers or IDs, an entitlement, devices, tickets, the caller's other needs, or the time a step was tried. The caller's deadline is kept.
 
 ## Changing it
 
@@ -63,7 +65,8 @@ It never sees employee numbers or IDs, entitlements, devices, tickets, the calle
 ## Limits
 
 - **How well the model judges** was measured on made-up build-set writes (prompt `review` v2, 204 questions in three draws, the last with the final wording). It approved 105 of 108 right writes and stopped all 96 with one mistake that only judgement can find: another symptom, an incident that already covers it, a text that claims too much, or a sign of a compromise. Self-help tickets were not among them.
-- **Offline runs hand off a write** whose review is not recorded. So far only those of the 40-call sample are.
+- **Offline runs hand off a write** whose review is not recorded. The reviews of one live run of the whole build set with `review` v3 are.
+- **`review` v3 was not run on the made-up writes** above: the script is not in the repository. In one live run of the build set it was asked about 262 writes that code had passed. One request timed out, it approved 256 and stopped 5, all of which v2 had stopped as well.
 - **A report of one is a loss in a migration.** It passes only when the verified caller's history shows the loss and the open incident it names is the only one that covers the workspace's wave. An incident whose waves cannot be read refuses the write. The Critic reads waves with the same code as Triage (`domain/waves.py`), so a fault there passes both.
 - **Two laptops:** when the facts name none, the Critic matches the caller's own words (`ReviewRequest.unresolved`) against the requester's laptops with its own code (`domain/critic/laptop.py`), not Triage's choice. A reply counts only when every word besides the laptop's name is known to be harmless or a fault. Otherwise it settles nothing, and a write whose article fits only some laptops is then refused.
 - **"Applies to" lines:** only two forms are understood, "all laptops." and "laptops on the X image, models Y and Z only." with either condition left out. Any other wording refuses the write.

@@ -2,6 +2,7 @@
 
 The question holds only what needs judgement. Code has already checked the rest, so there is no
 employee number or ID, entitlement, device or ticket in it, and no time but the caller's deadline.
+Of the entitlements it holds one word: what they say of the caller's access to the workspace.
 """
 
 from enum import StrEnum
@@ -17,6 +18,7 @@ from deskagent.contracts import (
     RedactedText,
     Token,
 )
+from deskagent.domain.critic.access import PastAccess
 from deskagent.domain.critic.case import WriteCase, once
 
 
@@ -72,6 +74,8 @@ class ReviewQuestion(Contract):
     # Open incidents that match in every way code can check, and that the write is not for.
     other_incidents: tuple[IncidentText, ...] = ()
     migration_wave: int | None = None  # the wave the lost workspace moves in
+    # What the access records say of the caller and the workspace. The model sees no record.
+    history: PastAccess | None = None
     policy: tuple[PolicyText, ...]
 
 
