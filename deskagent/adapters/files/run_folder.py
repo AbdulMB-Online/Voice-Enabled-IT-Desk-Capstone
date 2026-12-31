@@ -14,7 +14,7 @@ from deskagent.adapters.files.checkpoints import FileCheckpoints
 from deskagent.adapters.files.journal import FileJournal
 from deskagent.adapters.files.outbox import FileOutbox
 from deskagent.adapters.files.unconfirmed import FileUnconfirmed
-from deskagent.contracts import RunInfo, SubmissionEntry
+from deskagent.contracts import CallId, RunInfo, SubmissionEntry
 from deskagent.observability.persistence_report import RunHistory
 from deskagent.ports import (
     Checkpoints,
@@ -123,6 +123,15 @@ def held_history(folder: Path) -> RunHistory:
         return RunHistory.model_validate_json((folder / HISTORY).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, ValidationError):
         raise RunFolderError("the run folder holds no run to recover") from None
+
+
+def submitted_calls(folder: Path) -> tuple[CallId, ...] | None:
+    """Every call the run's submission lists, worked or not. None while there is no submission."""
+    try:
+        held = json.loads((folder / _SUBMISSION).read_text(encoding="utf-8"))
+        return tuple(CallId(entry["call_id"]) for entry in held)
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
 
 
 def _open(folder: Path) -> RunFolder:

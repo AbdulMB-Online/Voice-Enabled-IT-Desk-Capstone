@@ -1,5 +1,5 @@
 # CI runs `make check`, so a pass here means a pass there.
-.PHONY: check evals evals-hostile evals-worlds evals-chaos chaos-db check-db docker-check install hooks format lint types imports test build-set harness-run
+.PHONY: check evals evals-hostile evals-worlds evals-chaos chaos-db check-db check-phoenix docker-check install hooks format lint types imports test build-set harness-run
 
 check: install lint types imports test build-set
 
@@ -35,6 +35,13 @@ check-db: install
 	docker compose -f compose.test.yaml up --detach --wait
 	uv run pytest -m database; result=$$?; \
 	docker compose -f compose.test.yaml down --volumes; exit $$result
+
+# The tests that need a real Arize Phoenix: they show that the pretend one in the other tests
+# keeps spans as the real one does. It runs in Docker, holds nothing, and is removed afterwards.
+check-phoenix: install
+	docker compose -f compose.test.yaml --profile phoenix up --detach --wait phoenix
+	uv run pytest -m phoenix; result=$$?; \
+	docker compose -f compose.test.yaml --profile phoenix down --volumes; exit $$result
 
 build-set:
 	uv run python evals/policy_set/check_policy_set.py
