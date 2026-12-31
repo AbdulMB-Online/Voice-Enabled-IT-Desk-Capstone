@@ -44,7 +44,7 @@
     }
   },
   "review": {
-    "current": 4,
+    "current": 5,
     "versions": {
       "1": {
         "file": "review.v1.md",
@@ -61,6 +61,10 @@
       "4": {
         "file": "review.v4.md",
         "sha256": "85873f2c134b76dca8a22f83e7f19c194bd56abe7a231608d6470e538ca3991d"
+      },
+      "5": {
+        "file": "review.v5.md",
+        "sha256": "12754331d346c5077d99120b823c0e9379a09273062fe3ab9b63ce4d6e480133"
       }
     }
   },
