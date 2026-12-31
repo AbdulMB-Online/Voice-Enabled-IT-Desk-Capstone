@@ -85,7 +85,7 @@ uv run python -m harness run --mode live --data .state/sample --labels .state/sa
 
 Offline runs answer from `evals/recordings`. A recording is found by a hash of the prompt, the reply's shape and the screened question, so it stops matching when any of them changes. The question is not kept. The model is not checked: an ordinary offline run uses every recording directly in that folder, whichever model answered, and the later line wins. Only the [openings command](#one-model-on-the-openings) keeps to one model. An answer that may hold a secret is not recorded.
 
-With no recording, a run goes on as if no model answered and counts it. See `not_recorded` in `summary.json`, and `models.json` in the run folder. The openings and the live runs of the 40-call sample and of the whole build set are recorded. Where two runs answered the same question, the later answer is kept, and an answer to an older version of a prompt is dropped. The latest runs of the whole build set, with `review` v3, are in [evals](evals.md#the-live-run-that-asks-what-goes-wrong-2026-12-30).
+With no recording, a run goes on as if no model answered and counts it. See `not_recorded` in `summary.json`, and `models.json` in the run folder. The openings and the live runs of the 40-call sample and of the whole build set are recorded. Where two runs answered the same question, the later answer is kept, and an answer to an older version of a prompt is dropped. The latest runs of the whole build set are in [evals](evals.md#the-live-run-that-asks-what-goes-wrong-2026-12-30).
 
 ## One model on the openings
 

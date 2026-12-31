@@ -55,6 +55,7 @@ _STARTS_AGAIN = frozenset(
     {"it", "its", "the", "my", "i", "im", "ive", "they", "that", "thats", "this", "we", "there"}
     | {"theres", "just"}
 )
+_WITHHELD = "withheld"  # the caller screen's marker, as `words` reads it
 _REFERENCES = frozenset({Slot.EMPLOYEE_ID, Slot.PRINCIPAL, Slot.TICKET_REF})
 _NUMERIC = frozenset({Slot.EMPLOYEE_ID, Slot.PRINCIPAL, Slot.TICKET_REF, Slot.SCOPE, Slot.DEADLINE})
 
@@ -65,6 +66,28 @@ def was_said(phrase: str, guesses: Sequence[HeardText]) -> bool:
     return bool(wanted) and any(
         _position(wanted, words(guess.text)) is not None for guess in guesses
     )
+
+
+def was_stated(phrase: str, guesses: Sequence[HeardText]) -> bool:
+    """Whether a statement is the caller's own words, for a need a model told apart.
+
+    The caller screen takes words out and leaves a marker. A model copies around the marker, so
+    its statement is what was said with those words missing, and nothing else may be missing.
+    """
+    wanted = tuple(word for word in words(phrase) if word != _WITHHELD)
+    return bool(wanted) and any(
+        _position(wanted, tuple(word for word in words(guess.text) if word != _WITHHELD))
+        is not None
+        for guess in guesses
+    )
+
+
+def said_after(phrase: str, text: str) -> str | None:
+    """The words of a text that follow a phrase said in it. None when none do."""
+    wanted, spoken = words(phrase), words(text)
+    at = _position(wanted, spoken) if wanted else None
+    rest = spoken[at + len(wanted) :] if at is not None else ()
+    return " ".join(rest) or None
 
 
 def _position(wanted: tuple[str, ...], spoken: tuple[str, ...]) -> int | None:

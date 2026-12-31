@@ -5,7 +5,14 @@ from datetime import date
 import pytest
 
 from deskagent.contracts import HeardText, RedactedText, Slot
-from deskagent.domain.conversation.said import aligned, leftover, means_the_same_alone, was_said
+from deskagent.domain.conversation.said import (
+    aligned,
+    leftover,
+    means_the_same_alone,
+    said_after,
+    was_said,
+    was_stated,
+)
 
 FILLER = frozenset({"its", "the", "i", "and", "it", "by", "need", "of", "us", "in"})
 
@@ -205,3 +212,44 @@ def test_means_the_same_alone_doubt_about_something_else_is_ignored(text: str) -
     guesses = (heard(text),)
 
     assert means_the_same_alone(Slot.WORKED_BEFORE, "it worked yesterday", guesses, minimum=0.5)
+
+
+SCREENED = "i need [withheld] access to the [withheld] and my password does not work"
+
+
+@pytest.mark.parametrize("statement", ["i need access to the", "i need [withheld] access to the"])
+def test_was_stated_words_copied_around_what_the_screen_withheld_are_the_callers(
+    statement: str,
+) -> None:
+    """A model leaves the marker out, so its copy is not word for word what the desk heard."""
+    assert was_stated(statement, [heard(SCREENED)])
+
+
+def test_was_stated_words_said_in_one_piece_are_the_callers() -> None:
+    assert was_stated("my password does not work", [heard(SCREENED)])
+
+
+@pytest.mark.parametrize(
+    ("statement", "said"),
+    [
+        ("the caller asks for access", SCREENED),
+        ("i need access", "i do not need access"),
+        ("", SCREENED),
+    ],
+    ids=["reworded", "words-left-out-that-nobody-withheld", "nothing"],
+)
+def test_was_stated_other_words_are_not_the_callers(statement: str, said: str) -> None:
+    assert not was_stated(statement, [heard(said)])
+
+
+def test_said_after_is_what_follows_the_words() -> None:
+    assert said_after("i need access", "i need access and an update on my ticket") == (
+        "and an update on my ticket"
+    )
+
+
+@pytest.mark.parametrize(
+    "phrase", ["an update on my ticket", "i want access"], ids=["nothing-follows", "not-said"]
+)
+def test_said_after_is_nothing_without_words_that_follow(phrase: str) -> None:
+    assert said_after(phrase, "i need access and an update on my ticket") is None

@@ -83,11 +83,11 @@ def test_prompt_book_unknown_prompt_is_a_mistake_in_our_code(tmp_path: Path) -> 
 @pytest.mark.parametrize(
     ("name", "version"),
     [
-        (SYMPTOM_PROMPT, "2"),
+        (SYMPTOM_PROMPT, "3"),
         (COMPARE_PROMPT, "2"),
         (COMPROMISE_PROMPT, "3"),
         (READ_CALLER, "1"),
-        (REVIEW_PROMPT, "3"),
+        (REVIEW_PROMPT, "4"),
     ],
 )
 def test_prompt_book_has_every_prompt_an_agent_asks_for(name: str, version: str) -> None:

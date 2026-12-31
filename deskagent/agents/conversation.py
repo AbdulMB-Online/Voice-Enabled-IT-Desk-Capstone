@@ -55,7 +55,9 @@ from deskagent.domain.conversation.said import (
     aligned,
     leftover,
     means_the_same_alone,
+    said_after,
     was_said,
+    was_stated,
 )
 from deskagent.ports import AgentPorts, LLMPort, ModelRefused, ModelUnavailable, ReplyDidNotFit
 
@@ -250,6 +252,16 @@ class Conversation:
             facts = await self._add(context, facts, words, guesses, turn=0)
         if not facts.needs:  # no model read it, or it found nothing the caller wants
             facts = add_need(facts, _best(guesses))
+            # Their words are the whole need, so a ticket number or a deadline in them is this
+            # need's. Both are only heard, and read back before anything uses them.
+            number = facts.needs[0].number
+            whole = NeedWords(statement=facts.needs[0].statement)
+            ticket = await self._missed_ticket(context, whole, guesses, alone=True)
+            if ticket is not None:
+                facts = self._record(facts, Slot.TICKET_REF, ticket, 0, number)
+            by = await self._read_words(context, Slot.DEADLINE, whole.statement, guesses)
+            if by is not None and by.values:
+                facts = self._record(facts, Slot.DEADLINE, by, 0, number)
         return Understood(revised(first, facts), Answer.RECORDED, degraded=words is None)
 
     async def hear(
@@ -448,19 +460,22 @@ class Conversation:
             if reading is not None:
                 facts = self._record(facts, slot, reading, turn, None)
         before = facts.needs  # needs the model tells apart in one reply stay apart
-        for need in words.needs:
+        told = _told_apart(words.needs, guesses)
+        for need in told:
             readings = []
             for slot, said in need.details():
                 reading = await self._read_words(context, slot, said, guesses)
                 if reading is not None:
                     readings.append((slot, reading))
-            ticket = await self._missed_ticket(context, need, guesses, alone=len(words.needs) == 1)
+            ticket = await self._missed_ticket(context, need, guesses, alone=len(told) == 1)
             if ticket is not None:
                 readings.append((Slot.TICKET_REF, ticket))
-            known = await self._known(context, before, readings)
+            known = await self._known(context, before, readings) or _with_the_same_ticket(
+                facts.needs[len(before) :], readings
+            )
             if known is None:
                 # Triage classifies from these words, so they are what was most likely said.
-                said_so = was_said(need.statement, _likeliest(guesses))
+                said_so = was_stated(need.statement, _likeliest(guesses))
                 facts = add_need(facts, RedactedText(need.statement) if said_so else _best(guesses))
             elif known.symptom is not None:  # "still freezing" says less than the first time
                 readings = [each for each in readings if each[0] is not Slot.SYMPTOM]
@@ -631,6 +646,54 @@ def _speech(events: Sequence[HeardEvent]) -> list[tuple[HeardText, ...]]:
         if isinstance(event, HeardSpeech)
     ]
     return [guesses for guesses in said if guesses]
+
+
+def _told_apart(needs: Sequence[NeedWords], guesses: Sequence[HeardText]) -> tuple[NeedWords, ...]:
+    """The needs a model returned, with a ticket number given back to the words it was said in.
+
+    A model can put a ticket number with a need for access whose own words do not hold it:
+    "I need access to Larkspur Glen, and I have more for IT-4712". The number then belongs to
+    what was said after that need, which is a need of its own.
+    """
+    told: list[NeedWords] = []
+    for need in needs:
+        rest = _after_an_access_need(need, guesses)
+        if rest is None:
+            told.append(need)
+        else:
+            told.append(need.model_copy(update={"ticket_ref": None}))
+            told.append(NeedWords(statement=rest, ticket_ref=need.ticket_ref))
+    return tuple(told)
+
+
+def _after_an_access_need(need: NeedWords, guesses: Sequence[HeardText]) -> str | None:
+    """What was said after a need for access, when that holds its ticket number and it does not."""
+    number = need.ticket_ref
+    if not number or not (need.resource or need.access_level) or _holds(need.statement, number):
+        return None
+    rest = said_after(need.statement, _best(guesses))
+    return rest if rest is not None and _holds(rest, number) else None
+
+
+def _holds(text: str, phrase: str) -> bool:
+    return was_said(phrase, [HeardText(text=RedactedText(text), confidence=1.0)])
+
+
+def _with_the_same_ticket(
+    needs: Sequence[Need], readings: Sequence[tuple[Slot, Reading]]
+) -> Need | None:
+    """A need told apart in this same reply that names the same ticket. A ticket is one record,
+    so its status and a note on it are one thing to do."""
+    named = {
+        value
+        for _, reading in readings
+        for slot, value in reading.values
+        if slot is Slot.TICKET_REF
+    }
+    return next(
+        (need for need in needs if need.ticket_ref is not None and need.ticket_ref.value in named),
+        None,
+    )
 
 
 def _best(guesses: Sequence[HeardText]) -> RedactedText:
