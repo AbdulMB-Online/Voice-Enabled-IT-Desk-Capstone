@@ -78,6 +78,7 @@ class _Attempt:
         self._unresolved: Unresolved | None = None
         self._second: object = None  # the closest other match, once offered
         self._unclear: object = None  # the value whose read-back got no clear answer
+        self._not_said: set[object] = set()  # tickets the guard would not let us read back
 
     async def run(self) -> GoalResult:
         try:
@@ -138,11 +139,10 @@ class _Attempt:
         )
 
     async def _read_back(self, heard: Detail[Any]) -> GoalEnd | None:
-        if self._slot in _NUMBERS and not await self._may_say(heard.value):
-            self._tries_left -= 1
-            self._asked = True
-            self._facts = cleared(self._facts, self._slot, need_number=self._need)
-            return None
+        if self._slot in _NUMBERS:
+            may_say = await self._may_say(heard.value)
+            if not may_say:
+                return self._cannot_say(heard, verified=may_say is not None)
         said = await self._wording.said(self._context, self._slot, heard.value)
         if heard.value == self._second:
             turn = self._wording.did_you_mean(self._slot, said)
@@ -219,13 +219,28 @@ class _Attempt:
         self._facts = cleared(self._facts, self._slot, need_number=self._need)
         self._offer_another(turn)
 
-    async def _may_say(self, value: object) -> bool:
+    def _cannot_say(self, heard: Detail[Any], *, verified: bool) -> GoalEnd | None:
+        """Asked again in the same words whatever the reason. A ticket number that a verified
+        caller gives in two replies was not misheard, so Triage applies the policy to it."""
+        if verified and self._slot is Slot.TICKET_REF:
+            if heard.value in self._not_said:
+                said = RedactedText(str(heard.value))
+                self._unresolved = Unresolved(slot=self._slot, said=said)
+                return GoalEnd.UNRESOLVED
+            self._not_said.add(heard.value)
+        self._tries_left -= 1
+        self._asked = True
+        self._facts = cleared(self._facts, self._slot, need_number=self._need)
+        return None
+
+    async def _may_say(self, value: object) -> bool | None:
+        """None before anyone is verified, which says nothing about the ticket."""
         try:
             return await self._lookup.may_read_back(self._slot, str(value))
         except Blocked as blocked:
             if blocked.reason is not BlockReason.NOT_VERIFIED:
                 raise
-            return False  # a ticket, before anyone is verified. The words stay the same
+            return None
 
     async def _key_in(self, digits: RedactedText, turn: int) -> GoalEnd | None:
         keyed = await self._reader.key_in(

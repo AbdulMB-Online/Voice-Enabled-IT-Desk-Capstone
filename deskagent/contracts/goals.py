@@ -105,6 +105,9 @@ class NeedEnding(Contract):
     # A queue has confirmed it. Never promise a follow-up without this. With a record that was
     # written, a later change to it was passed on.
     handed_off: bool = False
+    # They asked about a ticket they may not hear about. One that does not exist counts too, so
+    # what they are told never says whether it does.
+    ticket_refused: bool = False
 
 
 class CallEnding(Contract):

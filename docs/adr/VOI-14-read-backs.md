@@ -18,7 +18,7 @@
 - **An unclear answer to a write is asked once more, then a person takes over.** A second unclear answer is not recorded as a no, because the caller did not say one.
 - **The write question holds the action, the target and what the caller gave that goes in the record:** level, deadline and count. The approver is left out: the caller did not choose them. So is a deadline that was only heard.
 - **A caller without the ticket number goes to a person.** Asking again would not find it, and the ticket cannot be guessed.
-- **A number that cannot be read back gets the same words whatever the reason,** so nothing is given away about somebody else's ticket. Once keyed in, a ticket number goes to Triage unread, so it is refused for the proper reason.
+- **A number that cannot be read back gets the same words whatever the reason,** so nothing is given away about somebody else's ticket. Once keyed in, a ticket number goes to Triage unread, so it is refused for the proper reason. **Changed on 2026-12-30:** so does one that a verified caller gives in two replies ([VOI-23](VOI-23-anothers-ticket.md)).
 - **What is said is in a config file,** checked at startup to stay under 40 words with the longest names filled in.
 - **The guard accepts a confirmed time the way it is said.** Facts hold 16:30 and the desk says "4:30 pm". The minutes are always said, so a bare "4" never becomes a known number.
 - **`contracts/` does not change.**

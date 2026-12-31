@@ -127,6 +127,7 @@ class Spoken(Contract):
     ending: Endings  # one for each outcome that is not a handoff or a status
     nothing_changed: Prompt
     passed_on: Prompt
+    ticket_refused: Prompt  # in its place. The same words when there is no such ticket
     passed_to_security: Prompt
     not_passed_on: Prompt
     next_owner: Annotated[Text, _with_blanks("owner")]
@@ -146,6 +147,7 @@ class Spoken(Contract):
             "": [
                 self.did_you_mean,
                 self.app_offer,
+                self.ticket_refused,
                 *self.keypad.values(),
                 self.step.give,
                 self.step.check,

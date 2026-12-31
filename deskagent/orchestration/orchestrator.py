@@ -286,6 +286,7 @@ def _ending(call: OpenCall, need_number: int | None, result: NeedResult) -> Need
         next_owner=(QueueId(owner) if to_a_queue else GroupId(owner)) if owner else None,
         ticket_status=result.ticket_status,
         handed_off=bool(result.handed_to) and call.handoffs.confirmed(QueueId(result.handed_to)),
+        ticket_refused=result.ticket_refused,
     )
 
 

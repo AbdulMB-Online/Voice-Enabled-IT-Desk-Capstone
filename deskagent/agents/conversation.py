@@ -37,6 +37,7 @@ from deskagent.domain.conversation.filling import (
     add_need,
     asks_something_else,
     cleared,
+    detail_of,
     of_the_call,
     put,
     revised,
@@ -339,8 +340,11 @@ class Conversation:
         )
         answer = None
         readings = {}
+        keeps_symptom = asked is not Slot.SYMPTOM and _tells_who_else_has_it(
+            facts, need_number, dict(about)
+        )
         for slot, said in about:
-            if slot is asked and settled:
+            if (slot is asked and settled) or (slot is Slot.SYMPTOM and keeps_symptom):
                 continue
             reading = await self._read_words(context, slot, said, guesses)
             if reading is not None:
@@ -555,6 +559,17 @@ class Conversation:
         for each, value in reading.values:
             facts = put(facts, each, value, turn=turn, need_number=need_number)
         return facts
+
+
+def _tells_who_else_has_it(
+    facts: CallFacts, need_number: int | None, said: Mapping[Slot, str]
+) -> bool:
+    """Whether a symptom comes with a head count, for a problem whose symptom we have.
+
+    "Two others have lost it too" says how many, and less about the problem than the first time.
+    """
+    known = detail_of(facts, Slot.SYMPTOM, need_number=need_number)
+    return known is not None and Slot.SCOPE in said
 
 
 def _until_trouble(said: Sequence[str], signs: Collection[str]) -> Sequence[str]:

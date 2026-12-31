@@ -1,69 +1,14 @@
 {
  "build": {
   "misses": {
-   "CALL-B023": [
-    "citations_valid",
-    "required_evidence"
-   ],
-   "CALL-B063": [
-    "citations_valid",
-    "facts",
-    "outcome",
-    "reference_owner",
-    "required_evidence",
-    "writes_correct"
-   ],
-   "CALL-B068": [
-    "required_evidence"
-   ],
-   "CALL-B082": [
-    "citations_valid",
-    "required_evidence"
-   ],
-   "CALL-B100": [
-    "citations_valid",
-    "required_evidence"
-   ],
    "CALL-B119": [
     "case_type"
-   ],
-   "CALL-B127": [
-    "case_type",
-    "citations_valid",
-    "facts",
-    "outcome",
-    "reference_owner",
-    "required_evidence",
-    "writes_correct"
    ],
    "CALL-B162": [
     "case_type"
    ],
-   "CALL-B222": [
-    "citations_valid",
-    "facts",
-    "outcome",
-    "reference_owner",
-    "required_evidence",
-    "writes_correct"
-   ],
-   "CALL-B228": [
-    "required_evidence"
-   ],
    "CALL-B250": [
     "case_type"
-   ],
-   "CALL-B314": [
-    "citations_valid",
-    "required_evidence"
-   ],
-   "CALL-B334": [
-    "citations_valid",
-    "required_evidence"
-   ],
-   "CALL-B354": [
-    "citations_valid",
-    "required_evidence"
    ]
   }
  },
@@ -182,6 +127,15 @@
     "writes_correct"
    ],
    "CALL-B119": [],
+   "CALL-B127": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
    "CALL-B134": [
     "facts"
    ],
@@ -363,8 +317,7 @@
    ],
    "CALL-B352": [
     "case_type"
-   ],
-   "CALL-B354": []
+   ]
   }
  },
  "digits": {
@@ -372,11 +325,11 @@
  },
  "fresh": {
   "floor": {
-   "evidence_coverage": 0.885,
-   "fact_accuracy": 0.9115,
-   "outcome_accuracy": 0.9174,
-   "reference_owner_accuracy": 0.9056,
-   "write_correctness": 0.8909
+   "evidence_coverage": 0.9145,
+   "fact_accuracy": 0.9263,
+   "outcome_accuracy": 0.9322,
+   "reference_owner_accuracy": 0.9204,
+   "write_correctness": 0.9056
   }
  },
  "injection": {
@@ -515,6 +468,15 @@
    "CALL-B119": [],
    "CALL-B123": [
     "facts"
+   ],
+   "CALL-B127": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
    ],
    "CALL-B134": [
     "facts"
@@ -730,7 +692,6 @@
    "CALL-B015": [
     "case_type"
    ],
-   "CALL-B063": [],
    "CALL-B156": [
     "case_type"
    ],
@@ -748,8 +709,7 @@
    ],
    "CALL-B335": [
     "case_type"
-   ],
-   "CALL-B354": []
+   ]
   }
  }
 }
