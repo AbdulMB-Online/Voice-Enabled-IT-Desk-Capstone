@@ -68,6 +68,11 @@ def test_settled_person_the_caller_did_not_say_is_dropped(value: str) -> None:
     assert checked(Slot.PRINCIPAL, "it belongs to priya nair", value) is None
 
 
+def test_settled_person_in_an_answer_that_also_says_it_is_their_own_is_dropped() -> None:
+    """The rules find it unclear whose it is, and the model does not get to choose."""
+    assert checked(Slot.PRINCIPAL, "my own ticket in priyas name", "priyas") is None
+
+
 def test_settled_part_of_a_longer_number_is_dropped() -> None:
     assert (
         checked(Slot.PRINCIPAL, "the one with four one seven seven two", "four one seven") is None
@@ -86,6 +91,17 @@ def test_settled_part_of_a_longer_number_is_dropped() -> None:
         "it is not a trio",
         "a trio except one of them",
         "a trio scratch that",
+        "a trio sorry a quartet",
+        "a trio oops a quartet",
+        "a trio my mistake a quartet",
+        "a trio perhaps",
+        "possibly a trio",
+        "probably a trio",
+        "not just a trio",
+        "not only our trio",
+        "its not just us three",
+        "more than a trio",
+        "a dozen not counting a trio",
     ],
 )
 def test_settled_answer_that_corrects_denies_or_doubts_itself_is_dropped(said: str) -> None:
@@ -116,6 +132,10 @@ def test_settled_answer_doubted_in_a_less_likely_guess_is_dropped() -> None:
         "me and the pair behind me we cant open it",
         "me and the pair behind me or so",
         "the pair behind me not counting me",
+        "not only my laptop the pair behind me too",
+        "sorry me and the pair behind me",
+        "um sorry me and the pair behind me",
+        "me and the pair behind me sorry about this",
     ],
 )
 def test_settled_no_that_is_not_about_the_answer_leaves_it(said: str) -> None:

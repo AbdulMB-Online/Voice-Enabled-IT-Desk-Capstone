@@ -135,6 +135,24 @@ async def test_count_turned_down_earlier_in_the_call_is_not_offered_for_a_later_
     assert talk.said.count("That is 3 people, including you. Is that right?") == 1
 
 
+async def test_count_turned_down_is_read_back_again_when_the_caller_then_says_it_plainly() -> None:
+    """The desk does not offer it, the caller does: the no may have been a slip, or misheard."""
+    talk = Talk(PEOPLE, "no", "three people", "yes", llm=AnswerModel("3"))
+
+    result = await talk.get(Slot.SCOPE)
+
+    assert held(result.facts, Slot.SCOPE) == (3, "confirmed")
+
+
+@pytest.mark.parametrize("said", ["not just a trio", "a trio sorry a quartet", "a trio perhaps"])
+async def test_count_in_an_answer_that_does_not_settle_on_it_is_not_offered(said: str) -> None:
+    talk = Talk(said, "4", "yes", llm=AnswerModel("3"))
+
+    await talk.get(Slot.SCOPE)
+
+    assert talk.said[:2] == [ASKED, AGAIN]
+
+
 async def test_another_count_may_follow_one_that_was_turned_down() -> None:
     talk = Talk(PEOPLE, "no", PEOPLE, "yes", llm=AnswerModel("3", "4"))
 

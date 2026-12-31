@@ -9,7 +9,7 @@ import re
 from collections.abc import Iterator
 
 from deskagent.contracts import Contract, HeardText, Slot
-from deskagent.domain.conversation.details import in_doubt
+from deskagent.domain.conversation.details import in_doubt, own_request
 from deskagent.domain.conversation.names import words
 from deskagent.domain.conversation.numbers import pieces
 from deskagent.domain.conversation.said import means_the_same_alone
@@ -21,14 +21,17 @@ ASKED_OF_A_MODEL = frozenset({Slot.SCOPE, Slot.SERVICE, Slot.PRINCIPAL})
 _A_COUNT = re.compile(r"[1-9][0-9]{0,3}", re.ASCII)
 # A no that starts the answer is about the question before it, not about the answer.
 _OPENING_NO = re.compile(r"^(?:(?:um|uh|er|oh|well|sorry) )*(?:no|nope|nah) (?!wait\b)")
-# These leave the answer as it is: "not just me", "not counting me", "or so".
+# These leave the answer as it is: "not just me", "not counting me", "or so". "Not just a trio"
+# does not, because it is more than three.
 _HARMLESS = re.compile(
-    r"\b(?:not|isnt|wasnt) (?:just|only|counting|including)\b|\b(?:no one|nobody) else\b"
-    r"|\bor (?:so|something|whatever)\b"
+    r"\b(?:not|isnt|wasnt) (?:just|only|counting|including) (?:me|my|mine|myself)\b"
+    r"|\b(?:no one|nobody) else\b|\bor (?:so|something|whatever)\b"
+    r"|^(?:(?:um|uh|er|oh|well|yes|yeah) )*sorry\b|\bsorry(?: (?:about|for|to)\b|$)"
 )
 _TAKEN_BACK = re.compile(
     r"\b(?:no|nope|nah|not|isnt|arent|wasnt|werent|never|neither|nor|or|except|wait|actually"
-    r"|instead|rather|correction|(?:i|we) mean|(?:i|we) meant|make (?:that|it)"
+    r"|instead|rather|correction|sorry|oops|whoops|my mistake|(?:more|fewer|less) than"
+    r"|perhaps|possibly|probably|presumably|(?:i|we) mean|(?:i|we) meant|make (?:that|it)"
     r"|(?:scratch|strike|forget) (?:that|it))\b"
 )
 
@@ -56,6 +59,8 @@ def settled(read: AnswerRead, question: AnswerQuestion, minimum: float = 0.5) ->
     """
     if any(_unsettled(guess.text) for guesses in question.said for guess in guesses):
         return None
+    if question.asked is Slot.PRINCIPAL and any(_their_own(question)):
+        return None  # theirs and somebody else's: the model does not choose
     value = read.value.strip()
     match question.asked:
         case Slot.SCOPE:
@@ -73,6 +78,12 @@ def _said_whole(value: str, question: AnswerQuestion, minimum: float) -> Iterato
     if words(value):
         for guesses in question.said:
             yield means_the_same_alone(question.asked, value, guesses, minimum)
+
+
+def _their_own(question: AnswerQuestion) -> Iterator[bool]:
+    for guesses in question.said:
+        for guess in guesses:
+            yield own_request(guess.text) is not None
 
 
 def _unsettled(text: str) -> bool:

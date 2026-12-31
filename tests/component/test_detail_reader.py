@@ -5,7 +5,7 @@ from typing import Any
 import pytest
 from support.conversation import CONTEXT, WORLD, heard, reader
 
-from deskagent.adapters.fake import FakeDesk, fake_ports
+from deskagent.adapters.fake import FakeDesk, FakeWorld, fake_ports
 from deskagent.agents.conversation_config import load_settings
 from deskagent.agents.detail_reader import DetailReader
 from deskagent.agents.name_finder import NameFinder
@@ -248,6 +248,53 @@ async def test_detail_reader_own_request_leaves_the_rest_to_be_read() -> None:
     reading = await reader().read(CONTEXT, Slot.PRINCIPAL, (heard("its my own on larkspur glen"),))
 
     assert reading is not None and not {"larkspur", "glen"} & reading.used
+
+
+async def named(said: str, *people: str) -> str | None:
+    """The number of the person found among these, who are E1, E2 and so on."""
+    employees = [
+        {
+            "employee_id": f"EMP-{place}",
+            "employee_number": f"E{place}",
+            "name": name,
+            "site_id": "SITE-1",
+            "building_id": "BLD-1",
+            "department": "d",
+            "title": "t",
+        }
+        for place, name in enumerate(people, start=1)
+    ]
+    ports = fake_ports(FakeDesk(FakeWorld.model_validate({"employees": employees})))
+    settings = load_settings()
+    finder = NameFinder(ports.catalog, ports.directory, settings.names)
+    reading = await DetailReader(finder, ports.directory, settings).person_named(CONTEXT, said)
+    return str(dict(reading.values)[Slot.PRINCIPAL]) if reading else None
+
+
+@pytest.mark.parametrize(
+    ("said", "number"),
+    [
+        ("priya nair", "E1"),
+        ("priya nairs", "E1"),
+        ("pria nair", "E1"),  # misheard, but a whole name
+        ("shah", "E2"),
+        ("cleos", "E3"),
+        ("e three", "E3"),
+    ],
+)
+async def test_detail_reader_person_named_whole_or_by_a_part_only_they_have_is_found(
+    said: str, number: str
+) -> None:
+    assert await named(said, "Priya Nair", "Priya Shah", "Cleo Marsh") == number
+
+
+@pytest.mark.parametrize("said", ["priya", "priyas", "pria", "priyas name", "cleo and priyas"])
+async def test_detail_reader_person_named_by_a_part_that_several_have_is_nobody(said: str) -> None:
+    assert await named(said, "Priya Nair", "Priya Shah", "Cleo Marsh") is None
+
+
+async def test_detail_reader_person_named_as_two_people_are_is_nobody() -> None:
+    assert await named("priya nair", "Priya Nair", "Priya Nair") is None
 
 
 class RefusingDirectory:

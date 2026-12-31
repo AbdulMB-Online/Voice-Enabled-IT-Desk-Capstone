@@ -44,6 +44,7 @@ from deskagent.domain.conversation.names import (
     meant,
     says_only,
     sharing_a_word,
+    similarity,
     words,
 )
 from deskagent.domain.conversation.names import words as spoken_words
@@ -330,15 +331,19 @@ class DetailReader:
 
     async def person_named(self, context: RequestContext, said: str) -> Reading | None:
         """Who the words name, when they are all that was said of the person. Part of a name is
-        enough here if only one person has it."""
+        enough here if only one person has it. A misheard name has to be a whole one, because
+        half of it sounds as much like anybody else with that half."""
         alone = (HeardText(text=RedactedText(said), confidence=1),)
-        found = await self._principal(context, alone)
-        if found is not None and found.values:
-            return found
+        number = await self._employee(context, Slot.PRINCIPAL, alone)
+        if number is not None:
+            return number
         person = await self._finder.person_called(context, said)
-        if person is None:
-            return None
-        return Reading(((Slot.PRINCIPAL, EmployeeNumber(person.key)),), named=Slot.PRINCIPAL)
+        if person is not None:
+            return Reading(((Slot.PRINCIPAL, EmployeeNumber(person.key)),), named=Slot.PRINCIPAL)
+        least = self._settings.names.minimum_similarity
+        alike = await self._finder.people(context, alone)
+        whole = [m for m in alike if all(similarity(said, word) >= least for word in words(m.name))]
+        return self._named(Slot.PRINCIPAL, alone, whole)
 
     async def service_of(
         self, context: RequestContext, resource_id: ResourceId

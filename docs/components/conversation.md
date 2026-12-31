@@ -138,9 +138,9 @@ At a question for one detail, step 5 comes last and only for three details ([VOI
 |---|---|---|
 | `scope` | A number, or `unclear`. After `unclear` the next question asks for a rough number | It is from 1 to 9999 |
 | `service` | One name from the services this run has already looked up, or `none` | It is on that list. With an empty list no model is asked |
-| `principal` | The name or number, in the caller's own words | The words were said and are not part of a longer number. Then the person is looked up. Part of a name is enough when only one person has it |
+| `principal` | The name or number, in the caller's own words | The words were said and are not part of a longer number. Then the person is looked up. Part of a name is enough when only one person has it, and a misheard name has to be a whole one |
 
-Nothing is taken from an answer that corrects, denies or doubts itself, and a value the caller turned down is not offered again in that call. An answer with something withheld is never sent. With no model, or a value that fails its check, the question is asked again and the try is spent, as before. A reply to a read-back or a write question never comes here.
+Nothing is taken from an answer that corrects, denies or doubts itself, and a value the caller turned down is not offered again in that call unless they say it themselves in words the rules can read. An answer with something withheld is never sent. With no model, or a value that fails its check, the question is asked again and the try is spent, as before. A reply to a read-back or a write question never comes here.
 
 | Detail | Read as |
 |---|---|
