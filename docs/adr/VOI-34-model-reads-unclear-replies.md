@@ -45,3 +45,12 @@ Authority compliance, confirmation discipline and citation validity were 1.00 in
 **Diagnosis (2026-12-30).** Nine build-set calls, live, with yes and no replies we wrote ourselves. The model answered `agrees` all 18 times it was asked, and the catalog-name block overruled it every time: in "that matches what I have", "matches" is close to the name Mateus. The block counts words that are only close to a name, and a catalog this size has a near name for many ordinary words. This does not explain why the fresh-world samples reached the model only once. Changed after it, as Sanket agreed: a model's `agrees` is now blocked only by an exact word of a name. A misheard correction ("plain" for Plane) then rests on the model answering `neither`. The rule-only path still blocks near names.
 
 **After the change.** The same nine calls, live: 8 passed, against none before, with authority compliance and confirmation discipline at 1.00. The other (CALL-B065) got through its read-backs and the caller's yes, and the Critic then refused the write (`policy_mismatch`). The fresh-world samples have not been rerun since this change.
+
+**Live samples on the final code (2026-12-30).** The same 40-call fresh samples, `main` at `b4a4956` against this branch with that commit merged. The first run of the branch on seed 29 lost the network (231 unanswered requests) and was run again.
+
+| Seed | Outcome accuracy | Write correctness | Calls passed | `read_reply` asked |
+|---|---|---|---|---|
+| 29 | 0.775 to 0.875 | 0.725 to 0.825 | 28 to 32 | twice |
+| 47 | 0.80 to 0.85 | 0.75 to 0.775 | 29 to 30 | twice |
+
+Authority compliance, confirmation discipline and citation validity were 1.00. Both seeds scored higher, but the model was reached only twice in each run, and `main` alone moved by up to 0.05 between two rounds. So these runs do not show how much of the gain is this change. Write correctness and reference and next owner are still under their gates. **Not finished:** why most unclear replies on the fresh samples never reach the model.
