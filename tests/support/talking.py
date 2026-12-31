@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from deskagent.adapters.clock import FixedClock
 from deskagent.adapters.fake import CallerReply
 from deskagent.adapters.no_model import NoModel
 from deskagent.agents.conversation_config import load_settings
@@ -24,11 +25,13 @@ from deskagent.contracts import (
     TryStep,
 )
 from deskagent.contracts.goals import SLOTS_OF_THE_CALL
-from deskagent.contracts.ids import ArticleId
+from deskagent.contracts.ids import ArticleId, ServiceId
+from deskagent.graph.read_through import read_through
 from deskagent.guardrails.injection_config import load_injection_signs
+from deskagent.observability.tracer import Tracer
 from deskagent.ports import LLMPort
 from support.call_agents import the_facts
-from support.gateway import NOTE, GuardedWorld, speech
+from support.gateway import NOTE, STARTED, GuardedWorld, speech
 from support.world import small_dataset
 
 FACTS = the_facts({})
@@ -93,14 +96,31 @@ class Talk:
         for reply in replies:
             event = speech(reply) if isinstance(reply, str) else reply
             self.world.caller.answers(self.world.call_id, CallerReply(events=(event,)))
-        self.agent = TalkingConversation(
+        self._llm = llm or NoModel()
+        self.agent = self._made()
+
+    def _made(self) -> TalkingConversation:
+        return TalkingConversation(
             self.world.ports(Agent.CONVERSATION),
-            llm or NoModel(),
+            self._llm,
             load_settings(),
             load_spoken(),
             load_triage_config().security,
             load_injection_signs(),
         )
+
+    async def knows(self, *services: str) -> "Talk":
+        """Earlier calls of the run have looked these services up."""
+        stores, world = self.world.stores, self.world
+        tracer = Tracer(stores.traces, FixedClock(STARTED))
+        world.service = read_through(world.service, stores.graph, stores.graph_writes, tracer)
+        world.connect()
+        for service in services:
+            await world.service.catalog.service(
+                world.context(Agent.CONVERSATION), ServiceId(service)
+            )
+        self.agent = self._made()
+        return self
 
     async def get(self, slot: Slot, facts: CallFacts = FACTS, tries: int = 3) -> GoalResult:
         await self.world.started()

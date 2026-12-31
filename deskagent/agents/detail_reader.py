@@ -16,6 +16,7 @@ from deskagent.contracts import (
     EmployeeNumber,
     HeardText,
     Location,
+    RedactedText,
     RequestContext,
     ResourceId,
     ServiceId,
@@ -323,6 +324,21 @@ class DetailReader:
         used = frozenset[str]().union(*(_words_of(g.text, matches[0].name) for g in guesses))
         best = matches[0]
         return Reading(((slot, best.key),), used, tuple(matches[1:]), slot, score=best.score)
+
+    async def known_services(self, context: RequestContext) -> tuple[Candidate, ...]:
+        return await self._finder.known_services(context)
+
+    async def person_named(self, context: RequestContext, said: str) -> Reading | None:
+        """Who the words name, when they are all that was said of the person. Part of a name is
+        enough here if only one person has it."""
+        alone = (HeardText(text=RedactedText(said), confidence=1),)
+        found = await self._principal(context, alone)
+        if found is not None and found.values:
+            return found
+        person = await self._finder.person_called(context, said)
+        if person is None:
+            return None
+        return Reading(((Slot.PRINCIPAL, EmployeeNumber(person.key)),), named=Slot.PRINCIPAL)
 
     async def service_of(
         self, context: RequestContext, resource_id: ResourceId

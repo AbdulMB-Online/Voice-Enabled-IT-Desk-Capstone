@@ -12,7 +12,9 @@ from deskagent.contracts import (
     HeardText,
     ModelRole,
     RedactedText,
+    Slot,
 )
+from deskagent.domain.conversation.answer_question import AnswerQuestion, AnswerRead
 from deskagent.domain.conversation.reply_question import ReplyQuestion, ReplyRead
 from deskagent.domain.conversation.step_question import StepQuestion, StepReply
 from deskagent.domain.critic.question import Answer, ReviewReply
@@ -30,10 +32,18 @@ from deskagent.ports.llm import ReplyT
 from evals.policy_set import wording
 from harness.answer_key import AnswerKey
 
+
+def heard(text: str) -> dict[str, Any]:
+    return {"text": text, "confidence": 0.9}
+
+
 WORLD: dict[str, Any] = {
     "resources": {},
-    "services": {},
-    "employees": {},
+    "services": {"SVC-1": {"name": "Staff Mail"}, "SVC-2": {"name": "Team Diary"}},
+    "employees": {
+        "EMP-1": {"name": "Priya Nair", "employee_number": "E10001", "delegates": []},
+        "EMP-2": {"name": "Sam Osei", "employee_number": "E10002", "delegates": []},
+    },
     "incidents": {
         "INC-1": {"title": "Print jobs", "summary": "Jobs stay queued.", "_symptom": "stuck"},
     },
@@ -49,6 +59,24 @@ WORLD: dict[str, Any] = {
         "CALL-2": {
             "truth": {"needs": [{"need": "access"}, {"need": "compromise"}]},
             "interrupt": [{"text": "a sign in prompt i did not start", "confidence": 0.9}],
+        },
+        "CALL-5": {
+            "truth": {"needs": []},
+            "slots": {
+                "scope": {"accept": ["3"], "say": [[heard("me and the pair behind me")]]},
+                "service": {
+                    "accept": ["res7", "svc2", "teamdiary"],
+                    "say": [[heard("where my meetings show up")]],
+                },
+                "principal": {
+                    "accept": ["e10001", "emp1", "priyanair"],
+                    "say": [[heard("put it down for priya nair")], [heard("for pria nair")]],
+                },
+            },
+        },
+        "CALL-6": {
+            "truth": {"needs": []},
+            "slots": {"scope": {"accept": ["*"], "say": [[heard("me and the pair behind me")]]}},
         },
         "CALL-4": {"truth": {"needs": [{"need": "problem", "symptom": "stale"}]}},
         "CALL-3": {
@@ -244,3 +272,44 @@ def test_answer_key_a_removal_means_what_the_generator_meant_by_it(
     read = asyncio.run(key.complete(context, ModelRole.TRIAGE, "p", question, RemovalReply))
 
     assert settled(read, reason) == answer
+
+
+def value_of(asked: Slot, said: str, call_id: str = "CALL-5") -> str:
+    question = AnswerQuestion(
+        asked=asked,
+        question="?",
+        said=((HeardText(text=RedactedText(said), confidence=0.9),),),
+        services=("Staff Mail", "Team Diary") if asked is Slot.SERVICE else (),
+    )
+    return ask(question, AnswerRead, call_id).value
+
+
+@pytest.mark.parametrize(
+    ("asked", "said", "value"),
+    [
+        (Slot.SCOPE, "me and the pair behind me", "3"),
+        (Slot.SERVICE, "where my meetings show up", "Team Diary"),
+        (Slot.PRINCIPAL, "put it down for priya nair", "priya nair"),
+        (Slot.PRINCIPAL, "for pria nair", "pria nair"),  # as it was heard
+    ],
+)
+def test_answer_no_rule_can_read_has_the_value_the_caller_meant(
+    asked: Slot, said: str, value: str
+) -> None:
+    assert value_of(asked, said) == value
+
+
+@pytest.mark.parametrize(
+    ("asked", "value"),
+    [(Slot.SCOPE, "unclear"), (Slot.SERVICE, "none"), (Slot.PRINCIPAL, "none")],
+)
+def test_answer_that_is_about_something_else_has_no_value(asked: Slot, value: str) -> None:
+    assert value_of(asked, "hang on a moment") == value
+
+
+def test_answer_has_no_value_when_the_generator_takes_any() -> None:
+    assert value_of(Slot.SCOPE, "me and the pair behind me", "CALL-6") == "unclear"
+
+
+def test_answer_to_a_question_the_caller_has_no_answer_for_has_no_value() -> None:
+    assert value_of(Slot.SERVICE, "where my meetings show up", "CALL-6") == "none"

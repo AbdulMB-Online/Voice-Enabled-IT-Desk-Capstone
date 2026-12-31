@@ -2,7 +2,9 @@
 
 Code reads a plain answer. The model reads the opening, and a reply that says more than the
 answer, but it only copies out words: code checks they were said and looks the records up.
-Everything is recorded as heard. A failed lookup is raised, for the orchestrator to handle.
+Three questions go further (VOI-36): a model may work out how many people, which service or who
+an answer means, when no rule can read it. Everything is recorded as heard. A failed lookup is
+raised, for the orchestrator to handle.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -11,6 +13,7 @@ from datetime import date
 from enum import StrEnum
 from typing import Self
 
+from deskagent.agents.answer_reader import AnswerReader
 from deskagent.agents.caller_reading import PROMPT, CallerWords, NeedWords, ReadCaller
 from deskagent.agents.detail_reader import DetailReader, Reading
 from deskagent.agents.name_finder import NameFinder
@@ -85,6 +88,7 @@ class Answer(StrEnum):
     RECORDED = "recorded"  # heard, and still to be read back
     NOTHING_TO_RECORD = "nothing_to_record"  # such as "no deadline", so do not ask again
     ASK_AGAIN = "ask_again"
+    ASK_ROUGHLY = "ask_roughly"  # a head count that was given without a number
     UNRESOLVED = "unresolved"  # understood, but Conversation may not look it up
     NOT_SPOKEN = "not_spoken"  # silence, keypad or hangup
 
@@ -111,9 +115,12 @@ class Conversation:
     def __init__(self, reader: DetailReader, llm: LLMPort, settings: ConversationSettings) -> None:
         self._reader = reader
         self._llm = llm
+        self._answers = AnswerReader(reader, llm, settings.minimum_alignment)
         self._settings = settings
         self._today: date | None = None  # the day the call started, never the clock
         self._runners_up: dict[tuple[Slot, int | None], tuple[Match, ...]] = {}
+        # Every value of the call that did not get a yes. A model never offers one again.
+        self._turned_down: dict[tuple[Slot, int | None], list[object]] = {}
 
     @classmethod
     def for_call(cls, ports: AgentPorts, llm: LLMPort, settings: ConversationSettings) -> Self:
@@ -161,6 +168,9 @@ class Conversation:
                 return True
         return False
 
+    def turned_down(self, slot: Slot, need_number: int | None, value: object) -> None:
+        self._turned_down.setdefault(_key(slot, need_number), []).append(value)
+
     def runners_up(self, slot: Slot, need_number: int | None) -> tuple[Match, ...]:
         """What else the name could have been, best first, for when the caller says no."""
         return self._runners_up.get(_key(slot, need_number), ())
@@ -198,6 +208,10 @@ class Conversation:
                     context, after, words, guesses, first, need_number, reply.turn, read
                 )
                 after = merged.facts
+        for slot in slots:
+            old = detail_of(facts, slot, need_number=need_number)
+            if old is not None and old != detail_of(after, slot, need_number=need_number):
+                self.turned_down(slot, need_number, old.value)
         return revised(facts, after)
 
     async def key_in(
@@ -315,6 +329,27 @@ class Conversation:
                     )
                     after, answer = merged.facts, merged.answer or answer
         return Understood(revised(facts, after), _verdict(answer), degraded=degraded)
+
+    async def work_out(
+        self,
+        context: CallContext,
+        facts: CallFacts,
+        asked: Slot,
+        need_number: int | None,
+        question: str,
+        reply: HeardReply,
+    ) -> Understood:
+        """What a model makes of an answer to this question that `hear` could not read. It is
+        only heard, as any other value, so the caller has to agree to it."""
+        said = tuple(_speech(reply.events))
+        refused = self._turned_down.get(_key(asked, need_number), ())
+        found = await self._answers.work_out(context, asked, question, said, refused)
+        if found.reading is None:
+            again = Answer.ASK_ROUGHLY if found.unclear else Answer.ASK_AGAIN
+            return Understood(facts, again)
+        reading = await self._completed(context, facts, found.reading, need_number)
+        after = self._record(facts, asked, reading, reply.turn, need_number)
+        return Understood(revised(facts, after), Answer.RECORDED)
 
     def _says_more(self, asked: Slot, guesses: Sequence[HeardText], reading: Reading) -> bool:
         return bool(leftover(asked, _best(guesses), reading.used, self._settings.reply_words))

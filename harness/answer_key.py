@@ -11,7 +11,8 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from deskagent.agents.caller_reading import ReadCaller
-from deskagent.contracts import CallContext, Contract, ModelRole
+from deskagent.contracts import CallContext, Contract, ModelRole, Slot
+from deskagent.domain.conversation.answer_question import UNCLEAR, AnswerQuestion, AnswerRead
 from deskagent.domain.conversation.reply_question import (
     ReplyMeaning,
     ReplyQuestion,
@@ -117,6 +118,8 @@ class AnswerKey:
             return reply.model_validate(words.model_dump())
         if isinstance(data, ReplyQuestion):
             return reply.model_validate(ReplyRead(answer=self._meant(data)))
+        if isinstance(data, AnswerQuestion):
+            return reply.model_validate(AnswerRead(value=self._value(data, script)).model_dump())
         if isinstance(data, RemovalQuestion):
             who = _DECIDED.get(data.reason, WhoDecided.UNCLEAR)
             return reply.model_validate(RemovalReply(answer=who, words=data.reason))
@@ -142,6 +145,21 @@ class AnswerKey:
         found = (self._replies[text] for text in heard if text in self._replies)
         return next(found, ReplyMeaning.NEITHER)
 
+    def _value(self, asked: AnswerQuestion, script: Mapping[str, Any]) -> str:
+        """What the service's caller would agree to, when the words are their answer to this."""
+        nothing = UNCLEAR if asked.asked is Slot.SCOPE else "none"
+        held = script.get("slots", {}).get(asked.asked.value)
+        heard = [guess.text for guesses in asked.said for guess in guesses]
+        answers = {guess["text"] for turn in held["say"] for guess in turn} if held else set()
+        if held is None or not answers & set(heard):
+            return nothing
+        accepted = held["accept"]
+        if asked.asked is Slot.SCOPE:
+            return next((each for each in accepted if each.isdecimal()), nothing)
+        if asked.asked is Slot.SERVICE:
+            return next((name for name in asked.services if _joined(name) in accepted), nothing)
+        return self._words.person(accepted, heard) or nothing
+
     def _step_went(self, asked: StepQuestion, script: Mapping[str, Any]) -> StepTold:
         """As the service's caller says: only the steps of one article fix the fault."""
         article = script.get("fix_article")
@@ -156,6 +174,11 @@ class AnswerKey:
         if not problems:
             return "other"
         return CODES[problems[_closest(text, _said(script, "symptom"), len(problems))]["symptom"]]
+
+
+def _joined(name: str) -> str:
+    """A name as the service writes what a caller accepts: "teamdiary"."""
+    return "".join(_words(name))
 
 
 def _about_a_compromise(text: str, script: Mapping[str, Any]) -> bool:

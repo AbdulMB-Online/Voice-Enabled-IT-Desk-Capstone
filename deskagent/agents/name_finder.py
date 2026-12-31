@@ -131,6 +131,34 @@ class NameFinder:
 
         return await self._matches("person", search, guesses, loosely)
 
+    async def known_services(self, context: RequestContext) -> tuple[Candidate, ...]:
+        """The services this run has found so far. Nothing is searched for."""
+        known = await self._catalog.known_services(context)
+        return tuple(Candidate(service.service_id, service.name) for service in known)
+
+    async def person_called(self, context: RequestContext, said: str) -> Candidate | None:
+        """The one person whose name has every word of a part of a name: "calloway", "leilas".
+
+        Nobody if the search was cut off, because somebody else with the name may be left out.
+        """
+        spoken = [word for word in words(said) if word not in self._settings.filler_words]
+        longest = max(spoken, key=len, default="")
+        for piece in dict.fromkeys((longest, longest.removesuffix("s"))):
+            if len(piece) < _SHORTEST_SEARCH:
+                continue
+            try:
+                found = await self._directory.search_by_name(context, piece)
+            except Blocked as blocked:
+                if blocked.reason is not BlockReason.SUSPECTED_SECRET:
+                    raise
+                return None
+            named = [each for each in found.results if _has_every_word(each.name, spoken)]
+            if found.truncated or len(named) > 1:
+                return None
+            if named:
+                return Candidate(named[0].employee_number, named[0].name)
+        return None
+
     async def sites(
         self, context: RequestContext, guesses: Sequence[HeardText], *, loosely: bool = False
     ) -> tuple[Match, ...]:
@@ -224,6 +252,12 @@ class NameFinder:
         if chosen or not by_one_word:
             return chosen
         return named_by_one_word(guesses, candidates, self._settings.filler_words)
+
+
+def _has_every_word(name: str, spoken: Sequence[str]) -> bool:
+    """Also when said as "Leila's", which is heard as "leilas"."""
+    held = set(words(name))
+    return all(word in held or word.removesuffix("s") in held for word in spoken)
 
 
 async def _candidates(search: _Search, word: str, following: Sequence[str]) -> set[Candidate]:

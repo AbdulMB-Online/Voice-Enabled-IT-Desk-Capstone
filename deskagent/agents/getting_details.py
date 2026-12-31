@@ -9,6 +9,7 @@ from deskagent.agents.spoken_config import NOT_READ_BACK
 from deskagent.agents.wording import Wording
 from deskagent.contracts import (
     Agent,
+    AskTurn,
     BlockReason,
     CallContext,
     CallFacts,
@@ -18,6 +19,7 @@ from deskagent.contracts import (
     GoalEnd,
     GoalResult,
     HeardReply,
+    OfferChannelTurn,
     RedactedText,
     Slot,
     Unresolved,
@@ -66,6 +68,7 @@ class _Attempt:
         self._context = CallContext(call_id=facts.call_id, client=Agent.CONVERSATION)
         self._tries_left = goal.tries
         self._asked = False
+        self._roughly = False  # the caller cannot say exactly how many people
         self._keypad = goal.slot in KEYPAD_SLOTS  # until the caller speaks instead
         self._refused: list[object] = []  # every value that did not get a yes
         self._unresolved: Unresolved | None = None
@@ -95,11 +98,13 @@ class _Attempt:
 
     async def _ask(self) -> GoalEnd | None:
         by_keypad = self._asked and self._keypad
-        turn = (
-            self._wording.keypad(self._slot)
-            if by_keypad
-            else self._wording.ask(self._slot, again=self._asked)
-        )
+        turn: AskTurn | OfferChannelTurn
+        if by_keypad:
+            turn = self._wording.keypad(self._slot)
+        elif self._roughly:
+            turn = self._wording.ask_roughly()
+        else:
+            turn = self._wording.ask(self._slot, again=self._asked)
         reply = await self._asker.ask(turn, answers=self._names_it)
         self._asked = True
         digits = digits_in(reply, self._slot)
@@ -109,6 +114,11 @@ class _Attempt:
         understood = await self._reader.hear(
             self._context, self._facts, self._slot, self._need, reply
         )
+        if understood.answer is Answer.ASK_AGAIN:
+            understood = await self._reader.work_out(
+                self._context, understood.facts, self._slot, self._need, turn.say, reply
+            )
+        self._roughly = understood.answer is Answer.ASK_ROUGHLY
         self._facts = understood.facts
         if understood.answer is Answer.NOTHING_TO_RECORD:
             return self._there_is_none()
@@ -154,6 +164,7 @@ class _Attempt:
             return GoalEnd.REACHED
         self._tries_left -= 1
         self._refused.append(heard.value)
+        self._reader.turned_down(self._slot, self._need, heard.value)
         if answer is Consent.NO:
             self._turned_down(reply.turn)
             return None

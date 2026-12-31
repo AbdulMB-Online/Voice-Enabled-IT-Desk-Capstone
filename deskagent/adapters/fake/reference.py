@@ -120,6 +120,9 @@ class FakeCatalog:
         self._desk.seen(context)
         return _by_id(self._desk.world.services, "service_id", service_id)
 
+    async def known_services(self, context: RequestContext) -> tuple[Service, ...]:
+        return ()  # as the real one
+
     async def component(self, context: RequestContext, component_id: ComponentId) -> Component:
         self._desk.seen(context)
         return _by_id(self._desk.world.components, "component_id", component_id)

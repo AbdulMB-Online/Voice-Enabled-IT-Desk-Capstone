@@ -101,6 +101,9 @@ class ServiceCatalog:
     async def service(self, context: RequestContext, service_id: ServiceId) -> Service:
         return await self._client.get(context, Service, "services", service_id)
 
+    async def known_services(self, context: RequestContext) -> tuple[Service, ...]:
+        return ()  # the service keeps no such list. What was found is kept in the graph
+
     async def component(self, context: RequestContext, component_id: ComponentId) -> Component:
         return await self._client.get(context, Component, "components", component_id)
 

@@ -81,6 +81,15 @@ class CallerWordsKey:
             said["scope"] = _first(heard, lambda text: _group(_SCOPE, text, 0))
         return NeedWords.model_validate({"statement": heard[0], **said})
 
+    def person(self, accepted: Sequence[str], heard: Sequence[str]) -> str | None:
+        """The words for the person a caller agrees to, as they were heard."""
+        for name in self._people.values():
+            if name.replace(" ", "") in accepted:
+                return _first(heard, partial(_exact, name)) or _first(
+                    heard, partial(_nearest, name)
+                )
+        return None
+
     def _acted_for(self, caller: str, heard: Sequence[str]) -> str | None:
         """Someone the caller named and is a delegate of. A name alone is not acting for them."""
         for key, name in self._people.items():

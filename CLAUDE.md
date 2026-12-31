@@ -183,6 +183,7 @@ uv run python -m harness evals [--world NAME | --part N/OF] [--calls N] [--updat
 uv run python -m harness chaos [--dependency NAME | --part N/OF] [--kind down|flaky] [--seed N]   # one dependency broken
 uv run python -m harness openings --mode offline|live --model first|backup  # one model on every call's opening (docs/components/llm.md)
 uv run --env-file .env python -m evals.score_removal_reasons [--repeat N]    # paid; both roles read removal reasons no marker has (docs/components/evals.md)
+uv run --env-file .env python -m evals.score_caller_answers [--repeat N]     # paid; reads answers about head count, service and person that no rule can (docs/components/evals.md)
 ```
 
 The mode and the service URL have no default (`docs/components/config.md`).
