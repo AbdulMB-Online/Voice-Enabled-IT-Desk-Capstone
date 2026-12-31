@@ -13,9 +13,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from deskagent.adapters.llm.requests import Prepared, RequestBook, screen_values
+from deskagent.adapters.llm.requests import Prepared, RequestBook, is_clean
 from deskagent.contracts import CallContext, Contract, ModelRole
-from deskagent.guardrails.model_input import SecretNotIsolated
 from deskagent.observability.model_report import ModelReport
 from deskagent.ports import LLMPort, ModelInputBlocked, ModelUnavailable
 from deskagent.ports.llm import ReplyT
@@ -65,7 +64,7 @@ class Recorder:
 
     def keep(self, prepared: Prepared, model: str, reply: Contract) -> None:
         said = reply.model_dump(mode="json")
-        if not _is_clean(said):
+        if not is_clean(said):
             _logger.warning("an answer to %s may hold a secret: not recorded", prepared.prompt.name)
             return
         recording = Recording(
@@ -167,10 +166,3 @@ def _replayed(recording: Recording | None, reply: type[ReplyT]) -> ReplyT | None
         return reply.model_validate_json(json.dumps(recording.reply))
     except ValidationError:
         return None
-
-
-def _is_clean(said: object) -> bool:
-    try:
-        return bool(screen_values(said) == said)
-    except SecretNotIsolated:
-        return False

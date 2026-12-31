@@ -83,6 +83,14 @@ class RequestBook:
         )
 
 
+def is_clean(said: object) -> bool:
+    """Whether the screen would leave an answer as it is."""
+    try:
+        return bool(screen_values(said) == said)
+    except SecretNotIsolated:
+        return False
+
+
 def screen_values(value: Any) -> Any:
     """Every text in a JSON value, screened."""
     if isinstance(value, str):
