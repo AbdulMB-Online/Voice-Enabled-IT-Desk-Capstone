@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from support.broken_service import broken_service, in_turn
-from support.clouds import KEY, as_json, azure_says, bedrock_says
+from support.clouds import KEY, as_json, azure_says
 from support.service import VIOLATIONS, mock_service
 from support.small_queue import write_small_queue
 from support.triage_facts import DATASET
@@ -66,7 +66,7 @@ def clouds(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
         else:
             repeats_the_caller(request, json.loads(body))
 
-    down = as_json(200, bedrock_says(READY))
+    down = as_json(200, azure_says(READY))
     with broken_service(answer) as azure, broken_service(in_turn(down)) as bedrock:
         monkeypatch.setenv("DESK_AZURE__ENDPOINT", azure.url)
         monkeypatch.setenv("DESK_AZURE__API_KEY", KEY)
@@ -138,7 +138,7 @@ def test_read_openings_answers_too_slow_for_a_call_are_counted(
 ) -> None:
     monkeypatch.setenv("DESK_MODELS__SHORTEST_TRY_SECONDS", "0.0001")
     monkeypatch.setenv("DESK_MODELS__ROLES__CONVERSATION__DEADLINE_SECONDS", "0.0002")
-    monkeypatch.setenv("DESK_MODELS__ROLES__CONVERSATION__FALLBACK_RESERVE_SECONDS", "0.0001")
+    monkeypatch.setenv("DESK_MODELS__ROLES__CONVERSATION__NEXT_MODEL_AFTER_SECONDS", "0.0001")
 
     _, held = read(url, "live")
 

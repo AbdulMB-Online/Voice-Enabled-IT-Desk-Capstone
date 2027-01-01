@@ -29,12 +29,12 @@ from deskagent.settings import ConfigError, Settings, load_settings
 
 READY = '{"ready": true}'
 AZURE_UP = as_json(200, azure_says(READY))
-BEDROCK_UP = as_json(200, bedrock_says(READY))
+BEDROCK_UP = as_json(200, azure_says(READY))
 DOWN = as_json(503, {})
 BAD_KEY = as_json(401, {})
 LUNA, TERRA, SOL = "azure.gpt-6-luna", "azure.gpt-6.1-terra", "azure.gpt-6.2-sol"
-HAIKU, SONNET, OPUS = (
-    f"bedrock.anthropic.claude-{name}-5-5" for name in ("haiku", "sonnet", "opus")
+LUNA_TOO, TERRA_TOO, SOL_TOO = (
+    f"bedrock.us.openai.gpt-{name}" for name in ("6-luna", "6.1-terra", "6.2-sol")
 )
 
 QUESTION = SymptomQuestion(text=RedactedText("the screen stays blank"), codes=("display", "sound"))
@@ -85,7 +85,7 @@ async def test_check_models_asks_each_model_once(load: Load) -> None:
     checked, azure, bedrock = await with_clouds(load, AZURE_UP, BEDROCK_UP, check_models)
 
     assert (dict(checked.problems), len(azure.paths), len(bedrock.paths)) == (
-        dict.fromkeys((LUNA, TERRA, SOL, HAIKU, SONNET, OPUS)),
+        dict.fromkeys((LUNA, TERRA, SOL, LUNA_TOO, TERRA_TOO, SOL_TOO)),
         3,
         3,
     )
@@ -94,7 +94,7 @@ async def test_check_models_asks_each_model_once(load: Load) -> None:
 async def test_check_models_says_what_is_wrong_with_each(load: Load) -> None:
     checked, _, _ = await with_clouds(load, BAD_KEY, BEDROCK_UP, check_models)
 
-    assert (checked.problems[SOL], checked.problems[OPUS]) == ("misconfigured", None)
+    assert (checked.problems[SOL], checked.problems[SOL_TOO]) == ("misconfigured", None)
 
 
 async def test_opening_models_warns_about_one_that_does_not_answer(
@@ -145,7 +145,7 @@ async def test_opening_models_live_falls_back_and_records_for_offline(
 ) -> None:
     said = json.dumps(ANSWER)
     azure = in_turn(AZURE_UP, AZURE_UP, AZURE_UP, as_json(400, {}))
-    bedrock = in_turn(BEDROCK_UP, BEDROCK_UP, BEDROCK_UP, as_json(200, bedrock_says(said)))
+    bedrock = in_turn(BEDROCK_UP, BEDROCK_UP, BEDROCK_UP, as_json(200, azure_says(said)))
     live, replayed = new_report(), new_report()
 
     async def record(settings: Settings) -> None:
@@ -163,8 +163,8 @@ async def test_opening_models_live_falls_back_and_records_for_offline(
         dict(replayed.use.answered),
     ) == (
         ANSWER,
-        {SONNET: 1},
-        {SONNET: 1},
+        {TERRA_TOO: 1},
+        {TERRA_TOO: 1},
     )
 
 
@@ -200,6 +200,43 @@ async def test_opening_models_on_one_cloud_needs_no_sign_in_to_the_other(
     assert dict(checked.problems) == {LUNA: None, TERRA: None}
 
 
+async def test_check_models_on_bedrock_asks_each_vendors_model_in_its_own_format(
+    load: Load, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Claude answers at one path and OpenAI's models at another."""
+    both = [
+        {"provider": "bedrock", "model": name, "effort": "low"}
+        for name in ("anthropic.claude-haiku-5-5", "us.openai.gpt-6-luna")
+    ]
+    for role in ModelRole:
+        monkeypatch.setenv(f"DESK_MODELS__ROLES__{role.name}__MODELS", json.dumps(both))
+
+    def answer(request: BaseHTTPRequestHandler) -> None:
+        says = bedrock_says if request.path == "/v1/messages" else azure_says
+        as_json(200, says(READY))(request)
+
+    checked, _, _ = await with_clouds(load, DOWN, answer, check_models)
+
+    assert list(checked.problems.values()) == [None, None]
+
+
+async def test_opening_models_conversation_does_not_wait_for_a_slow_first_model_to_fail(
+    load: Load, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DESK_MODELS__ROLES__CONVERSATION__NEXT_MODEL_AFTER_SECONDS", "0.1")
+    azure = in_turn(AZURE_UP, AZURE_UP, AZURE_UP, stall)
+    backup = in_turn(*[BEDROCK_UP] * 3, as_json(200, azure_says(json.dumps(ANSWER))))
+    report = new_report()
+
+    async def work(settings: Settings) -> None:
+        async with open_models(settings, report, Heard()) as llm:
+            await llm.complete(CTX, ModelRole.CONVERSATION, "symptom", QUESTION, SymptomReply)
+
+    await with_clouds(load, azure, backup, work)
+
+    assert dict(report.use.answered) == {LUNA_TOO: 1}
+
+
 async def test_opening_models_critics_first_model_stops_in_time_for_its_backup(
     load: Load, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -207,7 +244,7 @@ async def test_opening_models_critics_first_model_stops_in_time_for_its_backup(
     monkeypatch.setenv("DESK_MODELS__ROLES__CRITIC__DEADLINE_SECONDS", "1.8")
     monkeypatch.setenv("DESK_MODELS__ROLES__CRITIC__FALLBACK_RESERVE_SECONDS", "1.2")
     azure = in_turn(AZURE_UP, AZURE_UP, AZURE_UP, stall)
-    backup = as_json(200, bedrock_says(json.dumps(ANSWER)))
+    backup = as_json(200, azure_says(json.dumps(ANSWER)))
     report = new_report()
 
     def slow_backup(request: BaseHTTPRequestHandler) -> None:
@@ -220,7 +257,7 @@ async def test_opening_models_critics_first_model_stops_in_time_for_its_backup(
 
     await with_clouds(load, azure, in_turn(*[BEDROCK_UP] * 3, slow_backup), work)
 
-    assert dict(report.use.answered) == {OPUS: 1}
+    assert dict(report.use.answered) == {SOL_TOO: 1}
 
 
 FIRST, BACKUP = 0, 1  # their places in the role's list
@@ -228,7 +265,7 @@ FIRST, BACKUP = 0, 1  # their places in the role's list
 
 def backup_answers() -> Behaviour:
     """The check first, and then every question."""
-    return in_turn(BEDROCK_UP, as_json(200, bedrock_says(json.dumps(ANSWER))))
+    return in_turn(BEDROCK_UP, as_json(200, azure_says(json.dumps(ANSWER))))
 
 
 async def ask_one(
@@ -254,7 +291,7 @@ async def test_opening_one_model_asks_only_that_one(load: Load, tmp_path: Path) 
         lambda settings: ask_one(settings, report, tmp_path),
     )
 
-    assert (dict(report.use.answered), azure.paths) == ({HAIKU: 1}, [])
+    assert (dict(report.use.answered), azure.paths) == ({LUNA_TOO: 1}, [])
 
 
 async def test_opening_one_model_does_not_ask_for_what_is_recorded(
@@ -287,8 +324,8 @@ async def test_opening_one_model_keeps_an_answer_too_slow_for_a_call(
     load: Load, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DESK_MODELS__ROLES__CONVERSATION__DEADLINE_SECONDS", "1.2")
-    monkeypatch.setenv("DESK_MODELS__ROLES__CONVERSATION__FALLBACK_RESERVE_SECONDS", "0.6")
-    answer = as_json(200, bedrock_says(json.dumps(ANSWER)))
+    monkeypatch.setenv("DESK_MODELS__ROLES__CONVERSATION__NEXT_MODEL_AFTER_SECONDS", "0.6")
+    answer = as_json(200, azure_says(json.dumps(ANSWER)))
 
     def slow(request: BaseHTTPRequestHandler) -> None:
         time.sleep(1.3)
@@ -307,7 +344,7 @@ async def test_opening_one_model_keeps_an_answer_too_slow_for_a_call(
 async def test_opening_one_model_that_does_not_answer_stops_before_the_first_question(
     load: Load, tmp_path: Path
 ) -> None:
-    with pytest.raises(ModelsNotReady, match=HAIKU):
+    with pytest.raises(ModelsNotReady, match=LUNA_TOO):
         await with_clouds(
             load,
             AZURE_UP,

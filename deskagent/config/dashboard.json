@@ -17,6 +17,21 @@
       "output": 10.0,
       "source": "https://prices.azure.com/api/retail/prices, global standard"
     },
+    "bedrock.us.openai.gpt-6-luna": {
+      "input": 0.1,
+      "output": 0.5,
+      "source": "not checked: taken to cost the same as on Azure"
+    },
+    "bedrock.us.openai.gpt-6.1-terra": {
+      "input": 1.0,
+      "output": 5.0,
+      "source": "not checked: taken to cost the same as on Azure"
+    },
+    "bedrock.us.openai.gpt-6.2-sol": {
+      "input": 2.0,
+      "output": 10.0,
+      "source": "not checked: taken to cost the same as on Azure"
+    },
     "bedrock.anthropic.claude-haiku-5-5": {
       "input": 0.11,
       "output": 0.55,

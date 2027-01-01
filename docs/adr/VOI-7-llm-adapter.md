@@ -14,6 +14,8 @@
 | Triage | gpt-6.1-terra | Claude Sonnet 5.5 |
 | Critic | gpt-6.2-sol | Claude Opus 5.5 |
 
+  **Changed 2026-12-31, as an experiment:** the backups are the same OpenAI models on Bedrock, and for two roles the backup starts beside a slow first model. See [OpenAI backups on Bedrock](openai-backup-on-bedrock.md).
+
 - **Everything sent to a model is screened once, before any provider.** Only the secret value is hidden, and the words around it stay, so a symptom in an incident survives. When a suspected secret cannot be isolated safely, no provider is contacted and the agent takes its "no model" path. The strict filter for caller speech is unchanged.
 - **Instructions and data never mix.** The system message is the prompt file, word for word. The user message is the screened data as JSON. This holds for every provider. It lowers the risk of prompt injection and does not remove it: authority checks, reply validation and the guard gateway stay as they are.
 - **Prompts are versioned and never edited.** `prompts.lock` names the version in use and pins the hash of every version kept. The loader refuses to start on a changed file, and on a blank such as `{text}` in a prompt in use. `symptom`, `same_symptom` and `compromise` move to version 2.

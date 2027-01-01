@@ -52,11 +52,14 @@ def test_shipped_config_gives_the_critics_backup_half_of_its_time() -> None:
     assert critic.fallback_reserve_seconds == critic.deadline_seconds / 2
 
 
-def test_shipped_config_gives_the_first_conversation_model_its_measured_time() -> None:
-    """95% of 353 recorded openings were answered within 5 seconds (docs/components/llm.md)."""
-    conversation = load_settings(mode=Mode.OFFLINE, service_url=URL).models.roles.conversation
+@pytest.mark.parametrize(("role", "seconds"), [("conversation", 3), ("triage", 2)])
+def test_shipped_config_starts_the_backup_while_a_slow_model_is_still_going(
+    role: str, seconds: float
+) -> None:
+    """Measured on 710 openings and 1,386 Triage requests (docs/components/llm.md)."""
+    roles = load_settings(mode=Mode.OFFLINE, service_url=URL).models.roles
 
-    assert conversation.seconds_for(0) == 5
+    assert roles.of(ModelRole(role)).next_model_after_seconds == seconds
 
 
 def test_shipped_config_gives_the_first_critic_its_measured_time() -> None:

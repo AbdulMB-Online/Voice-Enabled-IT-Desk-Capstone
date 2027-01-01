@@ -10,6 +10,7 @@ from pydantic import SecretStr
 
 from deskagent.adapters.llm.azure_openai import AzureProvider, azure_client
 from deskagent.adapters.llm.bedrock import BedrockProvider, bedrock_client
+from deskagent.adapters.llm.bedrock_openai import BedrockOpenAIProvider, bedrock_openai_client
 from deskagent.adapters.llm.provider import ModelProvider
 from deskagent.settings import BedrockSettings, BedrockSignIn
 from support.broken_service import Behaviour, reply
@@ -83,7 +84,15 @@ async def bedrock_at(url: str) -> AsyncIterator[ModelProvider]:
         yield BedrockProvider(client, "anthropic.claude-haiku-5-5")
 
 
+@asynccontextmanager
+async def bedrock_openai_at(url: str, **changes: Any) -> AsyncIterator[ModelProvider]:
+    async with httpx2.AsyncClient() as http:
+        client = bedrock_openai_client(http, bedrock_settings(url, **changes), unattended=False)
+        yield BedrockOpenAIProvider(client, "us.openai.gpt-small")
+
+
 CLOUDS: dict[str, tuple[Callable[..., Any], Callable[..., dict[str, Any]]]] = {
     "azure": (azure_at, azure_says),
     "bedrock": (bedrock_at, bedrock_says),
+    "bedrock_openai": (bedrock_openai_at, azure_says),  # both answer in OpenAI's format
 }

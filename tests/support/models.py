@@ -1,5 +1,6 @@
 """Models for tests: a provider that does what it is told, and everything around it."""
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -55,12 +56,17 @@ class ScriptedProvider:
         self._timer = timer
         self._left = list(outcomes)
         self.asked: list[tuple[ModelRequest, float]] = []
+        self.stopped = 0  # how often it was cut off before it had answered
 
     async def ask(self, request: ModelRequest, seconds: float) -> ModelAnswer:
         self.asked.append((request, seconds))
         outcome = self._left.pop(0)
         while isinstance(outcome, float):
-            self._timer.advance(outcome)
+            try:
+                await self._timer.take(outcome)
+            except asyncio.CancelledError:
+                self.stopped += 1
+                raise
             outcome = self._left.pop(0)
         if isinstance(outcome, Exception):
             raise outcome
@@ -80,6 +86,7 @@ class Bench:
     first: Sequence[str | Exception | float] = (YES,)
     second: Sequence[str | Exception | float] = (YES,)
     attempts: int = 2
+    next_after: float | None = None  # None: the second is asked only once the first has failed
     recorder: Recorder | None = None
     timer: ManualTimer = field(default_factory=ManualTimer)
     heard: Heard = field(default_factory=Heard)
@@ -104,6 +111,7 @@ class Bench:
             reserve_seconds=2,
             shortest_try_seconds=0.5,
             attempts=self.attempts,
+            next_after_seconds=self.next_after,
             max_output_tokens=2000,
         )
         self.llm = FallbackLLM(
