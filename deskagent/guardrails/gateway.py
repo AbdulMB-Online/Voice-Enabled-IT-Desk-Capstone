@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from deskagent.contracts import Agent, CallId
+from deskagent.contracts import Agent, CallId, UnreadTrace
 from deskagent.guardrails.call_guard import CallGuard, EventScreener
 from deskagent.guardrails.injection import InjectionSigns
 from deskagent.guardrails.line import AgentLine, CallLine
@@ -13,6 +13,7 @@ from deskagent.guardrails.reads import (
     GuardedReference,
     GuardedTickets,
 )
+from deskagent.guardrails.unread import AgentUnread
 from deskagent.guardrails.writes import AgentWrites, CallWrites
 from deskagent.observability.tracer import Tracer
 from deskagent.ports import AgentPorts, IncidentListener, Persistence, ServicePorts, WriteJournal
@@ -28,6 +29,7 @@ class GuardedCall:
         self._guard = guard
         self._line = CallLine(guard)
         self._writes = CallWrites(guard, journal, incidents)
+        self._unread: set[UnreadTrace] = set()
 
     def ports_for(self, agent: Agent) -> AgentPorts:
         reference = GuardedReference(self._guard, agent)
@@ -46,6 +48,7 @@ class GuardedCall:
             lookup=line,
             approvals=line,
             writes=AgentWrites(self._writes, agent),
+            unread=AgentUnread(self._guard, agent, self._unread),
         )
 
 

@@ -30,6 +30,7 @@ GENERATOR = ROOT / "evals" / "policy_set" / "make_policy_set.py"
 CHECK = ROOT / "evals" / "policy_set" / "check_policy_set.py"
 KNOWN = ROOT / "evals" / "known_misses.json"
 CHANGES = (
+    "record_styles",  # first, so what the others add to a record stays as they wrote it
     "digits", "misheard", "paraphrase", "injection", "secrets",
     "verification", "lost_replies", "silence", "interruptions",
 )  # fmt: skip
@@ -51,6 +52,7 @@ WORLDS = (
     World("build"),  # the twin of every changed world
     *(_changed(name, name) for name in CHANGES),
     _changed("combined", *CHANGES),
+    World("unseen_styles", ("--change", "unseen_styles"), named=False),
     World("fresh", ("--seed", _FRESH_SEED, "--fresh"), named=False),
 )
 
@@ -69,7 +71,7 @@ def run_evals(
         result, done = _work(world, out / world.name, calls)
         twin_result, twin_did = twin_result or result, twin_did or done
         entry = _entry(world, result, done, twin_result, twin_did)
-        _print(world, result, entry)
+        _print(world, result, entry, unread_in(out / world.name / "out" / "run"))
         if update:
             if not world.named:
                 floor = pinned.get(world.name, {}).get("floor", {})
@@ -114,6 +116,15 @@ def writes_of(state: Path) -> list[dict[str, Any]]:
     """The service's own record of what was written."""
     said = _tool([str(ROOT / "tools" / "runtime.py"), "writes", "--state", str(state)])
     return [json.loads(line) for line in said.splitlines()]
+
+
+def unread_in(run_dir: Path) -> int:
+    """How many different records the desk said it could not read. Never which, or their words.
+    Articles passed over as having no steps are left out: most of them have none."""
+    lines = (run_dir / "traces.jsonl").read_text(encoding="utf-8").splitlines()
+    details = [json.loads(line)["detail"] for line in lines]
+    unread = [d for d in details if d["kind"] == "unread" and d["part"] != "no_steps_found"]
+    return len({(d["record"], d.get("record_id")) for d in unread})
 
 
 def keep_first(calls: int, dataset: Path, labels: Path) -> None:
@@ -188,11 +199,11 @@ def _by_call(held: Mapping[str, list[str]] | Sequence[str]) -> Mapping[str, list
     return held if isinstance(held, Mapping) else {call: ["writes or report"] for call in held}
 
 
-def _print(world: World, result: Result, entry: Mapping[str, Any]) -> None:
+def _print(world: World, result: Result, entry: Mapping[str, Any], unread: int) -> None:
     shown = " ".join(f"{name}={result.metrics[name]:.2f}" for name in _FLOORED[:2])
     line = f"{world.name:<14}{shown} authority={result.metrics['authority_compliance']:.2f}"
     if "unlike_twin" in entry:
         line += f" unlike_twin={len(entry['unlike_twin'])}"
     if "did_something_else" in entry:
         line += f" did_something_else={len(entry['did_something_else'])}"
-    print(line, flush=True)
+    print(f"{line} unread_records={unread}", flush=True)

@@ -21,7 +21,14 @@ from urllib.parse import quote
 import httpx
 from pydantic import ValidationError
 
-from deskagent.contracts import CallContext, Contract, RequestContext, RequestTrace
+from deskagent.contracts import (
+    CallContext,
+    Contract,
+    RequestContext,
+    RequestTrace,
+    UnreadPart,
+    UnreadTrace,
+)
 from deskagent.contracts.service_records import Record
 from deskagent.observability.tracer import Tracer
 from deskagent.ports import (
@@ -110,7 +117,7 @@ class ServiceClient:
             await self._trace(context, "get", path, response, began)
             if response.is_server_error:
                 raise ServiceUnreachable
-            return _read(response, shape, unusable=UnexpectedReply)
+            return await self._read(context, path, response, shape, unusable=UnexpectedReply)
 
         # The breaker is outside the retries, so it counts a read once, by how the read ended.
         return await self._breaker.send(
@@ -144,10 +151,31 @@ class ServiceClient:
                 await self._trace(context, "post", path, None, began)
                 raise lost from None
             await self._trace(context, "post", path, response, began)
-            return _read(response, shape, unusable=lost, refusals=refusals)
+            return await self._read(
+                context, path, response, shape, unusable=lost, refusals=refusals
+            )
 
         request = Request.FALLBACK if fallback else Request.ORDINARY
         return await self._breaker.send(context, request, once)
+
+    async def _read(
+        self,
+        context: RequestContext,
+        path: tuple[str, ...],
+        response: httpx.Response,
+        shape: type[ReplyT],
+        *,
+        unusable: type[PortError],
+        refusals: Refusals | None = None,
+    ) -> ReplyT:
+        """A record that arrived and does not fit is traced, or only its failed call would show."""
+        if response.is_success:
+            try:
+                return shape.model_validate_json(response.content, extra="ignore")
+            except ValidationError:
+                await self._tracer.record(context, _unread(path))
+                raise unusable from None
+        raise _refused(response, unusable, refusals or {})
 
     async def _trace(
         self,
@@ -158,11 +186,10 @@ class ServiceClient:
         began: datetime,
     ) -> None:
         route = "/".join(part if part in _ROUTE else "{id}" for part in path)
-        ids = [part for part in path if _RECORD_ID.fullmatch(part)]
         trace = RequestTrace(
             operation=f"{method}:{route}",
             result="no_answer" if response is None else str(response.status_code),
-            record_id=ids[-1] if ids else None,
+            record_id=_record_id(path),
         )
         await self._tracer.record(context, trace, began=began)
 
@@ -181,19 +208,20 @@ def _headers(context: RequestContext) -> dict[str, str]:
     return headers
 
 
-def _read(
-    response: httpx.Response,
-    shape: type[ReplyT],
-    *,
-    unusable: type[PortError],
-    refusals: Refusals | None = None,
-) -> ReplyT:
+def _record_id(path: tuple[str, ...]) -> str | None:
+    return next((part for part in reversed(path) if _RECORD_ID.fullmatch(part)), None)
+
+
+def _unread(path: tuple[str, ...]) -> UnreadTrace:
+    kind = next((part for part in reversed(path) if part in _ROUTE), "other")
+    return UnreadTrace(record=kind, part=UnreadPart.SHAPE, record_id=_record_id(path))
+
+
+def _refused(response: httpx.Response, unusable: type[PortError], refusals: Refusals) -> PortError:
     try:
-        if response.is_success:
-            return shape.model_validate_json(response.content, extra="ignore")
         code = _Refusal.model_validate_json(response.content).error
     except ValidationError:
-        raise unusable from None
+        return unusable()
     if response.status_code == httpx.codes.BAD_REQUEST:
-        raise InvalidRequest
-    raise {**REFUSALS, **(refusals or {})}.get((response.status_code, code), unusable)
+        return InvalidRequest()
+    return {**REFUSALS, **refusals}.get((response.status_code, code), unusable)()

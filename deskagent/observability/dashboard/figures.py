@@ -20,6 +20,7 @@ from deskagent.contracts import (
     SubmissionEntry,
     TraceEvent,
     TurnTrace,
+    UnreadTrace,
 )
 from deskagent.observability.dashboard.config import Price
 from deskagent.observability.dashboard.records import RunRecords
@@ -95,6 +96,16 @@ class CallRow:
     violations: tuple[str, ...] | None
 
 
+@dataclass(frozen=True)
+class Unread:
+    """One part of one kind of record that the desk could not read, and how often."""
+
+    record: str
+    part: str
+    records: int  # different ones, as far as their IDs are known
+    calls: int
+
+
 def finished(run: RunRecords) -> tuple[SubmissionEntry, ...]:
     return tuple(call.entry for call in run.calls if call.entry is not None)
 
@@ -158,6 +169,18 @@ def injections(events: Iterable[TraceEvent]) -> Mapping[str, int]:
 
 def _guards(events: Iterable[TraceEvent]) -> Iterator[GuardTrace]:
     return (event.detail for event in events if isinstance(event.detail, GuardTrace))
+
+
+def unread(events: Iterable[TraceEvent]) -> tuple[Unread, ...]:
+    """What arrived from the service and could not be read, the part met on most calls first."""
+    records, calls = defaultdict(set), defaultdict(set)
+    for event in events:
+        if isinstance(event.detail, UnreadTrace):
+            kind = (event.detail.record, event.detail.part.value)
+            records[kind].add(event.detail.record_id)
+            calls[kind].add(event.call_id)
+    found = (Unread(*kind, len(records[kind]), len(calls[kind])) for kind in records)
+    return tuple(sorted(found, key=lambda each: (-each.calls, each.record, each.part)))
 
 
 def spread(times: Iterable[int]) -> Spread | None:

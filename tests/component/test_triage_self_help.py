@@ -10,6 +10,7 @@ import pytest
 from support.book import real_book
 from support.loader import load_world
 from support.triage import CONFIG
+from support.unread import KeptUnread
 from support.world import ANA, BEN, small_dataset
 
 from deskagent.adapters.fake import FakeDesk, fake_ports
@@ -159,6 +160,7 @@ def triage_on(data: dict[str, Any], llm: LLMPort | None = None) -> Triage:
             ports.incidents,
             ports.knowledge,
             llm or SaveFailure(),
+            KeptUnread(),
         ),
         CONFIG,
     )
@@ -426,6 +428,7 @@ async def decide_twice(llm: Counted, *, then_down: bool = False) -> Decision:
             ports.incidents,
             ports.knowledge,
             llm,
+            KeptUnread(),
         ),
         CONFIG,
     )

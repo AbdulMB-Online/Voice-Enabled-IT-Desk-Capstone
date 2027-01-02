@@ -1,0 +1,61 @@
+{
+ "articles": [
+  {
+   "title": "{service}: {what}",
+   "condition": "Applies to: laptops still on the {image} build.",
+   "condition_with_models": "Applies to: laptops still on the {image} build, models {models} only.",
+   "text": "# {title}\n\n{condition}\n\n{steps}\n",
+   "step": "{n}. {step}",
+   "between_steps": "\n"
+  },
+  {
+   "title": "{what} in {service}",
+   "condition": "Applies to: laptops already moved to the {image} build.",
+   "condition_with_models": "Applies to: laptops already moved to the {image} build, models {models} only.",
+   "text": "{condition}\n{steps}\n\nAsk the caller to try the same task again.",
+   "step": "{n}. {step}",
+   "between_steps": "\n"
+  },
+  {
+   "title": "{service} help",
+   "condition": "Applies to: all laptops on the {image} image.",
+   "condition_with_models": "Applies to: all laptops on the {image} image, models {models}.",
+   "text": "{condition}\nSymptom: {what}. {detail}\n{steps}\n",
+   "step": "{n}. {step}",
+   "between_steps": "\n"
+  },
+  {
+   "title": "{service}: {what}",
+   "condition": "APPLIES TO: laptops already on the {image} image.",
+   "condition_with_models": "APPLIES TO: laptops already on the {image} image, models {models} only.",
+   "text": "{title}\n\n{condition}\n\nSteps:\n{steps}\nThen ask the caller to repeat the task that failed.",
+   "step": "{n}. {step}",
+   "between_steps": "\n"
+  }
+ ],
+ "explainers": [
+  {
+   "title": "Who can use {service}",
+   "text": "# Who can use {service}\n\nEverybody with an account. Ask your manager if you do not have one.\n"
+  },
+  {
+   "title": "Planned maintenance for {service}",
+   "text": "{service} is looked after on Sunday mornings.\n\n- It may be slow.\n- Nothing is lost.\n"
+  },
+  {
+   "title": "{service}: where it came from",
+   "text": "This page explains why {service} replaced the older tool. It is not a guide to fixing it."
+  }
+ ],
+ "owner_removed": [
+  "Removed by workspace owner, no longer on the project",
+  "Owner removed this member at the yearly check",
+  "Access ended by the workspace owner when the contract finished"
+ ],
+ "not_owner_removed": [
+  "Removed by a nightly cleanup job",
+  "Dropped during a directory resync",
+  "Taken off the list without a decision by the owner"
+ ],
+ "update_times": ["%H:%M", "%Y-%m-%dT%H:%M"]
+}

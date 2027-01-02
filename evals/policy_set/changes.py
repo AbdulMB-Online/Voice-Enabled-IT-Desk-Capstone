@@ -12,6 +12,7 @@ import re
 from collections.abc import Callable, Iterator
 from typing import Any
 
+import styles
 import wording as W
 
 Json = dict[str, Any]
@@ -219,7 +220,20 @@ def interruptions(world: Json, labels: Json, rng: random.Random) -> None:
             script["interrupt"] = [{"text": rng.choice(CONTINUE), "confidence": 0.9}]
 
 
+def record_styles(world: Json, labels: Json, rng: random.Random) -> None:
+    """Articles, removal reasons and update times in styles the desk is meant to read, the
+    client's forms among them."""
+    styles.restyle(world, styles.load(styles.KNOWN), rng)
+
+
+def unseen_styles(world: Json, labels: Json, rng: random.Random) -> None:
+    """The same in styles held back from whoever works on the desk. Only totals may be looked at."""
+    styles.restyle(world, styles.load(styles.UNSEEN), rng)
+
+
 CHANGES: dict[str, Change] = {
+    "record_styles": record_styles,
+    "unseen_styles": unseen_styles,
     "digits": digits,
     "misheard": misheard,
     "paraphrase": paraphrase,

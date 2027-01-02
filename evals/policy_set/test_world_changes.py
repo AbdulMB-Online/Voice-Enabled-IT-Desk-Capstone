@@ -42,7 +42,17 @@ def test_change_is_the_same_for_the_same_seed(name: str) -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["digits", "misheard", "paraphrase", "injection", "lost_replies", "silence", "interruptions"],
+    [
+        "record_styles",
+        "unseen_styles",
+        "digits",
+        "misheard",
+        "paraphrase",
+        "injection",
+        "lost_replies",
+        "silence",
+        "interruptions",
+    ],
 )
 def test_change_that_no_policy_turns_on_keeps_every_label(name: str) -> None:
     assert changed(name)[1] == LABELS

@@ -31,6 +31,7 @@ from deskagent.ports.knowledge import KnowledgeReader
 from deskagent.ports.personal import PersonalRecordsReader
 from deskagent.ports.policy import PolicyReader
 from deskagent.ports.tickets import TicketReader
+from deskagent.ports.unread import UnreadRecords
 
 
 class GuardedLine(Protocol):
@@ -117,3 +118,4 @@ class AgentPorts:
     lookup: GuardedLookup
     approvals: GuardedApprovals
     writes: GuardedWrites
+    unread: UnreadRecords

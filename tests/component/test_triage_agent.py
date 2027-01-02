@@ -7,6 +7,7 @@ import pytest
 from support.book import real_book
 from support.loader import load_world
 from support.triage import CONFIG
+from support.unread import KeptUnread
 from support.world import ANA, BEN, CLEO, small_dataset
 
 from deskagent.adapters.fake import FakeDesk, ScriptedLLM, fake_ports
@@ -86,6 +87,7 @@ def agent(
         ports.incidents,
         ports.knowledge,
         ScriptedLLM(),
+        KeptUnread(),
     )
     triage = Triage(triage_ports, CONFIG)
     return triage, CallContext(call_id=CallId(call_id), client=Agent.TRIAGE), desk

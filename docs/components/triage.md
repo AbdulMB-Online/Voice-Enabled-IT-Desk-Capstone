@@ -78,7 +78,7 @@ A fault on a named workspace the caller never held, or that its owner removed, i
 
 1. **An open incident ticket** of the caller's for the workspace they named, or else the service, gets a note. Two or more hand off, and so does any other open ticket of any type on the same workspace or service, because the Critic would refuse the note. A named workspace with a ticket only on its service hands off, because the Critic would refuse both a note and a second ticket.
 2. **The laptop.** The only one on record, or else the one the caller identifies. Triage asks `NeedMore(DEVICE)` and matches `unresolved` words against their own devices. A reply counts only when every word besides the laptop's name is known to be harmless or a fault. "Using", "on" and "this is" must come right before the name, so "I am using this one" settles nothing. Still unclear hands off.
-3. **The article.** Current ones for the service that have a numbered step and whose condition line the laptop meets (`domain/triage/articles.py`), then the symptom, compared as for incidents. An article is known by its title, and by its `Symptom:` line when it has one. Its steps are the lines after `Steps:`, or else its first run of numbered lines ([VOI-23](../adr/VOI-23-the-services-own-formats.md)). That includes asking for the symptom again when the caller's words are too thin to compare.
+3. **The article.** Current ones for the service that have steps or a condition line, and whose condition line the laptop meets (`domain/triage/articles.py`), then the symptom, compared as for incidents. An article is known by its title, and by its `Symptom:` line when it has one. Its steps are the lines after `Steps:`, or else its first run of numbered lines ([VOI-23](../adr/VOI-23-the-services-own-formats.md)). That includes asking for the symptom again when the caller's words are too thin to compare.
 4. **One step at a time,** as `NeedMore` with a `StepWanted`. `decide` takes the answers in `tried`, where the last one for a step counts.
 
 | What happened | Decision |
@@ -87,7 +87,7 @@ A fault on a named workspace the caller never held, or that its owner removed, i
 | Every step failed, or no article fits | `route_specialist`: an open ticket for the service's group |
 | A step the caller could not or would not do | The same, with no more steps |
 | No answer to a step | A handoff with `NO_RESPONSE` |
-| Two articles fit, or a symptom or condition line cannot be read | A handoff with `CANNOT_DECIDE` |
+| Two articles fit, or a symptom, a condition line or the steps of the one that fits cannot be read | A handoff with `CANNOT_DECIDE` |
 | The model failed | A handoff with `DEPENDENCY_DOWN` |
 
 Conversation gives the step and hears how it went ([conversation.md](conversation.md)).

@@ -25,6 +25,7 @@ class Summary:
     violations: Mapping[str, int] | None
     blocked: Mapping[str, int]
     injections: Mapping[str, int]
+    unread: tuple[figures.Unread, ...]
     turn_times: figures.Spread | None
     reply_times: figures.Spread | None
     cost: figures.Cost | None
@@ -50,6 +51,7 @@ def summarise(run: RunRecords, config: DashboardConfig) -> Summary:
         violations=figures.violations(run),
         blocked=figures.blocked(run.events),
         injections=figures.injections(run.events),
+        unread=figures.unread(run.events),
         turn_times=figures.turn_times(run),
         reply_times=figures.reply_times(run),
         cost=figures.cost(run.events, config.prices),

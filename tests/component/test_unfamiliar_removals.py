@@ -10,6 +10,7 @@ from component.test_triage_agent import STARTED, facts
 from support.book import real_book
 from support.loader import load_world
 from support.triage import CONFIG
+from support.unread import KeptUnread
 from support.world import ANA, small_dataset
 
 from deskagent.adapters.fake import FakeDesk, ScriptedLLM, fake_ports
@@ -54,6 +55,7 @@ def triage_with(llm: LLMPort, reason: str | None = REASON) -> Triage:
             ports.incidents,
             ports.knowledge,
             llm,
+            KeptUnread(),
         ),
         CONFIG,
     )

@@ -8,6 +8,7 @@ from datetime import datetime
 import pytest
 from support.book import real_book
 from support.loader import load_world
+from support.unread import KeptUnread
 from support.world import small_dataset
 
 from deskagent.adapters.fake import FakeDesk, ScriptedLLM, fake_ports
@@ -72,6 +73,7 @@ def triage(llm: ScriptedLLM) -> tuple[Triage, FakeDesk]:
             ports.incidents,
             ports.knowledge,
             llm,
+            KeptUnread(),
         ),
         load_triage_config(),
     )

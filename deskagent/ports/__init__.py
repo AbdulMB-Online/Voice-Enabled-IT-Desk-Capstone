@@ -97,6 +97,7 @@ from deskagent.ports.tickets import (
 )
 from deskagent.ports.traces import ModelText, ModelTexts, TraceMirror, TraceReader, TraceSink
 from deskagent.ports.unconfirmed import Delivery, UnconfirmedHandoff, UnconfirmedHandoffs
+from deskagent.ports.unread import UnreadRecords
 from deskagent.ports.voice import Heard, SpeechSwitched, VoiceLine
 
 __all__ = [
@@ -191,6 +192,7 @@ __all__ = [
     "UnconfirmedHandoff",
     "UnconfirmedHandoffs",
     "UnexpectedReply",
+    "UnreadRecords",
     "VerificationOutcomeUnknown",
     "VoiceLine",
     "WriteAnswerLost",

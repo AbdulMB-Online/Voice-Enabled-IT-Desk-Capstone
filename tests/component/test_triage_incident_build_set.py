@@ -12,6 +12,7 @@ from support.incident_facts import IN_SCOPE, AnswerKey, facts
 from support.loader import load_build_set
 from support.resilience import no_wait
 from support.triage_facts import DATASET, LABELS
+from support.unread import KeptUnread
 
 from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import FixedClock
@@ -66,6 +67,7 @@ async def decide(call_id: str, *, unlisted: bool = False) -> tuple[Decision, Fak
             ports.incidents,
             ports.knowledge,
             AnswerKey(script["truth"]["needs"][0]["symptom"], unlisted=unlisted),
+            KeptUnread(),
         ),
         load_triage_config(),
     )

@@ -22,6 +22,7 @@ Exit codes: 0 when the page was made or the watch was stopped, 2 when the folder
 | How calls ended, who took over, checking who the caller is | `calls/` |
 | Violations | The checker's report. Without one, "not measured" |
 | Stopped by our guards, attempts to give the desk orders | `guard` traces |
+| Records the desk could not read | `unread` traces: the kind of record, the part, how many and on how many calls. Look here first when a run hands off more than it should |
 | Cost | Tokens in `model` traces, and the prices in the config file. "At most" when more than one model used tokens, "at least" when a request timed out, "about" when both did. Speech is not included |
 | Speed | Simulated calls: from what the caller says to the desk's next turn. The first turn counts from the start of the call, which brings the caller's opening. Live calls: the reply time |
 | Models, models passed over | `model` traces. The bar splits each role's requests into first choice, a backup and no answer |

@@ -333,3 +333,21 @@ def test_rows_time_leaves_out_a_model_asked_after_the_call_was_over(over: TraceE
     events = (request("post:calls/{id}/start", 0), over, after)
 
     assert figures.rows(run(call(), *events), PRICES)[0].seconds == 1.1
+
+
+def unread(part: str, ref: str, name: str) -> TraceEvent:
+    return event({"kind": "unread", "record": "kb", "part": part, "record_id": ref}, name=name)
+
+
+def test_unread_counts_different_records_and_calls_with_the_commonest_first() -> None:
+    held = run(
+        unread("steps", "KB-1", "CALL-1"),
+        unread("conditions", "KB-1", "CALL-1"),
+        unread("conditions", "KB-1", "CALL-2"),
+        unread("conditions", "KB-2", "CALL-2"),
+    )
+
+    assert figures.unread(held.events) == (
+        figures.Unread("kb", "conditions", records=2, calls=2),
+        figures.Unread("kb", "steps", records=1, calls=1),
+    )
