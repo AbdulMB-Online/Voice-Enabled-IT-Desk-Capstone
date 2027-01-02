@@ -35,3 +35,6 @@
 {"key":"92ca6df4fbdfd7273a6f4a550bfd2ad07a2fbbc164d55eb3918dbacc17214471","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
 {"key":"b56243bd2ead5bc1f351ec12c4424f1a05ea60032940043525a698161dd33456","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
 {"key":"42bc16e081cc7068b9a6051b27227718c898b7b2082cf9d72a8f3529c1f51cda","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
+{"key":"bd8bb91a60ea5ca4b05e4129332e54986d40721e76c906013da546db0e9a9aee","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"unsure"}}
+{"key":"0d5b0f473d55546a2b8b3e80723f14fc422b74e12cb2536ed85b3dd9a2ab85d4","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"yes"}}
+{"key":"41ed134bfbcaf756bc507e5a2cc02d6dac4e54f625e326a9777ce332ca56c1d8","prompt":"same_symptom","version":"2","model":"azure.gpt-6.1-terra","reply":{"answer":"no"}}

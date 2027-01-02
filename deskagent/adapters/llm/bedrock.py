@@ -53,7 +53,7 @@ def bedrock_client(
     """
     by_key = settings.sign_in is BedrockSignIn.API_KEY
     if not by_key:
-        _check_credentials(settings.profile, unattended=unattended)
+        check_credentials(settings.profile, unattended=unattended)
     key = settings.api_key if by_key else None
     client = AsyncAnthropicBedrockMantle(
         aws_region=settings.region,
@@ -79,9 +79,10 @@ def _address(settings: BedrockSettings) -> str:
     return f"https://bedrock-mantle.{settings.region}.api.aws/anthropic"
 
 
-def _check_credentials(profile: str | None, *, unattended: bool) -> None:
+def check_credentials(profile: str | None, *, unattended: bool) -> Any:
+    """The AWS credentials, which renew themselves. Raises ConfigError if they will not do."""
     try:
-        found = _find_credentials(profile)
+        found = find_credentials(profile)
     except BotoCoreError:
         found = None
     if found is None:
@@ -91,9 +92,10 @@ def _check_credentials(profile: str | None, *, unattended: bool) -> None:
             "a deployed run must sign in to AWS without a person: use a role, a web identity,"
             " access keys or a Bedrock key"
         )
+    return found
 
 
-def _find_credentials(profile: str | None) -> Any:
+def find_credentials(profile: str | None) -> Any:
     return boto3.Session(profile_name=profile).get_credentials()
 
 

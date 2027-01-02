@@ -1,13 +1,15 @@
 # Models: fallback, prompts and recordings
 
-Every request to a model goes through `LLMPort`. Code: `deskagent/adapters/llm/`. Why it works this way: [VOI-7](../adr/VOI-7-llm-adapter.md). **The model order is Proposed** until live runs and our evals confirm it.
+Every request to a model goes through `LLMPort`. Code: `deskagent/adapters/llm/`. Why it works this way: [VOI-7](../adr/VOI-7-llm-adapter.md). **The backups and their early start are an experiment:** [OpenAI backups on Bedrock](../adr/openai-backup-on-bedrock.md).
 
-| Role | First, on Azure OpenAI | Backup, on Amazon Bedrock | Time for both | Kept for the backup |
+| Role | First, on Azure OpenAI | Backup, on Amazon Bedrock | Time for both | The backup starts |
 |---|---|---|---|---|
-| `conversation` | gpt-6-luna | Claude Haiku 5.5 | 6.5 s | 1.5 s |
-| `triage` | gpt-6.1-terra | Claude Sonnet 5.5 | 6 s | 2.5 s |
-| `critic` | gpt-6.2-sol | Claude Opus 5.5 | 10 s | 5 s |
-| `summary` | gpt-6-luna | Claude Haiku 5.5 | 6 s | 2 s |
+| `conversation` | gpt-6.1-terra | gpt-6.1-terra | 6.5 s | after 3 s, beside the first |
+| `triage` | gpt-6.1-terra | gpt-6.1-terra | 6 s | after 2 s, beside the first |
+| `critic` | gpt-6.2-sol | gpt-6.2-sol | 10 s | when the first fails, or is stopped after 5 s |
+| `summary` | gpt-6-luna | gpt-6-luna | 6 s | when the first fails, or is stopped after 4 s |
+
+A backup also starts as soon as the first model fails.
 
 ## Using it from an agent
 
@@ -30,8 +32,10 @@ reply = await llm.complete(context, ModelRole.TRIAGE, "symptom", question, Sympt
 ## What happens to a request
 
 1. Every text in the question is screened (`guardrails/model_input.py`). A secret becomes `[withheld]` and the words around it stay. A quoted value is hidden whatever its words are. When the text says a secret is given but not where it ends, as in "falcon is my password", nothing is sent.
-2. The role's models are asked in order. The first must stop early enough to leave the role's `fallback_reserve_seconds` for the next. When the first fails sooner, the backup gets all the time left.
-3. The first reply that fits the contract is the answer, whatever it says. A Critic's no is final.
+2. The role's models are asked in order, in one of two ways:
+   - **In turn.** The first must stop early enough to leave the role's `fallback_reserve_seconds` for the next. When the first fails sooner, the backup gets all the time left.
+   - **Overlapping,** when the role sets `next_model_after_seconds`. The backup starts that long after a slow model, which keeps going, and each has until the deadline. The one still going when the other answers is stopped. The reserve is not used.
+3. The first reply that fits the contract is the answer, whatever it says. A Critic's no is final. The Critic may not overlap, because a quick yes from one model could overtake a slower no from the other. The app refuses to start with that setting.
 
 | What went wrong | Same model again? | Next model? |
 |---|---|---|
@@ -41,9 +45,11 @@ reply = await llm.complete(context, ModelRole.TRIAGE, "symptom", question, Sympt
 | Wrong key, unknown model or a rejected request | No | Yes, and an error is logged |
 | Stopped by a safety policy | No | No |
 
-A breaker for each model counts only the first row. A model that is resting, or whose breaker is open, is passed over at once. Roles that share a model share both.
+In an overlap, a safety policy that stops either model ends the request for both.
 
-The trace names the model that answered and why each earlier one did not: `skipped=[azure.gpt-6-luna: timed_out]`. The log has the same in one line.
+A breaker for each model counts only the first row. It does not count a model that was overtaken, because that model may only have been slow. A model that is resting, or whose breaker is open, is passed over at once. Roles that share a model share both.
+
+The trace names the model that answered and why each earlier one did not: `skipped=[azure.gpt-6-luna: timed_out]`, or `overtaken` if it was still going. The log has the same in one line.
 
 ## Prompts
 
@@ -67,6 +73,8 @@ Set these for `live` or `deployed`. Offline needs none. The app does not read a 
 | `DESK_BEDROCK__SIGN_IN` | `api_key` or `aws_credentials`. `live` uses `aws_credentials` unless you set this |
 | `DESK_BEDROCK__API_KEY` | For `api_key`. A short-term key lasts 12 hours at most, so make it just before a run |
 | `DESK_BEDROCK__PROFILE`, `DESK_BEDROCK__REGION` | For `aws_credentials`, the AWS profile. The region is us-east-2 |
+
+An OpenAI model on Bedrock takes a key, not AWS credentials. With `aws_credentials` the app makes one for each request, good for 15 minutes, so nothing is renewed during a run. The AWS sign-in itself still runs out: `aws sso login --profile NAME`. Claude models on Bedrock also work, for an AWS account that may use them. Ours may not.
 
 With `aws_credentials`, unset `AWS_BEARER_TOKEN_BEDROCK` and `ANTHROPIC_AWS_API_KEY`, or the app stops. A deployed run refuses AWS single sign-on and assumed roles, because they may need a person.
 
@@ -125,10 +133,13 @@ Then set `DESK_MODELS__ROLES__CRITIC__DEADLINE_SECONDS` and `..._FALLBACK_RESERV
 
 ## Limits
 
-- The first model of Conversation, Triage and the Critic has answered real questions, on Azure. Summary has not, and Bedrock has not been tried.
-- **The first Conversation model is slow.** Of 353 timed openings, sent four at a time, half were answered within 3 seconds, 84% within 4 and 95% within 5. It now gets 5 seconds, so a caller can wait up to 6.5 when it fails and the backup is asked.
-- **The first Critic model needs up to 5 seconds.** Of 348 timed reviews, sent four at a time, 94% were answered within 3 seconds and all within 5. With 3 seconds, 4 of the 22 reviews in the first live sample got no answer.
-- The Triage and Summary limits are first guesses. So is all the time kept for backups: Bedrock has not been timed.
+- Conversation, Triage and the Critic have answered real questions on both clouds. Summary has not.
+- **While Azure accepts requests but never answers, every overlapping request waits for the backup's start.** The breaker does not count an overtaken model, so it never opens. In the 40-call sample, half of the Conversation answers then took over 4.6 seconds, against 2.2 normally, with gpt-6-luna in that role. All were answered.
+- **The first Conversation model needs up to 3.5 seconds.** Of 483 timed requests in the full live run of 2027-01-02, half were answered within 1.5 seconds and 95% within 2.4. The backup starts after 3, and has not been tried in this role ([A larger model for Conversation](../adr/terra-reads-callers.md)).
+- **The first Critic model needs up to 5 seconds.** Of 348 timed reviews, sent four at a time, 94% were answered within 3 seconds and all within 5.
+- **The same model on both clouds makes the same kinds of mistake.** The backup covers an outage or a slow answer, not a wrong one.
+- What an overtaken request cost is not in the trace, so the dashboard's cost is a little low.
+- The Summary limits are first guesses.
 - An unusual way of writing a secret into an incident can pass the screen, such as "password is correct horse", where an ordinary word follows "is" with no quotes. So can one split between two fields. This is accepted ([VOI-7](../adr/VOI-7-llm-adapter.md)): do not add a pattern for each new wording.
 - The check at startup shows that a key works now, not that it will last the run.
 - After `--recover`, `models.json` counts only the recovered part.

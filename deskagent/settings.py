@@ -188,9 +188,14 @@ class RoleSettings(Section):
     attempts: PositiveInt  # for each model, the first one included
     max_output_tokens: PositiveInt
     models: Annotated[tuple[ModelChoice, ...], Field(min_length=2)]  # one and a fallback
+    # Starts the next model this long after a slow one, which keeps going. Nothing is then kept
+    # back: every model has until the deadline. Without it, the next one waits for a failure.
+    next_model_after_seconds: PositiveFloat | None = None
 
     def seconds_for(self, place: int) -> float:
         """How long the model in this place may take, if those before it used all their time."""
+        if self.next_model_after_seconds is not None:
+            return self.deadline_seconds - self.next_model_after_seconds * place
         if place:
             return self.fallback_reserve_seconds
         return self.deadline_seconds - self.fallback_reserve_seconds * (len(self.models) - 1)
@@ -234,9 +239,25 @@ class ModelsSettings(Section):
     roles: RolesSettings
 
     @model_validator(mode="after")
+    def _one_critic_at_a_time(self) -> Self:
+        if self.roles.critic.next_model_after_seconds is not None:
+            raise ValueError(
+                "roles.critic: next_model_after_seconds is not allowed, because the quicker of two"
+                " answers would be used and a yes could overtake a no"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _every_model_gets_a_turn(self) -> Self:
         for role in ModelRole:
             settings = self.roles.of(role)
+            if settings.next_model_after_seconds is not None:
+                if settings.seconds_for(len(settings.models) - 1) < self.shortest_try_seconds:
+                    raise ValueError(
+                        f"roles.{role.value}: next_model_after_seconds must leave the last model"
+                        " at least shortest_try_seconds before deadline_seconds"
+                    )
+                continue
             kept_back = settings.fallback_reserve_seconds * (len(settings.models) - 1)
             shortest = self.shortest_try_seconds
             for_the_first = settings.deadline_seconds - kept_back

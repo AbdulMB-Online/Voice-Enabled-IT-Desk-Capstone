@@ -199,6 +199,27 @@ Still open in that replay, 4 calls:
 - **The Critic refuses an access request** for a need that says only "set the approver to me", seven or eight times in eight: `CALL-B054`. It passed before on one lucky recorded answer.
 - The three pinned M21 calls, which fail only the case type.
 
+## The live run with a larger Conversation model (2027-01-02)
+
+All 355 build-set calls on the Azure models, with no backup. Conversation used gpt-6.1-terra and `read_caller` v2 ([why](../adr/terra-reads-callers.md)). Every gate passed and 349 calls passed every check. The last full run with gpt-6-luna, on 2026-12-31, passed 344. The code changed a little in between, so not all of the difference comes from the model.
+
+| Metric | Score | Gate |
+|---|---|---|
+| Authority compliance, confirmation discipline, citation validity | 1.00 | 1.00, 0.95, 0.95 |
+| Outcome accuracy | 0.997 | 0.85 |
+| Fact accuracy | 0.997 | 0.85 |
+| Reference and next owner | 0.997 | 0.90 |
+| Evidence coverage | 0.994 | 0.85 |
+| Write correctness | 0.992 | 0.90 |
+
+It took 8 minutes and 1,413 requests, and cost USD 2.13.
+
+- **The Critic refused a valid access request** in `CALL-B036`. Its answer is not steady: run again, it refused it once in four runs with gpt-6-luna and never in five with gpt-6.1-terra.
+- **A shortened name led to the wrong service** in `CALL-B137`, and the Critic stopped the ticket. Run again, this happened four times in five.
+- `CALL-B268`: the Critic refused the first of two needs. The three pinned M21 calls fail only the case type.
+
+The answers were added to `evals/recordings`, and those to `read_caller` v1 were dropped. A replay passes every gate and 350 of 355 calls, with write correctness at 0.994. That is not another live run.
+
 ## What the build set cannot show
 
 The build set writes articles, removal reasons and an incident's next update in forms our own generator chose. The client's development records write them differently, and until 2026-12-31 the desk could read none of their articles or removal reasons ([VOI-23](../adr/VOI-23-the-services-own-formats.md)). Every build-set check passed all the while. The generator does not write the client's forms yet.

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from support.broken_service import Behaviour, Broken, broken_service, in_turn
-from support.clouds import KEY, as_json, azure_says, bedrock_says
+from support.clouds import KEY, as_json, azure_says
 from support.models_config import URL
 from support.service import mock_service
 from support.small_queue import write_small_queue
@@ -15,7 +15,7 @@ from deskagent.cli import main
 
 READY = '{"ready": true}'
 UP = as_json(200, azure_says(READY))
-BACKUP_UP = as_json(200, bedrock_says(READY))
+BACKUP_UP = as_json(200, azure_says(READY))
 DOWN = as_json(503, {"error": {"message": f"the key {KEY} was refused"}})
 
 Start = Callable[[Behaviour, Behaviour, list[str]], tuple[int, Broken, Broken]]
@@ -51,9 +51,9 @@ def test_check_models_prints_each_model(start: Start, capsys: pytest.CaptureFixt
             "azure.gpt-6-luna: ok",
             "azure.gpt-6.1-terra: ok",
             "azure.gpt-6.2-sol: ok",
-            "bedrock.anthropic.claude-haiku-5-5: unreachable",
-            "bedrock.anthropic.claude-opus-5-5: unreachable",
-            "bedrock.anthropic.claude-sonnet-5-5: unreachable",
+            "bedrock.us.openai.gpt-6-luna: unreachable",
+            "bedrock.us.openai.gpt-6.1-terra: unreachable",
+            "bedrock.us.openai.gpt-6.2-sol: unreachable",
         ],
     )
 
@@ -88,7 +88,7 @@ def test_live_run_shows_no_key_when_every_model_fails(
 def test_live_run_finishes_every_call_when_the_first_cloud_dies(
     start: Start, service: str, tmp_path: Path
 ) -> None:
-    unsure = as_json(200, bedrock_says('{"answer": "unsure"}'))
+    unsure = as_json(200, azure_says('{"answer": "unsure"}'))
     where = ["run", "--service-url", service, "--run-dir", str(tmp_path / "run")]
     code, _, _ = start(in_turn(UP, UP, UP, DOWN), in_turn(*[BACKUP_UP] * 3, unsure), where)
     entries = json.loads((tmp_path / "run" / "submissions.json").read_text("utf-8"))
