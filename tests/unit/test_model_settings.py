@@ -74,6 +74,22 @@ def test_model_settings_reserve_that_leaves_the_first_model_no_time_is_refused(l
     assert "leave the first model" in message
 
 
+def test_model_settings_next_model_that_starts_too_late_is_refused(load: Load) -> None:
+    def late(held: dict[str, Any]) -> None:
+        held["models"]["roles"]["triage"] = {**critic(held), "next_model_after_seconds": 5.6}
+
+    assert "roles.triage: next_model_after_seconds" in error_from(load, "offline", late)
+
+
+def test_model_settings_two_critics_at_once_are_refused(load: Load) -> None:
+    """The quicker answer would be used, so a yes could overtake a no."""
+    message = error_from(
+        load, "offline", lambda held: critic(held).update({"next_model_after_seconds": 3})
+    )
+
+    assert "roles.critic: next_model_after_seconds" in message
+
+
 def test_model_settings_unknown_azure_deployment_is_refused(load: Load) -> None:
     def rename(held: dict[str, Any]) -> None:
         critic(held)["models"][0]["model"] = "huge"
@@ -181,3 +197,12 @@ def test_role_settings_say_how_long_each_model_has(place: int, seconds: float) -
     role = RoleSettings.model_validate(MODELS["models"]["roles"]["conversation"])
 
     assert role.seconds_for(place) == seconds
+
+
+@pytest.mark.parametrize(("place", "seconds"), [(0, 6), (1, 4)])
+def test_role_settings_overlapping_models_each_have_until_the_deadline(
+    place: int, seconds: float
+) -> None:
+    held = {**MODELS["models"]["roles"]["conversation"], "next_model_after_seconds": 2}
+
+    assert RoleSettings.model_validate(held).seconds_for(place) == seconds

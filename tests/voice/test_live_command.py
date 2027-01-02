@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 import pytest
 from pydantic import SecretStr
 from support.broken_service import broken_service
-from support.clouds import KEY, as_json, azure_says, bedrock_says
+from support.clouds import KEY, as_json, azure_says
 from support.gateway import speech
 from support.service import mock_service
 from support.small_queue import write_queue
@@ -67,7 +67,7 @@ def live(
     monkeypatch.setattr(cli, "browser_voice", open_voice)
     with (
         broken_service(as_json(200, azure_says(ready))) as azure,
-        broken_service(as_json(200, bedrock_says(ready))) as bedrock,
+        broken_service(as_json(200, azure_says(ready))) as bedrock,
     ):
         for name, value in {
             "AZURE__ENDPOINT": azure.url,

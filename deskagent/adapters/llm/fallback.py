@@ -1,12 +1,16 @@
 """Asks a role's models in order until one gives a reply that fits, within one deadline.
 
+A role may start its next model while a slow one is still going. The first reply that fits is used.
 What an answer says is never a reason to ask another model: a Critic's no is final.
 Decisions: docs/adr/VOI-7-llm-adapter.md.
 """
 
+import asyncio
 import logging
-from collections.abc import Mapping
+from collections import deque
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -66,6 +70,7 @@ class RolePlan:
     shortest_try_seconds: float
     attempts: int
     max_output_tokens: int
+    next_after_seconds: float | None = None  # None: the next one waits for a failure
 
 
 @dataclass(frozen=True)
@@ -88,6 +93,10 @@ class _NoTimeLeft(ProviderFailure):
 
 class _CircuitOpen(ProviderFailure):
     reason = "circuit_open"
+
+
+class _Overtaken(ProviderFailure):
+    reason = "overtaken"  # it was still going when a later model answered
 
 
 class FallbackLLM:
@@ -160,6 +169,11 @@ class _Asking:
         self.output_tokens = 0
 
     async def first_that_fits(self, reply: type[ReplyT]) -> tuple[str | None, ReplyT | None]:
+        if self._plan.next_after_seconds is None:
+            return await self._in_turn(reply)
+        return await self._overlapping(reply, self._plan.next_after_seconds)
+
+    async def _in_turn(self, reply: type[ReplyT]) -> tuple[str | None, ReplyT | None]:
         after = len(self._plan.candidates)
         for candidate in self._plan.candidates:
             after -= 1
@@ -167,14 +181,67 @@ class _Asking:
             try:
                 return candidate.name, await self._ask(candidate, cutoff, reply)
             except ProviderFailure as failure:
-                self.failures.append(failure)
-                self.skipped.append(SkippedModel(model=candidate.name, reason=failure.reason))
-                if isinstance(failure, Misconfigured):
-                    # Only a person can fix this, so it must not pass as an ordinary fallback.
-                    _logger.error("%s: check its key, name and access", candidate.name)
+                self._failed(candidate, failure)
                 if isinstance(failure, SafetyBlocked):
                     break
         return None, None
+
+    async def _overlapping(
+        self, reply: type[ReplyT], after: float
+    ) -> tuple[str | None, ReplyT | None]:
+        """Each model has until the deadline. The next one starts `after` seconds behind it, or
+        at once when one fails. A model that is overtaken is stopped, which no breaker counts."""
+        waiting = deque(self._plan.candidates)
+        going: dict[asyncio.Task[ReplyT], Candidate] = {}
+        try:
+            while waiting or going:
+                if waiting:
+                    candidate = waiting.popleft()
+                    asking = asyncio.create_task(self._ask(candidate, self._ends_at, reply))
+                    going[asking] = candidate
+                for task in await self._finished(going, after if waiting else None):
+                    candidate = going.pop(task)
+                    try:
+                        answer = task.result()
+                    except ProviderFailure as failure:
+                        self._failed(candidate, failure)
+                        if isinstance(failure, SafetyBlocked):
+                            return None, None
+                        continue
+                    self._passed_over_for(candidate, going.values())
+                    return candidate.name, answer
+            return None, None
+        finally:
+            await _stop(going)
+
+    async def _finished(
+        self, going: Mapping[asyncio.Task[ReplyT], Candidate], seconds: float | None
+    ) -> list[asyncio.Task[ReplyT]]:
+        """Those that have ended, the earliest model first. None if the time ran out."""
+        if seconds is None:
+            await asyncio.wait(going, return_when=asyncio.FIRST_COMPLETED)
+        else:
+            alarm = asyncio.create_task(self._timer.sleep(seconds))
+            try:
+                await asyncio.wait({*going, alarm}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                await _stop([alarm])
+        return [task for task in going if task.done()]
+
+    def _passed_over_for(self, answered: Candidate, going: Iterable[Candidate]) -> None:
+        """The trace names only the models before the one that answered, in their order."""
+        reasons = {skip.model: skip.reason for skip in self.skipped}
+        reasons |= {candidate.name: _Overtaken.reason for candidate in going}
+        order = self._plan.candidates
+        earlier = [each.name for each in order[: order.index(answered)]]
+        self.skipped = [SkippedModel(model=name, reason=reasons[name]) for name in earlier]
+
+    def _failed(self, candidate: Candidate, failure: ProviderFailure) -> None:
+        self.failures.append(failure)
+        self.skipped.append(SkippedModel(model=candidate.name, reason=failure.reason))
+        if isinstance(failure, Misconfigured):
+            # Only a person can fix this, so it must not pass as an ordinary fallback.
+            _logger.error("%s: check its key, name and access", candidate.name)
 
     async def _ask(self, candidate: Candidate, cutoff: float, reply: type[ReplyT]) -> ReplyT:
         """Tries again only after a failure that may pass, and only if the wait fits."""
@@ -243,6 +310,12 @@ class _Asking:
     def _count(self, spent: ModelAnswer | ProviderFailure) -> None:
         self.input_tokens += spent.input_tokens
         self.output_tokens += spent.output_tokens
+
+
+async def _stop(tasks: Collection[asyncio.Task[Any]]) -> None:
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def _why(failures: list[ProviderFailure]) -> PortError:

@@ -24,6 +24,24 @@ class ManualTimer:
     def advance(self, seconds: float) -> None:
         self._now += seconds
 
+    async def take(self, seconds: float) -> None:
+        """Something takes this long, and is not a wait of ours."""
+        self.advance(seconds)
+
+
+class LoopTimer(ManualTimer):
+    """Follows the event loop, for things that go on at the same time (`virtual_time.run`)."""
+
+    def elapsed(self) -> float:
+        return asyncio.get_running_loop().time()
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        await asyncio.sleep(seconds)
+
+    async def take(self, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+
 
 class StoppedTimer(ManualTimer):
     """Waiting never ends, so no time limit can be reached."""

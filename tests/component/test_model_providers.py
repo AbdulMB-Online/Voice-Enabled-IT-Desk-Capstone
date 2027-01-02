@@ -1,10 +1,13 @@
 """Each cloud's adapter against a local server that answers as the cloud does."""
 
+import base64
 import json
 import logging
+import re
 import threading
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import httpx2
 import pytest
@@ -17,6 +20,7 @@ from support.clouds import (
     as_json,
     azure_says,
     bedrock_at,
+    bedrock_openai_at,
     bedrock_says,
     bedrock_settings,
 )
@@ -24,6 +28,7 @@ from support.clouds import (
 from deskagent.adapters.llm import bedrock
 from deskagent.adapters.llm.azure_openai import azure_client
 from deskagent.adapters.llm.bedrock import bedrock_client
+from deskagent.adapters.llm.bedrock_openai import bedrock_openai_client
 from deskagent.adapters.llm.provider import (
     Misconfigured,
     ModelAnswer,
@@ -316,7 +321,7 @@ class Found:
 
 def signed_in_by(monkeypatch: pytest.MonkeyPatch, method: str | None) -> None:
     found = None if method is None else Found(method)
-    monkeypatch.setattr(bedrock, "_find_credentials", lambda _: found)
+    monkeypatch.setattr(bedrock, "find_credentials", lambda _: found)
 
 
 @pytest.mark.parametrize("name", ["AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_AWS_API_KEY"])
@@ -411,3 +416,101 @@ async def test_bedrock_sign_in_that_ran_out_is_a_wrong_setting(
 
 async def test_azure_error_with_no_details_is_not_a_safety_block() -> None:
     assert type(await failure("azure", reply(400, "no"))) is Misconfigured
+
+
+# OpenAI's models on Bedrock
+
+
+BY_AWS = {"sign_in": "aws_credentials", "api_key": None}
+
+
+@pytest.fixture
+def aws_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIDEXAMPLE")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", SECRET)
+
+
+async def test_bedrock_openai_request_names_the_model_and_the_schema() -> None:
+    _, server = await ask("bedrock_openai", as_json(200, azure_says(YES)))
+    sent = json.loads(server.bodies[0])
+
+    assert (server.paths, sent["model"], sent["response_format"]["json_schema"]["strict"]) == (
+        ["/openai/v1/chat/completions"],
+        "us.openai.gpt-small",
+        True,
+    )
+
+
+async def test_bedrock_openai_address_is_the_regions_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://elsewhere.example")
+    async with httpx2.AsyncClient() as http:
+        client = bedrock_openai_client(http, bedrock_settings(), unattended=False)
+
+    assert str(client.base_url) == "https://bedrock-runtime.us-east-2.amazonaws.com/openai/v1/"
+
+
+async def test_bedrock_openai_key_goes_out_as_a_bearer_token() -> None:
+    _, server = await ask("bedrock_openai", as_json(200, azure_says(YES)))
+
+    assert server.headers[0]["authorization"] == f"Bearer {KEY}"
+
+
+async def sent_with_aws_credentials() -> str:
+    with broken_service(as_json(200, azure_says(YES))) as server:
+        async with bedrock_openai_at(server.url, **BY_AWS) as provider:
+            await provider.ask(REQUEST, 5)
+    return str(server.headers[0]["authorization"])
+
+
+async def test_bedrock_openai_with_aws_credentials_sends_a_short_lived_key(aws_keys: None) -> None:
+    sent = (await sent_with_aws_credentials()).removeprefix("Bearer bedrock-api-key-")
+    signed = base64.b64decode(sent).decode()
+
+    assert re.findall(r"Action=(\w+)|X-Amz-Expires=(\d+)|/(us-east-2)/", unquote(signed)) == [
+        ("CallWithBearerToken", "", ""),
+        ("", "", "us-east-2"),
+        ("", "900", ""),
+    ]
+
+
+async def test_bedrock_openai_never_sends_the_aws_secret(aws_keys: None) -> None:
+    sent = (await sent_with_aws_credentials()).removeprefix("Bearer bedrock-api-key-")
+
+    assert SECRET not in base64.b64decode(sent).decode()
+
+
+async def test_bedrock_openai_deployed_refuses_a_sign_in_that_may_need_a_person(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    signed_in_by(monkeypatch, "sso")
+
+    async with httpx2.AsyncClient() as http:
+        with pytest.raises(ConfigError, match="without a person"):
+            bedrock_openai_client(http, bedrock_settings(**BY_AWS), unattended=True)
+
+
+async def test_bedrock_openai_with_no_aws_credentials_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    signed_in_by(monkeypatch, None)
+
+    async with httpx2.AsyncClient() as http:
+        with pytest.raises(ConfigError, match="no AWS credentials"):
+            bedrock_openai_client(http, bedrock_settings(**BY_AWS), unattended=False)
+
+
+class RanOut(Found):
+    """Signed in when the run began, and not any more."""
+
+    def get_frozen_credentials(self) -> None:
+        raise UnauthorizedSSOTokenError
+
+
+async def test_bedrock_openai_sign_in_that_ran_out_is_a_wrong_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(bedrock, "find_credentials", lambda _: RanOut("sso"))
+    with broken_service(as_json(200, azure_says(YES))) as server:
+        async with bedrock_openai_at(server.url, **BY_AWS) as provider:
+            with pytest.raises(Misconfigured):
+                await provider.ask(REQUEST, 5)
