@@ -1,8 +1,12 @@
 """Retries and the breaker, as the service adapter applies them to real requests."""
 
+import asyncio
+import threading
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 from support.broken_service import (
@@ -368,3 +372,64 @@ async def test_app_as_wired_traces_each_retry_of_a_read() -> None:
         )
         for attempt in (2, 3)
     ]
+
+
+async def test_requests_never_open_more_connections_than_the_limit() -> None:
+    # The client's service queues five new connections and refuses the rest, so calls worked at
+    # once must wait their turn here, where waiting is not a failure.
+    open_now, most, lock = 0, 0, threading.Lock()
+
+    def slow(handler: BaseHTTPRequestHandler) -> None:
+        nonlocal open_now, most
+        with lock:
+            open_now += 1
+            most = max(most, open_now)
+        time.sleep(0.05)
+        with lock:
+            open_now -= 1
+        reply(200, RESOURCE)(handler)
+
+    async with desk(slow, connections=2) as at:
+        await asyncio.gather(*(at.outcome(read) for _ in range(8)))
+
+    assert most == 2
+
+
+def slowly(body: str) -> Behaviour:
+    """An answer that takes a third of the read timeout."""
+
+    def answer(handler: BaseHTTPRequestHandler) -> None:
+        time.sleep(READ_TIMEOUT / 3)
+        reply(200, body)(handler)
+
+    return answer
+
+
+# Six requests through one connection: the last waits for it far longer than the read timeout.
+async def test_read_that_waits_for_a_connection_is_answered_and_never_sent_again() -> None:
+    async with desk(slowly(RESOURCE), connections=1) as at:
+        found = await asyncio.gather(*(at.outcome(read) for _ in range(6)))
+
+    assert ([getattr(each, "resource_id", each) for each in found], at.sent) == (["RES-1"] * 6, 6)
+
+
+async def test_request_that_waits_for_a_connection_is_not_a_failure_to_reach_the_service() -> None:
+    async with desk(slowly(ACCEPTED), connections=1) as at:
+        found = await asyncio.gather(*(at.outcome(handoff) for _ in range(6)))
+
+    assert [each for each in found if each is ServiceUnreachable] == []
+
+
+async def test_requests_that_wait_for_a_connection_tell_the_breaker_nothing() -> None:
+    async with desk(slowly(RESOURCE), connections=1) as at:
+        await asyncio.gather(*(at.outcome(read) for _ in range(6)))
+
+    assert at.heard.events == []
+
+
+async def test_request_waiting_for_a_connection_is_refused_once_the_breaker_opens() -> None:
+    # The five that fail open the breaker. The sixth waited behind them and is never sent.
+    async with desk(hang_up, connections=1) as at:
+        found = await asyncio.gather(*(at.outcome(write) for _ in range(6)))
+
+    assert (found[-1], at.sent) == (CircuitOpen, 5)

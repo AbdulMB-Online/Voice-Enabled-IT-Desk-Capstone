@@ -30,10 +30,12 @@ async def service_ports(
     """Every port the service backs. Connections close when the block ends."""
     timeout = httpx.Timeout(settings.read_timeout_seconds, connect=settings.connect_timeout_seconds)
     # trust_env off: a proxy named in the environment must not see private records.
+    # The client lets out no more requests at once than this, so none waits for a connection.
+    limits = httpx.Limits(max_connections=settings.connections)
     async with httpx.AsyncClient(
-        base_url=str(settings.url), timeout=timeout, trust_env=False
+        base_url=str(settings.url), timeout=timeout, limits=limits, trust_env=False
     ) as http:
-        client = ServiceClient(http, resilience, tracer)
+        client = ServiceClient(http, resilience, tracer, at_once=settings.connections)
         tickets = ServiceTickets(client)
         incidents = ServiceIncidents(client)
         yield ServicePorts(

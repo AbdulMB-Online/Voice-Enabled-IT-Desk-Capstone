@@ -77,6 +77,7 @@ All under `service`. What they do: [resilience](resilience.md).
 
 | Setting | Default | What it sets |
 |---|---|---|
+| `connections` | 5 | Connections open at once to the service, and so requests out at once. One past that waits its turn, untimed |
 | `reads.attempts` | 3 | Sends of one read, the first included |
 | `reads.deadline_seconds` | 12 | Time for all attempts of one read and the waits between |
 | `reads.backoff.base_seconds`, `cap_seconds` | 0.1, 1 | The longest wait before a retry starts at the base, doubles, and stops at the cap |
