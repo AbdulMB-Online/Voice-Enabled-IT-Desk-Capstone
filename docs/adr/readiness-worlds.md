@@ -27,6 +27,6 @@
 - `two_needs`: a compromise raised by interrupting a write question is missed, with a wording the build set never drew.
 - `rough_speech` and `recognition`: a misheard ticket number in the opening is not recovered when the ticket is someone else's, and on two calls about a caller's own ticket.
 
-**Not done:** no small world has been run with real models. That is what they are sized for.
+**Run with real models** on 2027-01-02, once each: every gate passed in all seven, and 277 of the 289 calls passed every check. The misses are in [Evals](../components/evals.md#with-real-models-2027-01-02). The `two_needs` miss above did not happen there, so it is probably the answer key's.
 
 **Rejected:** cutting them from the build set (same people and wording as we build against); one 300-call world from a new seed (too dear to run live after each change); adding `recognition` to `combined` (its 62 pinned calls would move for a second reason).

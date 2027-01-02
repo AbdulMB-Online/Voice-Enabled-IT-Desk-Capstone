@@ -258,13 +258,34 @@ With the answer key as every model, so these are our code's misses and no model'
 | `rough_speech` | 35 of 40 | 1.00 |
 | `rehearsal` | Not looked at | 1.00 |
 
-- **A compromise raised by interrupting a write question is missed** in `two_needs` (`CALL-B134`, M18). The caller says "hang on another login approval i did not ask for just popped up", and the desk hands off to Q-APP-FOLLOWUP and not to Q-SECOPS. The generator has three wordings for this and the build set's two M18 calls drew the same one. The cause is not found yet.
+- **A compromise raised by interrupting a write question is missed** in `two_needs` (`CALL-B134`, M18). The caller says "hang on another login approval i did not ask for just popped up", and the desk hands off to Q-APP-FOLLOWUP and not to Q-SECOPS. The generator has three wordings for this and the build set's two M18 calls drew the same one. With real models the same call ends at Q-SECOPS, so the miss is probably the answer key's and not the desk's. Not confirmed.
 - **A misheard ticket number in the opening is not asked for again when the ticket is someone else's** (`rough_speech`: S11, S21, N18, M14, and V07). With "it 9 six 7" on top and "it 4 9 six 7" as the next guess, the desk takes the call for an access request and asks which workspace. Each call still ends as the policy says, mostly by chance, and misses the case type and the citation.
 - The other two `two_needs` misses are M21, the known mismatch of case type.
 
 **`recognition` over the whole build set:** 23 of 355 calls differ from their twin, every gate holds, and the lowest is evidence coverage at 0.94. Nineteen are calls about a ticket or a delegate (S and N). Two have the wrong outcome: the status of a caller's own rejected or closed ticket (S16, S18).
 
-No small world has been run with real models yet.
+### With real models (2027-01-02)
+
+All seven, once each, with OpenAI models first and Claude behind them, all on Azure (the branch `feat/claude-on-azure-backup`). Every gate passed in every world, with authority compliance, confirmation discipline and citation validity at 1.00. It took 14 minutes and cost USD 1.39.
+
+| World | Calls that pass every check | Outcome accuracy | Write correctness |
+|---|---|---|---|
+| `safeguards` | 45 of 45 | 1.00 | 1.00 |
+| `tickets` | 45 of 45 | 1.00 | 1.00 |
+| `access` | 33 of 33 | 1.00 | 1.00 |
+| `faults` | 37 of 38 | 0.97 | 0.97 |
+| `two_needs` | 35 of 39 | 0.95 | 0.95 |
+| `rough_speech` | 35 of 40 | 1.00 | 0.975 |
+| `rehearsal` | 47 of 49 | 0.98 | 0.96 |
+
+What missed, apart from the two M21 calls and the four `rough_speech` calls the answer key also misses:
+
+- **The first need is lost when the second is raised by interrupting its write question** (`two_needs`, `CALL-B110`, M17). The caller says "oh and before you do that … can you report that too". The desk adds the report and never comes back to the request. No request timed out, so this is not the timeouts of the full live run.
+- **Both Conversation models ran out of time on an opening** (`two_needs`, `CALL-B185`, M09), and the first of its two needs was lost.
+- **The Critic refused a new incident for 40 people** (`faults`, `CALL-B027`, I22), after the caller agreed to it. The desk handed off.
+- **A delegate's own request was taken to be for the person they act for** (`rough_speech`, `CALL-B029`, M15), so it was handed off and not made.
+
+In `rehearsal` the first Conversation model was slow: Claude Haiku gave 204 of the 486 answers, against 38 of 1,000 in the other six. Three requests got no answer.
 
 ## Found by the changed worlds
 
