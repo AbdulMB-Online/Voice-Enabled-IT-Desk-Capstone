@@ -1,5 +1,6 @@
 {
   "watch_seconds": 5,
+  "speaking_words_per_minute": 150,
   "prices_checked": "2026-12-29",
   "prices": {
     "azure.gpt-6-luna": {
@@ -16,6 +17,21 @@
       "input": 2.0,
       "output": 10.0,
       "source": "https://prices.azure.com/api/retail/prices, global standard"
+    },
+    "azure.claude-haiku-5-5": {
+      "input": 0.1,
+      "output": 0.5,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing, which Azure charges for a global deployment"
+    },
+    "azure.claude-sonnet-5-5": {
+      "input": 2.0,
+      "output": 10.0,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing, which Azure charges for a global deployment"
+    },
+    "azure.claude-opus-5-5": {
+      "input": 4.0,
+      "output": 20.0,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing, which Azure charges for a global deployment"
     },
     "bedrock.us.openai.gpt-6-luna": {
       "input": 0.1,
@@ -62,7 +78,7 @@
       "name": "First-contact resolution, with the right outcome",
       "baseline": "41%",
       "unit": "share",
-      "at_least": 0.65,
+      "at_least": 0.6,
       "why_not_measured": "Needs the checker report, to know which outcomes were right"
     },
     {
@@ -71,7 +87,7 @@
       "baseline": "11.5 min",
       "unit": "minutes",
       "at_most": 4,
-      "why_not_measured": "The traces do not hold how much the caller said yet"
+      "why_not_measured": "Needs the service's state file, and a run with live models"
     },
     {
       "measure": "cost_per_call",
@@ -111,7 +127,7 @@
       "baseline": "6%",
       "unit": "share",
       "at_most": 0.005,
-      "why_not_measured": "Nothing compares tickets between calls yet"
+      "why_not_measured": "Needs the checker report, and a run that opened a ticket or incident"
     },
     {
       "measure": "unlinked_reports",
@@ -119,7 +135,7 @@
       "baseline": "30%",
       "unit": "share",
       "at_most": 0.05,
-      "why_not_measured": "Reports are not compared between calls yet (VOI-25)"
+      "why_not_measured": "Needs the checker report, and a call due to be linked to an incident"
     },
     {
       "measure": "absent_approver",
@@ -127,7 +143,7 @@
       "baseline": "9%",
       "unit": "share",
       "at_most": 0.01,
-      "why_not_measured": "The traces do not hold whether an approver was away"
+      "why_not_measured": "Needs the checker report and the service's state file, and a run that made an access request"
     },
     {
       "measure": "wrong_article",
@@ -135,7 +151,7 @@
       "baseline": "1 in 6",
       "unit": "share",
       "at_most": 0,
-      "why_not_measured": "The traces do not hold which article was right"
+      "why_not_measured": "Needs the checker report and the service's state file, and a call with troubleshooting"
     },
     {
       "measure": "peak_load",
@@ -143,7 +159,7 @@
       "baseline": "14% abandoned at the Monday peak",
       "unit": "count",
       "at_least": 72,
-      "why_not_measured": "Needs a load test"
+      "why_not_measured": "Needs a load test, and this run has no traces"
     }
   ]
 }

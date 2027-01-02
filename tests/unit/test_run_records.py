@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from support.dashboard import call, turn
+from support.service_state import state_file
 
 from deskagent.adapters.files import create_run, run_records, write_traces
 from deskagent.contracts import CallCheckpoint, CallId, RunInfo, SubmissionEntry
@@ -130,3 +131,23 @@ def test_read_run_says_when_the_report_cannot_be_read(folder: Path) -> None:
     held = run_records.read_run(folder, checker_report=folder / "none.json")
 
     assert held.problems == ("The checker's report could not be read.",)
+
+
+def test_read_run_takes_the_services_records(folder: Path, tmp_path: Path) -> None:
+    held = run_records.read_run(folder, service_state=state_file(tmp_path))
+
+    assert held.service is not None and [each.call_id for each in held.service.calls] == ["CALL-1"]
+
+
+def test_read_run_says_when_the_services_records_cannot_be_read(
+    folder: Path, tmp_path: Path
+) -> None:
+    held = run_records.read_run(folder, service_state=tmp_path / "none")
+
+    assert held.problems == ("The service's records cannot be read, so they were left out.",)
+
+
+def test_read_run_leaves_out_records_of_another_run(folder: Path, tmp_path: Path) -> None:
+    held = run_records.read_run(folder, service_state=state_file(tmp_path, "CALL-2"))
+
+    assert held.service is None

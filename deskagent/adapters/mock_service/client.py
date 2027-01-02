@@ -9,8 +9,13 @@ An answer it does not understand is never a success. Errors are raised "from Non
 originals hold addresses and replies.
 
 Each request that left has one trace, so the traces line up with the service's own audit.
+
+Only so many requests are out at once. One past that waits its turn before the breaker and before
+any deadline starts, so a wait here is never taken for the service failing, and a request that
+waited is refused unsent if the breaker opened meanwhile.
 """
 
+import asyncio
 import logging
 import re
 from collections.abc import Mapping
@@ -76,9 +81,14 @@ class _Refusal(Record):
 
 class ServiceClient:
     def __init__(
-        self, http: httpx.AsyncClient, resilience: ServiceResilience, tracer: Tracer
+        self,
+        http: httpx.AsyncClient,
+        resilience: ServiceResilience,
+        tracer: Tracer,
+        at_once: int,
     ) -> None:
         self._http = http  # its own retries are off, so ours are the only ones
+        self._turn = asyncio.Semaphore(at_once)  # as many as `http` has connections
         self._breaker = resilience.breaker
         self._reads = resilience.reads
         self._tracer = tracer
@@ -113,9 +123,10 @@ class ServiceClient:
             return _read(response, shape, unusable=UnexpectedReply)
 
         # The breaker is outside the retries, so it counts a read once, by how the read ended.
-        return await self._breaker.send(
-            context, Request.READ, lambda: self._reads.run(context, once)
-        )
+        async with self._turn:
+            return await self._breaker.send(
+                context, Request.READ, lambda: self._reads.run(context, once)
+            )
 
     async def post(
         self,
@@ -147,7 +158,8 @@ class ServiceClient:
             return _read(response, shape, unusable=lost, refusals=refusals)
 
         request = Request.FALLBACK if fallback else Request.ORDINARY
-        return await self._breaker.send(context, request, once)
+        async with self._turn:
+            return await self._breaker.send(context, request, once)
 
     async def _trace(
         self,

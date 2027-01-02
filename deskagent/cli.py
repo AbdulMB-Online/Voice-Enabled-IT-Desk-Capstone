@@ -120,6 +120,25 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
         "--checker-report", type=Path, help="the client's checker's report on this run"
     )
     dashboard.add_argument(
+        "--service-state", type=Path, help="the mock service's state file from this run"
+    )
+    dashboard.add_argument(
+        "--live-calls",
+        type=Path,
+        nargs="+",
+        default=(),
+        metavar="FOLDER",
+        help="folders of live calls, whose reply times go on this run's page",
+    )
+    dashboard.add_argument(
+        "--compare",
+        type=Path,
+        nargs="+",
+        default=(),
+        metavar="FOLDER",
+        help="folders of other harness runs, to set beside this one",
+    )
+    dashboard.add_argument(
         "--watch", action="store_true", help="make the page again and again until the run ends"
     )
     phoenix = commands.add_parser(
@@ -164,12 +183,16 @@ def _phoenix(arguments: argparse.Namespace) -> int:
 def _dashboard(arguments: argparse.Namespace) -> int:
     page: Path = arguments.out or arguments.run_dir / DASHBOARD
     report: Path | None = arguments.checker_report
+    state: Path | None = arguments.service_state
+    others = {"live_calls": arguments.live_calls, "compared": arguments.compare}
     try:
         if arguments.watch:
             print(f"dashboard: {page}, until the run ends or you press Ctrl-C", flush=True)
-            asyncio.run(watch_dashboard(arguments.run_dir, page, report))
+            asyncio.run(
+                watch_dashboard(arguments.run_dir, page, report, service_state=state, **others)
+            )
         else:
-            write_dashboard(arguments.run_dir, page, report)
+            write_dashboard(arguments.run_dir, page, report, service_state=state, **others)
     except (RunFolderError, DashboardConfigError) as error:
         print(f"dashboard error: {error}", file=sys.stderr)
         return EXIT_BAD_CONFIG

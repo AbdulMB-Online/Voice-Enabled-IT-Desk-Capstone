@@ -97,6 +97,8 @@ class ServiceSettings(Section):
     url: HttpUrl
     connect_timeout_seconds: PositiveFloat
     read_timeout_seconds: PositiveFloat
+    # At once. A request past this waits here, and is not refused there. The wait is not timed.
+    connections: PositiveInt
     reads: ReadSettings
     resend: BackoffSettings  # before a second push, write or handoff, or a start that never left
     breaker: BreakerSettings

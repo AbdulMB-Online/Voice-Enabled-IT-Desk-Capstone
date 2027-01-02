@@ -58,6 +58,7 @@ def service_settings(url: str, read_timeout: float = 10, **changes: object) -> S
         {
             "url": url,
             "connect_timeout_seconds": 2,
+            "connections": 5,
             "read_timeout_seconds": read_timeout,
             "reads": READS,
             "resend": RESEND,

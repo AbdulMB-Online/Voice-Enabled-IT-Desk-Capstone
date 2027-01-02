@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 import pytest
-from support.dashboard import answer, call, event, report, run, turn, words
+from support.dashboard import answer, call, checked, event, report, run, turn, words
 
 from deskagent.observability.dashboard import page
 from deskagent.observability.dashboard.config import load_dashboard_config
@@ -73,7 +73,7 @@ def test_page_without_a_report_says_violations_were_not_measured() -> None:
 @pytest.mark.parametrize(
     ("held", "row"),
     [
-        ((call(),), "41% At least 65% Not measured Needs the checker report"),
+        ((call(),), "41% At least 60% Not measured Needs the checker report"),
         ((turn(0), turn(2000)), "At most 1,200 ms 2,000 ms Missed"),
         ((call(), answer(SOL, input_tokens=100_000)), "At most $0.50 $0.200 Met"),
         ((call(), BACKUP), "At most $0.50 At most $0.440 Met"),
@@ -104,7 +104,7 @@ def test_page_target_says_its_state_in_words(held: tuple[Any, ...], row: str) ->
 def test_page_target_says_how_many_more_calls_may_miss() -> None:
     names = tuple(f"CALL-{n}" for n in range(20))
     calls = [call(name, outcome="status_only") for name in names]
-    held = shown(*calls, report=report(*names[:6], calls=names))
+    held = shown(*calls, report=report(*names[:7], calls=names))
 
     assert "1 more call may miss" in words(held)
 
@@ -346,7 +346,7 @@ def test_page_draws_no_part_for_a_share_of_nothing() -> None:
                     *(f"CALL-{n}" for n in range(6)), calls=tuple(f"CALL-{n}" for n in range(20))
                 )
             },
-            'width:70.0%"></span><span class="goal" style="left:65.0%"',
+            'width:70.0%"></span><span class="goal" style="left:60.0%"',
         ),
         (
             (call(),),
@@ -466,3 +466,11 @@ def test_page_keeps_text_from_a_run_inside_its_tooltip() -> None:
 
 def test_page_names_no_other_file() -> None:
     assert re.search(r"src=|href=|url\(|@import", shown(call(), PAID, GUARD)) is None
+
+
+def test_page_says_what_a_measured_share_was_counted_out_of() -> None:
+    due = [{"kind": "report", "incident_ref": "INC-1"}]
+
+    held = shown(call(), report=checked(expected_writes=due))
+
+    assert "Missed 1 of 1" in words(held)

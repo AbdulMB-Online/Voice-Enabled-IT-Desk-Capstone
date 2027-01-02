@@ -13,6 +13,7 @@ from deskagent.settings import load_settings
 
 GOOD: dict[str, Any] = {
     "watch_seconds": 5,
+    "speaking_words_per_minute": 150,
     "prices_checked": "2026-12-28",
     "prices": {"azure.small": {"input": 0.1, "output": 0.5, "source": "a price list"}},
     "targets": [

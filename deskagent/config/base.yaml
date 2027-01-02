@@ -4,6 +4,8 @@ logging:
 service:
   connect_timeout_seconds: 2
   read_timeout_seconds: 10
+  # The client's service queues 5 new connections and refuses the rest, which trips the breaker.
+  connections: 5
   reads:
     attempts: 3
     deadline_seconds: 12

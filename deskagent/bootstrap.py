@@ -3,7 +3,7 @@
 import logging
 import sys
 import threading
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -93,6 +93,7 @@ from deskagent.notifier.report import EmailReport
 from deskagent.notifier.wording import load_incident_wording
 from deskagent.observability.dashboard.config import load_dashboard_config
 from deskagent.observability.dashboard.page import render
+from deskagent.observability.dashboard.records import Beside, NamedRun, RunRecords
 from deskagent.observability.dashboard.summary import summarise
 from deskagent.observability.json_logging import configure_logging
 from deskagent.observability.model_report import ModelReport, ModelUse
@@ -717,22 +718,86 @@ async def read_call_openings(settings: Settings, place: int, recordings: Path) -
     return OpeningsRead(calls, models.use, sum(each > allowed for each in took))
 
 
+def read_beside(live_calls: Sequence[Path], compared: Sequence[Path]) -> Beside:
+    """Folders of live calls, and folders the harness made. One that holds no run is left out,
+    and the page says so."""
+    spoken = [(_run_name(each), _run_of_harness(each, each)) for each in live_calls]
+    others = [(_run_name(each), _run_of_harness(each, each / "run")) for each in compared]
+    missing = [name for name, run in (*spoken, *others) if run is None]
+    problems = [f"{name}: {said}" for name, run in spoken if run for said in run.problems]
+    if missing:
+        problems.append(f"Left out, as no run was found there: {', '.join(missing)}.")
+    return Beside(
+        live_calls=tuple(run for _, run in spoken if run is not None),
+        compared=tuple(NamedRun(name, run) for name, run in others if run is not None),
+        problems=tuple(problems),
+    )
+
+
+def _run_of_harness(folder: Path, run: Path) -> RunRecords | None:
+    """With the checker's report and the service's state file, when the folder has them."""
+    report, state = folder / "report.json", folder / "state.sqlite"
+    try:
+        return read_run(
+            run,
+            checker_report=report if report.exists() else None,
+            service_state=state if state.exists() else None,
+        )
+    except RunFolderError:
+        return None
+
+
+def _run_name(folder: Path) -> str:
+    """The harness keeps each run in a folder named `run`, so the one around it has the name."""
+    whole = folder.resolve()
+    return whole.parent.name if whole.name == "run" else whole.name
+
+
 def write_dashboard(
-    folder: Path, page: Path, checker_report: Path | None = None, *, watched: bool = False
+    folder: Path,
+    page: Path,
+    checker_report: Path | None = None,
+    *,
+    service_state: Path | None = None,
+    live_calls: Sequence[Path] = (),
+    compared: Sequence[Path] = (),
+    watched: bool = False,
 ) -> bool:
-    """Whether the run is finished. Raises RunFolderError for no run, and OSError."""
-    run = read_run(folder, checker_report=checker_report)
+    """Whether the run is finished. Raises RunFolderError for no run, and OSError.
+
+    The other folders are read each time, as the run is: a watch shows what they hold now."""
+    run = read_run(folder, checker_report=checker_report, service_state=service_state)
+    beside = read_beside(live_calls, compared)
+    problems = (*run.problems, *beside.problems)
+    run = replace(run, live_calls=beside.live_calls, problems=problems)
     config = load_dashboard_config()
     finished = run.history is not None and run.history.finished
     reload_seconds = config.watch_seconds if watched and not finished else None
-    replace_text(page, render(summarise(run, config), reload_seconds=reload_seconds))
+    summary = summarise(run, config, name=_run_name(folder), compared=beside.compared)
+    replace_text(page, render(summary, reload_seconds=reload_seconds))
     return finished
 
 
-async def watch_dashboard(folder: Path, page: Path, checker_report: Path | None = None) -> None:
+async def watch_dashboard(
+    folder: Path,
+    page: Path,
+    checker_report: Path | None = None,
+    *,
+    service_state: Path | None = None,
+    live_calls: Sequence[Path] = (),
+    compared: Sequence[Path] = (),
+) -> None:
     """Until the run ends. A run that was cut short never does, so then it is stopped by hand."""
     timer = SystemTimer()
-    while not write_dashboard(folder, page, checker_report, watched=True):
+    while not write_dashboard(
+        folder,
+        page,
+        checker_report,
+        service_state=service_state,
+        live_calls=live_calls,
+        compared=compared,
+        watched=True,
+    ):
         await timer.sleep(load_dashboard_config().watch_seconds)
 
 

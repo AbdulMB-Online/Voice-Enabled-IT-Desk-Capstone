@@ -192,7 +192,7 @@ def run_once(
     )
     text = json.dumps(asdict(summary), indent=1) + "\n"
     (out / "summary.json").write_text(text, encoding="utf-8")
-    dashboard(run_dir, out / "report.json", out / "dashboard.txt")
+    dashboard(run_dir, out / "report.json", state, out / "dashboard.txt")
     return summary
 
 

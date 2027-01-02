@@ -17,6 +17,7 @@ logging:
 service:
   connect_timeout_seconds: 2
   read_timeout_seconds: 10
+  connections: 5
   reads:
     attempts: 3
     deadline_seconds: 12

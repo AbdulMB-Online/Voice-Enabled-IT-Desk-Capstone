@@ -173,7 +173,7 @@ make chaos-db      # the chaos runs that take PostgreSQL away, in a throwaway Do
 uv run python -m deskagent.cli check-config --mode offline --service-url http://127.0.0.1:8770
 uv run python -m deskagent.cli run --mode offline --service-url URL --run-dir NEW_DIR [--out FILE] [--recover]
 uv run python -m deskagent.cli init-db --mode offline --service-url URL    # makes the database's tables
-uv run python -m deskagent.cli dashboard --run-dir RUN_FOLDER [--checker-report FILE] [--watch]   # one page about a run (docs/components/dashboard.md)
+uv run python -m deskagent.cli dashboard --run-dir RUN_FOLDER [--checker-report FILE] [--service-state FILE] [--live-calls FOLDER...] [--compare FOLDER...] [--watch]   # one page about a run (docs/components/dashboard.md)
 docker compose -f compose.phoenix.yaml up -d --wait    # Arize Phoenix on this machine; DESK_PHOENIX__ENABLED=true makes a run send its traces there
 uv run python -m deskagent.cli phoenix --run-dir RUN_FOLDER [--checker-report FILE]   # loads a run's traces into Phoenix (docs/components/phoenix.md)
 uv run python -m deskagent.cli check-models --mode live --service-url URL   # one tiny paid request per model
