@@ -18,6 +18,11 @@ from pydantic import ValidationError
 from deskagent.adapters.clock import SystemChance, SystemTimer
 from deskagent.adapters.llm.azure_openai import AzureProvider, azure_client
 from deskagent.adapters.llm.bedrock import BedrockProvider, bedrock_client
+from deskagent.adapters.llm.bedrock_openai import (
+    BedrockOpenAIProvider,
+    bedrock_openai_client,
+    is_openai,
+)
 from deskagent.adapters.llm.cloud import cloud_http
 from deskagent.adapters.llm.fallback import Candidate, FallbackLLM, RolePlan
 from deskagent.adapters.llm.prompt_book import PromptBook
@@ -186,16 +191,28 @@ async def _connected(
                 models[provider, model] = _on_azure(http, settings, model)
         on_bedrock = [model for provider, model in choices if provider is Provider.BEDROCK]
         if on_bedrock:
-            client = await asyncio.to_thread(  # finding AWS credentials may wait on a network
-                bedrock_client,
-                http,
-                settings.bedrock,
-                unattended=settings.mode is Mode.DEPLOYED,
-            )
-            for model in on_bedrock:
+            # Finding AWS credentials may wait on a network.
+            ready = await asyncio.to_thread(_on_bedrock, http, settings, on_bedrock)
+            for model, provided in ready.items():
                 name = model_name(settings, Provider.BEDROCK, model)
-                models[Provider.BEDROCK, model] = _Model(name, BedrockProvider(client, model))
+                models[Provider.BEDROCK, model] = _Model(name, provided)
         yield models
+
+
+def _on_bedrock(
+    http: httpx2.AsyncClient, settings: Settings, names: Sequence[str]
+) -> dict[str, ModelProvider]:
+    """Each vendor's models have an API of their own. Only those in use need to be signed in to."""
+    unattended = settings.mode is Mode.DEPLOYED
+    ready: dict[str, ModelProvider] = {}
+    from_openai = [name for name in names if is_openai(name)]
+    if from_openai:
+        openai = bedrock_openai_client(http, settings.bedrock, unattended=unattended)
+        ready |= {name: BedrockOpenAIProvider(openai, name) for name in from_openai}
+    if len(from_openai) < len(names):
+        claude = bedrock_client(http, settings.bedrock, unattended=unattended)
+        ready |= {n: BedrockProvider(claude, n) for n in names if n not in from_openai}
+    return ready
 
 
 def model_name(settings: Settings, provider: Provider, model: str) -> str:
@@ -318,6 +335,7 @@ def _fallback(
             shortest_try_seconds=rules.shortest_try_seconds,
             attempts=chosen.attempts,
             max_output_tokens=chosen.max_output_tokens,
+            next_after_seconds=chosen.next_model_after_seconds,
         )
 
     return FallbackLLM(

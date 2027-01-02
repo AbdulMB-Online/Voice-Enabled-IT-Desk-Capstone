@@ -28,29 +28,33 @@ models:
     open_seconds: 30
   roles:
     conversation:
-      deadline_seconds: 6.5  # for all its models together. The first gets 5, by which 95% of openings were answered
+      deadline_seconds: 6.5  # for all its models together
+      # EXPERIMENT: the backup starts this long after a slow model, which keeps going. Take the line
+      # out and the first model stops early instead, to keep back the reserve below.
+      next_model_after_seconds: 3
       fallback_reserve_seconds: 1.5  # kept back for each model still to be tried; the first stops before it
       attempts: 1  # for each model
       max_output_tokens: 4000  # what the model thinks counts too
       models:
-        - {provider: azure, model: small, effort: low}
-        - {provider: bedrock, model: anthropic.claude-haiku-5-5, effort: low}
+        - {provider: azure, model: medium, effort: low}
+        - {provider: bedrock, model: us.openai.gpt-6.1-terra, effort: low}
     triage:
       deadline_seconds: 6
+      next_model_after_seconds: 2  # EXPERIMENT, as above. 95% of its answers come within 1.6
       fallback_reserve_seconds: 2.5
       attempts: 2
       max_output_tokens: 4000
       models:
         - {provider: azure, model: medium, effort: medium}
-        - {provider: bedrock, model: anthropic.claude-sonnet-5-5, effort: medium}
+        - {provider: bedrock, model: us.openai.gpt-6.1-terra, effort: medium}
     critic:
       deadline_seconds: 10  # the first gets 5, by which all 348 timed reviews were answered
-      fallback_reserve_seconds: 5  # not timed yet, and the backup is the slowest model
+      fallback_reserve_seconds: 5  # the backup answered within 2 on the 40-call sample
       attempts: 2
       max_output_tokens: 8000
       models:
         - {provider: azure, model: large, effort: medium}
-        - {provider: bedrock, model: anthropic.claude-opus-5-5, effort: medium}
+        - {provider: bedrock, model: us.openai.gpt-6.2-sol, effort: medium}
     summary:
       deadline_seconds: 6
       fallback_reserve_seconds: 2
@@ -58,4 +62,4 @@ models:
       max_output_tokens: 4000
       models:
         - {provider: azure, model: small, effort: low}
-        - {provider: bedrock, model: anthropic.claude-haiku-5-5, effort: low}
+        - {provider: bedrock, model: us.openai.gpt-6-luna, effort: low}
