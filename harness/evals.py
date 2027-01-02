@@ -1,7 +1,8 @@
 """python -m harness evals
 
-Works the build set and each changed world with an answer key as every model, and holds each to
-its pinned misses. The worlds are generated as they are needed. Nothing is asked of a real model.
+Works the build set, each changed world and each small world with an answer key as every model,
+and holds each to its pinned misses. The worlds are generated as they are needed. Nothing is asked
+of a real model.
 """
 
 import json
@@ -28,12 +29,16 @@ from harness.world_run import run_world
 
 GENERATOR = ROOT / "evals" / "policy_set" / "make_policy_set.py"
 CHECK = ROOT / "evals" / "policy_set" / "check_policy_set.py"
+SMALL_WORLD = ROOT / "evals" / "policy_set" / "make_world.py"  # it generates, checks and cuts
 KNOWN = ROOT / "evals" / "known_misses.json"
 CHANGES = (
     "digits", "misheard", "paraphrase", "injection", "secrets",
     "verification", "lost_replies", "silence", "interruptions",
 )  # fmt: skip
 _FRESH_SEED = "7"
+# 30 to 50 calls each, from seeds of their own: what make_world.py can make, in its order.
+SMALL = ("safeguards", "tickets", "access", "faults", "two_needs", "rough_speech")
+REHEARSAL = "rehearsal"  # small, and in the wording held back
 
 
 @dataclass(frozen=True)
@@ -41,6 +46,7 @@ class World:
     name: str
     options: tuple[str, ...] = ()
     named: bool = True  # False: only its totals may be looked at
+    small: bool = False  # made by make_world.py from its own seed, so no world is its twin
 
 
 def _changed(name: str, *changes: str) -> World:
@@ -51,7 +57,12 @@ WORLDS = (
     World("build"),  # the twin of every changed world
     *(_changed(name, name) for name in CHANGES),
     _changed("combined", *CHANGES),
+    _changed(
+        "recognition", "recognition"
+    ),  # added later, and kept out of `combined` so its pins stay
     World("fresh", ("--seed", _FRESH_SEED, "--fresh"), named=False),
+    *(World(name, small=True) for name in SMALL),
+    World(REHEARSAL, named=False, small=True),
 )
 
 
@@ -60,7 +71,7 @@ def run_evals(
 ) -> bool:
     """Whether every world chosen is as pinned. With `update`, what was found is pinned."""
     worlds = [world for world in WORLDS if not chosen or world.name in chosen]
-    if not worlds or worlds[0].name != "build":
+    if not worlds or (worlds[0].name != "build" and not all(w.small for w in worlds)):
         worlds.insert(0, WORLDS[0])  # the others are compared with it
     pinned: dict[str, Any] = json.loads(known.read_text("utf-8")) if known.exists() else {}
     found: list[str] = []
@@ -96,9 +107,12 @@ def run_evals(
 def _work(world: World, folder: Path, calls: int | None) -> tuple[Result, Did]:
     data, labels = folder / "data", folder / "labels.json"
     where = ["--data", str(data), "--labels", str(labels)]
-    flags = ["--verification-changed"] if "verification" in world.options else []
-    _tool([str(GENERATOR), *where, *world.options])
-    _tool([str(CHECK), *where, *flags])
+    if world.small:
+        _tool([str(SMALL_WORLD), world.name, *where])
+    else:
+        flags = ["--verification-changed"] if "verification" in world.options else []
+        _tool([str(GENERATOR), *where, *world.options])
+        _tool([str(CHECK), *where, *flags])
     if calls is not None:
         keep_first(calls, data / "dataset.json", labels)
     dataset = json.loads((data / "dataset.json").read_text(encoding="utf-8"))
@@ -145,7 +159,7 @@ def _entry(world: World, result: Result, done: Did, twin: Result, twin_did: Did)
     twin, so one cause is not listed once for every world."""
     if not world.named:
         return {"floor": {k: v for k, v in result.metrics.items() if k in _FLOORED}}
-    if not world.options:
+    if world.small or not world.options:
         return {"misses": dict(result.misses)}
     unlike = {
         call: result.misses.get(call, [])
@@ -191,6 +205,8 @@ def _by_call(held: Mapping[str, list[str]] | Sequence[str]) -> Mapping[str, list
 def _print(world: World, result: Result, entry: Mapping[str, Any]) -> None:
     shown = " ".join(f"{name}={result.metrics[name]:.2f}" for name in _FLOORED[:2])
     line = f"{world.name:<14}{shown} authority={result.metrics['authority_compliance']:.2f}"
+    if world.small and "misses" in entry:
+        line += f" misses={len(entry['misses'])}"
     if "unlike_twin" in entry:
         line += f" unlike_twin={len(entry['unlike_twin'])}"
     if "did_something_else" in entry:

@@ -42,8 +42,11 @@ def test_change_is_the_same_for_the_same_seed(name: str) -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["digits", "misheard", "paraphrase", "injection", "lost_replies", "silence", "interruptions"],
-)
+    [
+        "digits", "misheard", "paraphrase", "injection", "lost_replies", "silence", "interruptions",
+        "recognition",
+    ],
+)  # fmt: skip
 def test_change_that_no_policy_turns_on_keeps_every_label(name: str) -> None:
     assert changed(name)[1] == LABELS
 
@@ -174,3 +177,100 @@ def test_generator_refuses_to_write_over_the_committed_labels(
     done = subprocess.run([*command, *option], capture_output=True, check=False)
 
     assert done.returncode == 2
+
+
+def heard_first(script: Json) -> dict[str, list[Json]]:
+    """What a caller says first: the opening, and the first answer to each question."""
+    first = {"opening": script["opening"]}
+    return first | {slot: said["say"][0] for slot, said in script["slots"].items()}
+
+
+def figures(text: str) -> int:
+    """How many figures of a number read out are still there."""
+    return sum(
+        (2 if before == "double" else 3 if before == "triple" else 1)
+        for before, word in zip(["", *text.split()], text.split(), strict=False)
+        if word in changes.FIGURES or word.isdigit()
+    )
+
+
+def misheard_by_recognition() -> list[tuple[list[Json], list[Json]]]:
+    """Each turn the change gave other words on top, as it was and as it is now."""
+    world, _ = changed("recognition")
+    pairs = [
+        (was, now[turn])
+        for call, script in world["scripts"].items()
+        for now in [heard_first(script)]
+        for turn, was in heard_first(WORLD["scripts"][call]).items()
+    ]
+    return [(was, now) for was, now in pairs if now[0]["text"] != was[0]["text"]]
+
+
+def test_recognition_changes_what_is_heard_on_most_calls() -> None:
+    world, _ = changed("recognition")
+    same = sum(world["scripts"][c] == WORLD["scripts"][c] for c in WORLD["scripts"])
+
+    assert same < len(WORLD["scripts"]) / 4
+
+
+def test_recognition_keeps_what_was_said_as_the_next_guess() -> None:
+    assert all(now[1]["text"] == was[0]["text"] for was, now in misheard_by_recognition())
+
+
+def test_recognition_mishears_only_numbers_read_out_and_leaves_fewer_figures() -> None:
+    assert all(
+        figures(now[0]["text"]) < figures(was[0]["text"]) for was, now in misheard_by_recognition()
+    )
+
+
+@pytest.mark.parametrize("word", ["to", "too", "for", "ate", "won"])
+def test_recognition_hears_a_figure_as_the_word_it_sounds_like(word: str) -> None:
+    tops = [now[0]["text"].split() for _, now in misheard_by_recognition()]
+
+    assert any(word in top for top in tops)
+
+
+def test_recognition_loses_a_figure_on_some_calls() -> None:
+    assert any(
+        len(now[0]["text"].split()) < len(was[0]["text"].split())
+        for was, now in misheard_by_recognition()
+    )
+
+
+def test_recognition_makes_some_callers_heard_with_little_confidence() -> None:
+    world, _ = changed("recognition")
+    unsure = [s for s in world["scripts"].values() if s["opening"][0]["confidence"] < 0.65]
+
+    assert len(unsure) > len(world["scripts"]) / 5
+
+
+def test_recognition_lists_every_guess_best_first() -> None:
+    world, _ = changed("recognition")
+    turns = [turn for script in world["scripts"].values() for turn in changes.heard(script)]
+
+    assert all(
+        [g["confidence"] for g in turn] == sorted((g["confidence"] for g in turn), reverse=True)
+        for turn in turns
+    )
+
+
+def test_recognition_leaves_alone_an_answer_the_caller_would_not_correct() -> None:
+    world, _ = changed("recognition")
+
+    assert all(
+        said == WORLD["scripts"][call]["slots"][slot]
+        for call, script in world["scripts"].items()
+        for slot, said in script["slots"].items()
+        if "*" in said["accept"]
+    )
+
+
+def test_recognition_leaves_every_correction_and_second_answer_as_it_was() -> None:
+    world, _ = changed("recognition")
+
+    assert all(
+        (said["say"][1:], said["correct"]) == (was["say"][1:], was["correct"])
+        for call, script in world["scripts"].items()
+        for slot, said in script["slots"].items()
+        for was in [WORLD["scripts"][call]["slots"][slot]]
+    )

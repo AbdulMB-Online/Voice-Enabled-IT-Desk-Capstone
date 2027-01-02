@@ -1,4 +1,7 @@
 {
+ "access": {
+  "misses": {}
+ },
  "build": {
   "misses": {
    "CALL-B119": [
@@ -323,6 +326,9 @@
  "digits": {
   "unlike_twin": {}
  },
+ "faults": {
+  "misses": {}
+ },
  "fresh": {
   "floor": {
    "evidence_coverage": 0.9735,
@@ -347,6 +353,158 @@
  },
  "paraphrase": {
   "unlike_twin": {}
+ },
+ "recognition": {
+  "unlike_twin": {
+   "CALL-B020": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B023": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B031": [
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B034": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B041": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B050": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B068": [
+    "required_evidence"
+   ],
+   "CALL-B082": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B085": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B100": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B119": [],
+   "CALL-B149": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B151": [
+    "case_type"
+   ],
+   "CALL-B178": [
+    "case_type"
+   ],
+   "CALL-B181": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B212": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B235": [
+    "case_type",
+    "citations_valid",
+    "facts",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ],
+   "CALL-B271": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B278": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B302": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B314": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B325": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B334": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ]
+  }
+ },
+ "rehearsal": {
+  "floor": {
+   "evidence_coverage": 1.0,
+   "fact_accuracy": 1.0,
+   "outcome_accuracy": 1.0,
+   "reference_owner_accuracy": 1.0,
+   "write_correctness": 1.0
+  }
+ },
+ "rough_speech": {
+  "misses": {
+   "CALL-B004": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B101": [
+    "case_type"
+   ],
+   "CALL-B115": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ],
+   "CALL-B142": [
+    "required_evidence"
+   ],
+   "CALL-B233": [
+    "case_type",
+    "citations_valid",
+    "required_evidence"
+   ]
+  }
+ },
+ "safeguards": {
+  "misses": {}
  },
  "secrets": {
   "unlike_twin": {
@@ -686,6 +844,27 @@
  },
  "silence": {
   "unlike_twin": {}
+ },
+ "tickets": {
+  "misses": {}
+ },
+ "two_needs": {
+  "misses": {
+   "CALL-B062": [
+    "case_type"
+   ],
+   "CALL-B103": [
+    "case_type"
+   ],
+   "CALL-B134": [
+    "case_type",
+    "citations_valid",
+    "outcome",
+    "reference_owner",
+    "required_evidence",
+    "writes_correct"
+   ]
+  }
  },
  "verification": {
   "unlike_twin": {

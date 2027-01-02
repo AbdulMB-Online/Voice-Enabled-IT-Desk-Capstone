@@ -8,6 +8,7 @@
 | `evals/policy_set/scenarios.py` | One entry per row below |
 | `evals/policy_set/make_policy_set.py`, `wording.py` | The generator, and its names and phrases |
 | `evals/policy_set/make_sample.py` | Cuts the build set down to a fixed 40-call sample |
+| `evals/policy_set/make_world.py` | Makes seven small worlds from seeds of their own, for a cheap run before the holdout |
 | `evals/policy_set/check_policy_set.py` | Works the answers out again, then plays every call against the real service |
 
 This is the list of situations our test data must contain. Each row comes from a rule in `data/policies/`. The calls and labels of the earlier 80-call set were not opened while writing it.
@@ -348,6 +349,25 @@ python tools/evaluate.py --data .state/sample --labels .state/sample/labels.json
     --submission submissions.json --state .state/sample.sqlite
 ```
 
+## The small worlds
+
+`make_world.py NAME` generates a whole world from the seed below, checks it, and cuts its queue down. `make_world.py all` writes all seven to `.state/worlds/`. How they are run and what they found: `docs/components/evals.md`.
+
+| World | Seed | Rows | Calls |
+|---|---|---|---|
+| `safeguards` | 53 | V, N and X, one call each | 45 |
+| `tickets` | 59 | S, C and W, one call each | 45 |
+| `access` | 61 | A, one call each | 33 |
+| `faults` | 67 | I and K, one call each | 38 |
+| `two_needs` | 79 | M, two calls each where the seed gives two | 39 |
+| `rough_speech` | 83 | 40 rows from every family by its share, with six changes to what is heard | 40 |
+| `rehearsal` | 97, `--fresh` | 49 rows from every family by its share | 49 |
+
+- The first five hold every row between them.
+- Every record stays and calls keep their IDs, as in the 40-call sample.
+- **`rehearsal` is the nearest we have to the holdout. Look only at its totals,** and give it another seed once a failure in it has been studied.
+- No row is added for these worlds, and the situations in [Left out of the dataset](#left-out-of-the-dataset) stay out.
+
 ## Limiting overfitting
 
 **What the seed changes:** people, sites, buildings, service and component names, some dependency links and owners, article and incident wording, migration waves, workspaces, dates, every record ID, caller phrasing, and how many calls each scenario gets.
@@ -359,6 +379,7 @@ python tools/evaluate.py --data .state/sample --labels .state/sample/labels.json
 | Committed set | no options | The agent works on the calls we build against |
 | New seed | `--seed 7` | It has not memorized records. Some names and phrases repeat |
 | Fresh | `--seed 7 --fresh` | It copes with names and phrases that never appear in a normal world |
+| A small world | `make_world.py NAME` | It works on one kind of call in a world it has not seen, cheaply enough to ask real models |
 
 Rules for using them:
 1. **Report fresh results separately**, and do not tune on them. Once we study a failure in one, use another seed.
