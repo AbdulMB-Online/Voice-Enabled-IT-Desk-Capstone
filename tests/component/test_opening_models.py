@@ -234,7 +234,7 @@ async def test_opening_models_conversation_does_not_wait_for_a_slow_first_model_
 
     await with_clouds(load, azure, backup, work)
 
-    assert dict(report.use.answered) == {LUNA_TOO: 1}
+    assert dict(report.use.answered) == {TERRA_TOO: 1}
 
 
 async def test_opening_models_critics_first_model_stops_in_time_for_its_backup(
@@ -291,7 +291,7 @@ async def test_opening_one_model_asks_only_that_one(load: Load, tmp_path: Path) 
         lambda settings: ask_one(settings, report, tmp_path),
     )
 
-    assert (dict(report.use.answered), azure.paths) == ({LUNA_TOO: 1}, [])
+    assert (dict(report.use.answered), azure.paths) == ({TERRA_TOO: 1}, [])
 
 
 async def test_opening_one_model_does_not_ask_for_what_is_recorded(
@@ -344,7 +344,7 @@ async def test_opening_one_model_keeps_an_answer_too_slow_for_a_call(
 async def test_opening_one_model_that_does_not_answer_stops_before_the_first_question(
     load: Load, tmp_path: Path
 ) -> None:
-    with pytest.raises(ModelsNotReady, match=LUNA_TOO):
+    with pytest.raises(ModelsNotReady, match=TERRA_TOO):
         await with_clouds(
             load,
             AZURE_UP,
@@ -400,4 +400,4 @@ async def test_opening_one_model_live_asks_although_another_model_is_recorded(
         lambda settings: ask_one(settings, report, tmp_path, place=FIRST),
     )
 
-    assert dict(report.use.answered) == {LUNA: 1}
+    assert dict(report.use.answered) == {TERRA: 1}

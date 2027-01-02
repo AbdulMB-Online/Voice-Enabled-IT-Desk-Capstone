@@ -36,8 +36,8 @@ models:
       attempts: 1  # for each model
       max_output_tokens: 4000  # what the model thinks counts too
       models:
-        - {provider: azure, model: small, effort: low}
-        - {provider: bedrock, model: us.openai.gpt-6-luna, effort: low}
+        - {provider: azure, model: medium, effort: low}
+        - {provider: bedrock, model: us.openai.gpt-6.1-terra, effort: low}
     triage:
       deadline_seconds: 6
       next_model_after_seconds: 2  # EXPERIMENT, as above. 95% of its answers come within 1.6

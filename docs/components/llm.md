@@ -4,7 +4,7 @@ Every request to a model goes through `LLMPort`. Code: `deskagent/adapters/llm/`
 
 | Role | First, on Azure OpenAI | Backup, on Amazon Bedrock | Time for both | The backup starts |
 |---|---|---|---|---|
-| `conversation` | gpt-6-luna | gpt-6-luna | 6.5 s | after 3 s, beside the first |
+| `conversation` | gpt-6.1-terra | gpt-6.1-terra | 6.5 s | after 3 s, beside the first |
 | `triage` | gpt-6.1-terra | gpt-6.1-terra | 6 s | after 2 s, beside the first |
 | `critic` | gpt-6.2-sol | gpt-6.2-sol | 10 s | when the first fails, or is stopped after 5 s |
 | `summary` | gpt-6-luna | gpt-6-luna | 6 s | when the first fails, or is stopped after 4 s |
@@ -134,8 +134,8 @@ Then set `DESK_MODELS__ROLES__CRITIC__DEADLINE_SECONDS` and `..._FALLBACK_RESERV
 ## Limits
 
 - Conversation, Triage and the Critic have answered real questions on both clouds. Summary has not.
-- **While Azure accepts requests but never answers, every overlapping request waits for the backup's start.** The breaker does not count an overtaken model, so it never opens. In the 40-call sample, half of the Conversation answers then took over 4.6 seconds, against 2.2 normally. All were answered.
-- **The first Conversation model is slow.** Of 353 timed openings, sent four at a time, half were answered within 3 seconds, 84% within 4 and 95% within 5. The backup starts after 3.
+- **While Azure accepts requests but never answers, every overlapping request waits for the backup's start.** The breaker does not count an overtaken model, so it never opens. In the 40-call sample, half of the Conversation answers then took over 4.6 seconds, against 2.2 normally, with gpt-6-luna in that role. All were answered.
+- **The first Conversation model needs up to 3.5 seconds.** Of 483 timed requests in the full live run of 2027-01-02, half were answered within 1.5 seconds and 95% within 2.4. The backup starts after 3, and has not been tried in this role ([A larger model for Conversation](../adr/terra-reads-callers.md)).
 - **The first Critic model needs up to 5 seconds.** Of 348 timed reviews, sent four at a time, 94% were answered within 3 seconds and all within 5.
 - **The same model on both clouds makes the same kinds of mistake.** The backup covers an outage or a slow answer, not a wrong one.
 - What an overtaken request cost is not in the trace, so the dashboard's cost is a little low.

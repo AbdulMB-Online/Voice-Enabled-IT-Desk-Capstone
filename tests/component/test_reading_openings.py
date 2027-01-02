@@ -113,7 +113,7 @@ def test_read_openings_live_asks_one_question_for_each_call(
 ) -> None:
     code, held = read(url, "live")
 
-    assert (code, len(clouds) - 1, held["models"]["answered"]) == (0, 3, {"azure.gpt-6-luna": 3})
+    assert (code, len(clouds) - 1, held["models"]["answered"]) == (0, 3, {"azure.gpt-6.1-terra": 3})
 
 
 def test_read_openings_recorded_answers_replay_offline(
