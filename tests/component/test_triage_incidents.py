@@ -11,6 +11,7 @@ import pytest
 from support.book import real_book
 from support.loader import load_world
 from support.triage import CONFIG
+from support.unread import KeptUnread
 from support.world import ANA, small_dataset
 
 from deskagent.adapters.fake import FakeDesk, ScriptedLLM, fake_ports
@@ -104,6 +105,7 @@ def triage_on(llm: LLMPort, data: dict[str, Any] | None = None) -> tuple[Triage,
             ports.incidents,
             ports.knowledge,
             llm,
+            KeptUnread(),
         ),
         CONFIG,
     )

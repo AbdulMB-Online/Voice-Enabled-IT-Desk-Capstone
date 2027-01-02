@@ -1,0 +1,154 @@
+{
+  "articles": [
+    {
+      "title": "{service}: {what}",
+      "condition": "This article is for laptops with the {image} image.",
+      "condition_with_models": "This article is for {models} laptops with the {image} image.",
+      "text": "{condition}\n\n{detail}\n\n{steps}",
+      "step": "{n}. {step}",
+      "between_steps": "\n"
+    },
+    {
+      "title": "How to fix {what} in {service}",
+      "condition": "**Environment:** company laptop, {image} build",
+      "condition_with_models": "**Environment:** company laptop ({models}), {image} build",
+      "text": "# How to fix {what} in {service}\n\n{condition}\n\n## Issue\n\n{detail}\n\n## Resolution\n\n{steps}\n\n## Still stuck?\n\nRaise a ticket with the service desk and mention this article.",
+      "step": "{n}. {step}",
+      "between_steps": "\n"
+    },
+    {
+      "title": "{service} - {what} - user fix",
+      "condition": "Only works on the {image} image, don't bother on anything else.",
+      "condition_with_models": "Only works on {models} with the {image} image, don't bother on anything else.",
+      "text": "Quick one for {what}. {detail}\n{condition}\n\n{steps}\n\nThat normally sorts it.",
+      "step": "- {step}",
+      "between_steps": "\n"
+    },
+    {
+      "title": "Resolving \"{what}\" in {service}",
+      "condition": "The procedure below is valid solely for corporate laptops on which the {image} standard image has been installed.",
+      "condition_with_models": "The procedure below is valid solely for corporate laptops of the models {models} on which the {image} standard image has been installed.",
+      "text": "1. PURPOSE\nThis document describes how an employee can resolve the following symptom in {service}: {what}.\n\n2. SCOPE\n{condition}\n\n3. DESCRIPTION\n{detail}\n\n4. PROCEDURE\n{steps}\n\n5. ESCALATION\nIf the symptom persists after the final step, contact the IT Service Desk.",
+      "step": "4.{n} {step}",
+      "between_steps": "\n"
+    },
+    {
+      "title": "{what} ({service})",
+      "condition": "Configuration item: Laptop / OS image = {image}",
+      "condition_with_models": "Configuration item: Laptop / Model = {models} / OS image = {image}",
+      "text": "Short description: {what}\nService: {service}\n{condition}\n\nSymptoms:\n{detail}\n\nWorkaround:\n{steps}\n\nAudience: all employees",
+      "step": "Step {n}: {step}",
+      "between_steps": "\n"
+    },
+    {
+      "title": "What to do when {service} has a problem: {what}",
+      "condition": "If your laptop was set up with our {image} image, you can follow this guide.",
+      "condition_with_models": "If you have a {models} and it was set up with our {image} image, you can follow this guide.",
+      "text": "{detail} The good news is that you can usually put this right yourself in a few minutes.\n\nIs this guide for me?\n{condition}\n\nWhat should I do?\n{steps}\n\nWhat if it doesn't help?\nGive the service desk a call and we'll take it from there.",
+      "step": "{n}) {step}",
+      "between_steps": "\n\n"
+    },
+    {
+      "title": "KB: {service} / {what}",
+      "condition": "Laptops running {image}",
+      "condition_with_models": "Laptops running {image}: {models}",
+      "text": "PROBLEM\n{what}. {detail}\n\nAFFECTED DEVICES\n{condition}\n\nFIX\n{steps}",
+      "step": "* {step}",
+      "between_steps": "\n"
+    },
+    {
+      "title": "Fixing {what}",
+      "condition": "You need a laptop built from {image} for these instructions.",
+      "condition_with_models": "You need a laptop built from {image} for these instructions, and it has to be one of these models: {models}.",
+      "text": "{detail} {condition} {steps} If nothing has changed by then, call the desk.",
+      "step": "{step}",
+      "between_steps": " "
+    },
+    {
+      "title": "{service} troubleshooting: {what}",
+      "condition": "| Laptop image | {image} |",
+      "condition_with_models": "| Laptop image | {image} |\n| Laptop models | {models} |",
+      "text": "| Field | Value |\n| --- | --- |\n| Service | {service} |\n| Symptom | {what} |\n{condition}\n\n### Details\n{detail}\n\n### Steps\n{steps}",
+      "step": "{n}. {step}",
+      "between_steps": "\n"
+    },
+    {
+      "title": "Self-service: {what} in {service}",
+      "condition": "Prerequisites: the laptop must have the {image} build.",
+      "condition_with_models": "Prerequisites: the laptop must have the {image} build and be one of the following models: {models}.",
+      "text": "{title}\n\nSummary: {detail}\n\n{condition}\n\nInstructions\n\n{steps}\n\nExpected result: {service} works normally again.",
+      "step": "[{n}] {step}",
+      "between_steps": "\n"
+    },
+    {
+      "title": "{service}, {what}",
+      "condition": "Note: these steps were written for the {image} laptop image. Other images are not covered.",
+      "condition_with_models": "Note: these steps were written for the {image} laptop image on {models}. Other images and models are not covered.",
+      "text": "{detail}\n\nTry the following, in order:\n\n{steps}\n\n{condition}",
+      "step": "({n}) {step}",
+      "between_steps": "\n"
+    },
+    {
+      "title": "Runbook - {service} - {what}",
+      "condition": "applies to: {image} image laptops",
+      "condition_with_models": "applies to: {image} image laptops, {models} only",
+      "text": "{title}\n==========\n{condition}\nsymptom: {what}\n\n{detail}\n\nactions\n-------\n{steps}\n\nlast resort: log a ticket",
+      "step": "{n} - {step}",
+      "between_steps": "\n"
+    }
+  ],
+  "explainers": [
+    {
+      "title": "About {service}",
+      "text": "{service} is provided to all employees as a standard service. It is maintained by the IT department, and planned maintenance is announced on the intranet at least five working days in advance."
+    },
+    {
+      "title": "{service} acceptable use policy",
+      "text": "1. Purpose\nThis policy sets out what employees may use {service} for.\n\n2. Policy\n{service} is intended for business use. Limited personal use is tolerated as long as it does not interfere with work.\n\n3. Ownership\nThe IT governance team reviews this policy once a year."
+    },
+    {
+      "title": "Why we moved to {service}",
+      "text": "## Background\n\nUntil last year, departments each bought their own tool. That was costly and hard to support, so the company chose {service} as the single standard.\n\n## What this means\n\nThere is now one contract, one support team and one place for training material."
+    },
+    {
+      "title": "FAQ: support hours and data retention for {service}",
+      "text": "Q: When is {service} supported?\nA: Monday to Friday during office hours. Outside those hours only major outages are handled.\n\nQ: How long is data in {service} kept?\nA: For two years, in line with the company's retention schedule."
+    }
+  ],
+  "owner_removed": [
+    "Removed by workspace owner",
+    "Owner removed this user from the workspace.",
+    "Access revoked at the request of the workspace owner",
+    "Owner decision: no longer needs access, project role ended",
+    "Workspace owner took them off the member list after the team change",
+    "The owner of the workspace has withdrawn this person's access.",
+    "REVOKED - owner request - left project team",
+    "Quarterly access review: owner chose not to renew",
+    "per owner, user is off the project, access pulled",
+    "Membership ended by the owner (reason given: moved to another department)",
+    "Owner declined to keep this member during the access recertification",
+    "Deliberate removal. The workspace owner confirmed that access should end."
+  ],
+  "not_owner_removed": [
+    "Removed by nightly cleanup job",
+    "Group sync error dropped this member",
+    "Lost during workspace migration, membership was not carried over",
+    "Removed in error by the service desk; the owner was not involved",
+    "AUTO: account inactive 90 days, entitlement expired",
+    "Directory sync removed the user after a department code change",
+    "Admin ran the bulk removal script against the wrong list",
+    "Permissions were reset when the workspace was restored from backup.",
+    "Migration batch did not copy this entry. Not requested by the owner.",
+    "Accidentally deleted by an IT administrator while tidying up groups",
+    "System: membership not found in new platform after cutover",
+    "Scheduled job removed the access because of a faulty rule, owner unaware"
+  ],
+  "update_times": [
+    "%H:%M",
+    "%I:%M %p",
+    "%Y-%m-%d %H:%M",
+    "%d %B %Y at %H:%M",
+    "%a %d %b, %H:%M",
+    "%d/%m/%Y %H:%M"
+  ]
+}

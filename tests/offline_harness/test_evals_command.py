@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from harness.__main__ import main
-from harness.evals import KNOWN
+from harness.evals import KNOWN, unread_in
 
 
 def run(tmp_path: Path, *extra: str) -> int:
@@ -76,3 +76,17 @@ def test_evals_a_part_of_a_world_cannot_replace_the_pinned_misses(
 ) -> None:
     with pytest.raises(SystemExit):
         main(["evals", "--world", "build", "--out", str(tmp_path / "out"), *options])
+
+
+def test_unread_in_counts_each_record_once_and_no_article_without_steps(tmp_path: Path) -> None:
+    told = [
+        {"kind": "unread", "record": "kb", "part": "steps", "record_id": "KB-1"},
+        {"kind": "unread", "record": "kb", "part": "conditions", "record_id": "KB-1"},
+        {"kind": "unread", "record": "incidents", "part": "shape", "record_id": "INC-1"},
+        {"kind": "unread", "record": "kb", "part": "no_steps_found", "record_id": "KB-2"},
+        {"kind": "guard", "guard": "ticket", "reason": "not_authorized"},
+    ]
+    lines = "".join(json.dumps({"detail": each}) + "\n" for each in told)
+    (tmp_path / "traces.jsonl").write_text(lines, encoding="utf-8")
+
+    assert unread_in(tmp_path) == 2

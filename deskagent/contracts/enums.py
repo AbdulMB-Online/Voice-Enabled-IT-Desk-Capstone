@@ -280,3 +280,16 @@ class ResilienceEvent(StrEnum):
     PROBING = "probing"  # one read is let through to test the system
     CLOSED = "closed"  # the probe was answered, so sending goes on
     REFUSED = "refused"  # a request was not sent because the breaker is open
+
+
+class UnreadPart(StrEnum):
+    """The part of a record that arrived and could not be read."""
+
+    CONDITIONS = "conditions"  # which laptops an article is for
+    STEPS = "steps"  # what an article says to do
+    # An article passed over because it seems to explain a policy. That is right for most, so a
+    # person should look: one with steps in a form nobody thought of ends up here too.
+    NO_STEPS_FOUND = "no_steps_found"
+    REMOVED_REASON = "removed_reason"  # who decided that access was removed
+    WAVES = "waves"  # which migration waves an incident covers
+    SHAPE = "shape"  # a field is missing, or is written in a way the contract does not allow

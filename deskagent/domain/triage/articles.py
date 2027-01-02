@@ -23,6 +23,10 @@ _BETWEEN_MODELS = re.compile(r", (?:and |or )?| and | or ")
 _MODEL = re.compile(r"[A-Z][\w-]*(?: [A-Z0-9][\w-]*)*")
 _SYMPTOM = re.compile(r"^Symptom: (.+)$", re.MULTILINE)
 _STEP = re.compile(r"^(\d+)\. (.+)$")
+# A list of steps and a condition line in any form, to tell that they are there. Only the forms
+# above are ever read. Bullets alone are no sign of steps: an explanation has them too.
+_NUMBERED = re.compile(r"(?im)^\W*(?:step\s+\d{1,2}\b|\d{1,2}\s*[.):](?=[\s*_]))")
+_CONDITION_LINE = re.compile(r"(?im)^\W*applies\s+to\b")
 
 
 def applies_to(text: str, device: Device) -> bool | None:
@@ -57,10 +61,13 @@ def describes(title: str, text: str) -> str:
     return f"{title}. {said}" if said else title
 
 
-def gives_steps(text: str) -> bool:
-    """Whether the article has a numbered line at all. One with none gives nothing to try, so
-    it is not an article for a fault, whatever else it says."""
-    return any(_STEP.match(line) for line in text.splitlines())
+def instructs(text: str) -> bool:
+    """Whether the article is one for a fault: it has steps, or says which laptops it is for.
+
+    One with neither explains a policy and gives nothing to try. Steps count however they are
+    numbered, so an article whose steps we cannot read is not taken for one without any.
+    """
+    return bool(_NUMBERED.search(text) or _CONDITION_LINE.search(text))
 
 
 def steps_of(text: str) -> tuple[str, ...]:

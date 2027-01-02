@@ -8,7 +8,7 @@ from typing import TypeVar
 
 from deskagent.observability.dashboard import charts
 from deskagent.observability.dashboard.config import Measure, Target
-from deskagent.observability.dashboard.figures import CallRow, Cost, RoleUse
+from deskagent.observability.dashboard.figures import CallRow, Cost, RoleUse, Unread
 from deskagent.observability.dashboard.style import STYLE
 from deskagent.observability.dashboard.summary import Summary
 from deskagent.observability.dashboard.targets import Judged, State
@@ -34,6 +34,7 @@ class Tile:
 _FROM_TRACES = (
     "Stopped by our guards",
     "Attempts to give the desk orders",
+    "Records the desk could not read",
     "What the run cost",
     "Models passed over",
     "Retries and breakers",
@@ -48,6 +49,7 @@ def render(summary: Summary, *, reload_seconds: int | None = None) -> str:
         (
             _counts("Stopped by our guards", summary.blocked),
             _counts("Attempts to give the desk orders", summary.injections),
+            _unread(summary.unread),
             _cost(summary),
             _pairs("Models passed over", ("Model", "Why"), summary.skipped),
             _pairs("Retries and breakers", ("System", "What happened"), summary.breakers),
@@ -320,6 +322,27 @@ def _cost(summary: Summary) -> str:
         known += f". {_timed_out(cost.timed_out)}"
     checked = f"Prices checked on {summary.prices_checked}. Speech is not included."
     return _section(title, f"<p>{escape(known)}.</p><p>{checked}</p>")
+
+
+def _unread(found: Sequence[Unread]) -> str:
+    title = "Records the desk could not read"
+    if not found:
+        return _section(title, "<p>None.</p>")
+    names = {"kb": "Article", "incidents": "Incident", "entitlements": "Access record"}
+    rows = [
+        (
+            names.get(each.record, _in_words(each.record)),
+            _in_words(each.part),
+            f"{each.records:,}",
+            f"{each.calls:,}",
+        )
+        for each in found
+    ]
+    note = (
+        "<p>The traces name each one. The desk hands off when it needs a part it cannot read. An "
+        "article with no steps found was passed over: most explain a policy, so check the rest.</p>"
+    )
+    return _section(title, _table(("Record", "Part", "Records", "Calls"), rows) + note)
 
 
 def _models(roles: Sequence[RoleUse]) -> str:

@@ -20,12 +20,15 @@ from deskagent.contracts import (
     EmployeeNumber,
     HandoffAction,
     HoldTurn,
+    IncidentRef,
     NoteAction,
     QueueId,
     RedactedText,
     RequestTrace,
     TicketRef,
     TraceEvent,
+    UnreadPart,
+    UnreadTrace,
 )
 from deskagent.observability.tracer import Tracer
 from deskagent.ports import PortError, ServicePorts
@@ -134,3 +137,35 @@ async def test_request_that_never_connected_is_not_traced() -> None:
     )
 
     assert sent == []
+
+
+@pytest.mark.parametrize(
+    ("request_", "unread"),
+    [
+        (
+            lambda p: p.incidents.incident(CTX, IncidentRef("INC-1")),
+            UnreadTrace(record="incidents", part=UnreadPart.SHAPE, record_id="INC-1"),
+        ),
+        (
+            lambda p: p.incidents.incidents(CTX),
+            UnreadTrace(record="incidents", part=UnreadPart.SHAPE),
+        ),
+        (
+            lambda p: p.personal.entitlements(CTX, EmployeeId("EMP-1")),
+            UnreadTrace(record="entitlements", part=UnreadPart.SHAPE, record_id="EMP-1"),
+        ),
+    ],
+    ids=["one", "a list", "someone's"],
+)
+async def test_a_record_that_does_not_fit_is_traced_as_unread(
+    request_: Request, unread: UnreadTrace
+) -> None:
+    held = await details(reply(200, '{"incident_ref": 7}'), request_)
+
+    assert [detail for detail in held if isinstance(detail, UnreadTrace)] == [unread]
+
+
+async def test_a_refusal_is_not_traced_as_unread() -> None:
+    held = await details(NOT_FOUND, lambda p: p.tickets.ticket(CTX, TicketRef("IT-1")))
+
+    assert not [detail for detail in held if isinstance(detail, UnreadTrace)]

@@ -26,6 +26,7 @@ from deskagent.contracts import (
     TraceDetail,
     TraceEvent,
     TurnTrace,
+    UnreadTrace,
 )
 from deskagent.ports import ModelText
 
@@ -337,6 +338,8 @@ def _name(detail: TraceDetail) -> str:
         return f"step {detail.step.detail.kind.value}"
     if isinstance(detail, TurnTrace):
         return f"turn {detail.act}"
+    if isinstance(detail, UnreadTrace):
+        return f"unread {detail.record} {detail.part.value}"
     return "reply time"
 
 

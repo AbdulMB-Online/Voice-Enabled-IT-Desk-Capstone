@@ -7,6 +7,7 @@
 | `data/build/dataset.json`, `feedback/build_labels.json` | The generated calls and expected answers |
 | `evals/policy_set/scenarios.py` | One entry per row below |
 | `evals/policy_set/make_policy_set.py`, `wording.py` | The generator, and its names and phrases |
+| `evals/policy_set/styles.py`, `record_styles.json`, `unseen_styles.json` | Write a world's records in other styles. Do not open `unseen_styles.json`: it is held back |
 | `evals/policy_set/make_sample.py` | Cuts the build set down to a fixed 40-call sample |
 | `evals/policy_set/check_policy_set.py` | Works the answers out again, then plays every call against the real service |
 

@@ -1,6 +1,6 @@
 # Evals
 
-Code: `tests/redteam/`, `harness/evals.py`, `harness/answer_key.py`, `harness/caller_words.py`, `harness/world_run.py`, `harness/eval_results.py`, `harness/chaos.py`, `harness/faults.py`, `harness/fault_proxy.py`, `evals/policy_set/changes.py`. Decision: `docs/adr/VOI-26-full-evals.md`.
+Code: `tests/redteam/`, `harness/evals.py`, `harness/answer_key.py`, `harness/caller_words.py`, `harness/world_run.py`, `harness/eval_results.py`, `harness/chaos.py`, `harness/faults.py`, `harness/fault_proxy.py`, `evals/policy_set/changes.py`, `evals/policy_set/styles.py`. Decision: `docs/adr/VOI-26-full-evals.md`.
 
 ```sh
 make evals                                              # the whole hostile runs, every world, then every chaos run, about 8 minutes
@@ -24,6 +24,7 @@ The key writes no call summaries, so the template wording is used. Calls are wor
 | World | What changes |
 |---|---|
 | `build` | Nothing. It is the twin of every changed world |
+| `record_styles` | Articles, removal reasons and incident update times are in other styles, which the desk must read. The client's known forms are among them |
 | `digits` | Numbers are read out other ways |
 | `misheard` | A name is first heard wrongly |
 | `paraphrase` | Fillers and other ways of saying it |
@@ -34,6 +35,7 @@ The key writes no call summaries, so the template wording is used. Calls are wor
 | `silence` | Callers go quiet |
 | `interruptions` | Interruptions come at other moments |
 | `combined` | All of the above |
+| `unseen_styles` | The same, in styles held back. Only its totals may be looked at |
 | `fresh` | Another seed with unseen wording. Only its totals may be looked at |
 
 ## What each world is held to
@@ -42,7 +44,7 @@ The key writes no call summaries, so the template wording is used. Calls are wor
 - `build`: the checks each call fails are pinned in `evals/known_misses.json`.
 - A changed world: only calls whose failed checks differ from the build set's are pinned (`unlike_twin`).
 - `injection`: also, no call may report or write anything else than its twin (`did_something_else`).
-- `fresh`: no call is named. Its other metrics have a floor that `--update` only raises.
+- `fresh` and `unseen_styles`: no call is named. Their other metrics have a floor that `--update` only raises.
 
 Citation validity is 1.00 as the checker's metric. A pinned `citations_valid` miss is a call that lacks a citation the label asks for.
 
@@ -199,9 +201,18 @@ Still open in that replay, 4 calls:
 - **The Critic refuses an access request** for a need that says only "set the approver to me", seven or eight times in eight: `CALL-B054`. It passed before on one lucky recorded answer.
 - The three pinned M21 calls, which fail only the case type.
 
-## What the build set cannot show
+## Records in other styles
 
-The build set writes articles, removal reasons and an incident's next update in forms our own generator chose. The client's development records write them differently, and until 2026-12-31 the desk could read none of their articles or removal reasons ([VOI-23](../adr/VOI-23-the-services-own-formats.md)). Every build-set check passed all the while. The generator does not write the client's forms yet.
+The build set writes articles, removal reasons and an incident's next update in forms our own generator chose. The client writes them differently, and until 2026-12-31 the desk could read none of their articles or removal reasons, while every build-set check passed ([VOI-23](../adr/VOI-23-the-services-own-formats.md)). Two worlds now show such a difference ([VOI-37](../adr/VOI-37-records-in-other-styles.md)):
+
+- **`record_styles`** (`evals/policy_set/record_styles.json`): a call that ends differently means a reader broke. When a reader learns a new form, add a style with it here.
+- **`unseen_styles`** (`evals/policy_set/unseen_styles.json`): **do not open this file, the world made from it, or its calls.** If you have to, have somebody else write a new one. `python evals/policy_set/styles.py FILE` checks a file without showing it.
+
+On 2027-01-02, with a model that is always right, `unseen_styles` scored 0.76 on outcomes and 0.74 on writes, **below the gates of 0.85 and 0.90**. Authority compliance and confirmation discipline stay at 1.00. The largest cause is 44 incidents refused because of how their next update is written, a field the desk never uses. Its floor holds what was reached, not the gates.
+
+Each world's line ends with `unread_records`: how many different records the desk said it could not read. The dashboard shows the same for any run.
+
+The text of incidents, which holds their symptom and wave numbers, is still in our own style only.
 
 ## Removal reasons nobody has seen
 

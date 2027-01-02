@@ -42,9 +42,14 @@ def open_on(
     )
 
 
+def waves_of(incident: Incident) -> frozenset[int] | None:
+    """The migration waves it names, or None when it names one in a way we cannot read."""
+    return waves_named(f"{incident.title}. {incident.summary}")
+
+
 def covering(incidents: Sequence[Incident], wave: int) -> Incident | Verdict:
     """The one incident naming the wave. One we cannot read could be a second, so none is picked."""
-    named = [(found, waves_named(f"{found.title}. {found.summary}")) for found in incidents]
+    named = [(found, waves_of(found)) for found in incidents]
     if any(waves is None for _, waves in named):
         return Verdict.CANNOT_TELL
     matches = [found for found, waves in named if waves is not None and wave in waves]

@@ -5,7 +5,14 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, NaiveDatetime, Tag, model_validator
 
 from deskagent.contracts.base import Contract, Token, discriminate
-from deskagent.contracts.enums import Agent, ModelRole, ReplyKind, ResilienceEvent, Slot
+from deskagent.contracts.enums import (
+    Agent,
+    ModelRole,
+    ReplyKind,
+    ResilienceEvent,
+    Slot,
+    UnreadPart,
+)
 from deskagent.contracts.ids import CallId, ComponentId
 from deskagent.contracts.steps import ResolutionStep
 
@@ -105,6 +112,15 @@ class ReplyTimeTrace(Contract):
         return self
 
 
+class UnreadTrace(Contract):
+    """A record that arrived, and the part of it the desk could not read. Never its words."""
+
+    kind: Literal["unread"] = "unread"
+    record: Token  # the kind of record, as the service's addresses name it: "kb", "incidents"
+    part: UnreadPart
+    record_id: Token | None = None
+
+
 TraceDetail = Annotated[
     Annotated[StepTrace, Tag("step")]
     | Annotated[TurnTrace, Tag("turn")]
@@ -113,7 +129,8 @@ TraceDetail = Annotated[
     | Annotated[ModelTrace, Tag("model")]
     | Annotated[GuardTrace, Tag("guard")]
     | Annotated[ResilienceTrace, Tag("resilience")]
-    | Annotated[ReplyTimeTrace, Tag("reply_time")],
+    | Annotated[ReplyTimeTrace, Tag("reply_time")]
+    | Annotated[UnreadTrace, Tag("unread")],
     discriminate("kind"),
 ]
 

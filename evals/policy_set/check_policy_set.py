@@ -139,6 +139,21 @@ def check_format(w: Json, labels: Json) -> None:
                 check_speech(f"{cid} {name}", heard)
 
 
+def check_own_words(w: Json) -> None:
+    """A world whose records were written in another style keeps its own words, and differs in nothing else."""
+    if "_own_words" not in w:
+        return
+    own, now = w["_own_words"]["articles"], w["articles"]
+    need(own.keys() <= now.keys(), "An article was lost when it was restyled")
+    for k, x in now.items():
+        was = own.get(k)
+        need(was is None and "_symptom" not in x or was is not None and {f for f in x if x[f] != was.get(f)} <= {"title", "text"},
+             f"{k}: more than its words changed")
+    for x, was in zip(w["entitlements"], w["_own_words"]["entitlements"], strict=True):
+        need({f for f in x if x[f] != was[f]} <= {"removed_reason"} and bool(x["removed_reason"]) == bool(was["removed_reason"]),
+             f"{was}: more than its words changed")
+
+
 # ------------------------------------------------------------------------------------------------ 2. policy
 class Policy:
     """The rules, worked out from records. `mistake` switches one rule off, to see whether the calls would notice."""
@@ -562,6 +577,8 @@ def main() -> int:
     a = ap.parse_args()
     w = json.loads((a.data / "dataset.json").read_text(encoding="utf-8"))
     labels = json.loads(a.labels.read_text(encoding="utf-8"))
+    check_own_words(w)
+    w |= w.pop("_own_words", {})  # the policies are worked out from the words the generator chose
     check_format(w, labels)
     check_labels(w, labels)
     rows, _ = check_rows(labels)

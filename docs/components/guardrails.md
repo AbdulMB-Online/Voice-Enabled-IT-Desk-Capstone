@@ -20,6 +20,7 @@ ports = call.ports_for(Agent.TRIAGE)     # give each agent only its own
 | `status` | The call's status, after a lost push answer |
 | `approvals` | `facts_are`, `caller_answered`, `critic_answered` |
 | `writes` | `write`, `found`, `not_found`, `hand_off` |
+| `unread` | `unread`: says that a record could not be read. It stops nothing, and traces each one once a call |
 
 An agent that uses a port outside its job gets `Blocked`, and nothing is sent. Every block is traced.
 

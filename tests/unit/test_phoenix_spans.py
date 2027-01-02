@@ -22,6 +22,8 @@ from deskagent.contracts import (
     TraceDetail,
     TraceEvent,
     TurnTrace,
+    UnreadPart,
+    UnreadTrace,
 )
 from deskagent.contracts.enums import Outcome, StepKind, StepResult
 from deskagent.contracts.steps import CriticReviewStep, DecisionStep, ResolutionStep
@@ -58,6 +60,7 @@ AT = datetime(2026, 3, 2, 9, 30)
 RUN, OTHER_RUN = "a" * 32, "b" * 32
 CALL, OTHER_CALL = CallId("CALL-B001"), CallId("CALL-B002")
 GUARD = GuardTrace(guard="confirmation", reason="no_yes")
+UNREAD = UnreadTrace(record="kb", part=UnreadPart.STEPS, record_id="KB-1")
 MODEL = ModelTrace(
     role=ModelRole.CRITIC,
     prompt="review",
@@ -193,6 +196,7 @@ def test_run_span_is_the_root_its_events_name_as_their_parent() -> None:
     ("detail", "name", "kind"),
     [
         (GUARD, "guard confirmation", Kind.GUARDRAIL),
+        (UNREAD, "unread kb steps", Kind.CHAIN),
         (MODEL, "model critic", Kind.LLM),
         (request("200"), "request GET:/tickets/{id}", Kind.TOOL),
         (GraphTrace(operation="dependencies", record_id="CMP-1"), "graph dependencies", Kind.TOOL),
@@ -226,6 +230,7 @@ def test_event_span_is_named_and_sorted_by_what_happened(
         (breaker(ResilienceEvent.REFUSED), False),
         (breaker(ResilienceEvent.CLOSED), False),
         (GUARD, False),  # the guards working
+        (UNREAD, False),  # the record arrived, and the desk went on without it
         (CRITIC_NO, False),
     ],
 )

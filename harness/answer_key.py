@@ -87,6 +87,15 @@ class AnswerKey:
         } | {
             describes(each["title"], each["text"]): CODES[each["_symptom"]]
             for each in world["articles"].values()
+            if "_symptom" in each  # one that explains a policy is about no symptom
+        }
+        # A restyled world keeps the generator's own words, in the same order.
+        removals = world.get("entitlements", ())
+        own = world.get("_own_words", {}).get("entitlements", removals)
+        self._decided = _DECIDED | {
+            now["removed_reason"]: _DECIDED[was["removed_reason"]]
+            for now, was in zip(removals, own, strict=True)
+            if was["removed_reason"] in _DECIDED
         }
 
     async def complete(
@@ -121,7 +130,7 @@ class AnswerKey:
         if isinstance(data, AnswerQuestion):
             return reply.model_validate(AnswerRead(value=self._value(data, script)).model_dump())
         if isinstance(data, RemovalQuestion):
-            who = _DECIDED.get(data.reason, WhoDecided.UNCLEAR)
+            who = self._decided.get(data.reason, WhoDecided.UNCLEAR)
             return reply.model_validate(RemovalReply(answer=who, words=data.reason))
         if isinstance(data, SymptomQuestion):
             return reply.model_validate(SymptomReply(code=self._code(data.text, script)))

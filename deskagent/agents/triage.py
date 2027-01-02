@@ -46,6 +46,8 @@ from deskagent.contracts import (
     StepTried,
     Ticket,
     TicketRef,
+    UnreadPart,
+    UnreadTrace,
     Unresolved,
 )
 from deskagent.domain.authority import Authority, TicketRequester, for_ticket
@@ -56,7 +58,7 @@ from deskagent.domain.triage.access_history import (
     classify_history,
     holds_only_other_levels,
 )
-from deskagent.domain.triage.articles import applies_to, describes, gives_steps
+from deskagent.domain.triage.articles import applies_to, describes, instructs, steps_of
 from deskagent.domain.triage.authority_handoff import refuse_request_for_other, refuse_ticket
 from deskagent.domain.triage.classify import NeedKind, classify_need, mentions, says
 from deskagent.domain.triage.config import TriageConfig
@@ -78,6 +80,7 @@ from deskagent.domain.triage.lost_access import (
     covering,
     decide_lost_access,
     open_on,
+    waves_of,
 )
 from deskagent.domain.triage.open_request import find_open_request
 from deskagent.domain.triage.rules import cannot_decide, hand_off
@@ -119,6 +122,7 @@ from deskagent.ports import (
     ReplyDidNotFit,
     TicketReader,
     TransportFailure,
+    UnreadRecords,
 )
 
 SYMPTOM_PROMPT = "symptom"
@@ -139,6 +143,7 @@ class TriagePorts:
     incidents: IncidentReader
     knowledge: KnowledgeReader
     llm: LLMPort
+    unread: UnreadRecords
 
 
 _CASE_OF = {
@@ -450,9 +455,21 @@ class Triage:
             try:
                 read = await who_decided(self._ports.llm, context, ModelRole.TRIAGE, reason)
             except PortError:
+                await self._cannot_read(
+                    context, "entitlements", UnreadPart.REMOVED_REASON, resource_id
+                )
                 return WhoDecided.UNCLEAR  # not kept, so it is asked again on the next facts
             self._removals[reason] = read
+        if self._removals[reason] is WhoDecided.UNCLEAR:
+            await self._cannot_read(context, "entitlements", UnreadPart.REMOVED_REASON, resource_id)
         return self._removals[reason]
+
+    async def _cannot_read(
+        self, context: CallContext, record: str, part: UnreadPart, record_id: str
+    ) -> None:
+        await self._ports.unread.unread(
+            context, UnreadTrace(record=record, part=part, record_id=record_id)
+        )
 
     def _may_be_a_follow_up(self, need: Need) -> bool:
         """They named a workspace, but no level, and did not ask for access. When part of what they
@@ -500,6 +517,9 @@ class Triage:
             await self._ports.incidents.incident(context, found.incident_ref)
             for found in open_on(listed, components, facts.started_at)
         ]
+        for found in details:
+            if waves_of(found) is None:
+                await self._cannot_read(context, "incidents", UnreadPart.WAVES, found.incident_ref)
         return covering(details, wave)
 
     def _takes_a_request(
@@ -710,8 +730,16 @@ class Triage:
         listed = await self._ports.knowledge.articles(context, service.service_id)
         current = [found for found in listed if found.status is ArticleStatus.CURRENT]
         read = [await self._ports.knowledge.article(context, found.kb_id) for found in current]
-        read = [found for found in read if gives_steps(found.text)]  # others give nothing to try
+        for found in read:
+            if not instructs(found.text):  # it gives nothing to try, as far as we can tell
+                await self._cannot_read(context, "kb", UnreadPart.NO_STEPS_FOUND, found.kb_id)
+        read = [found for found in read if instructs(found.text)]
         covers = [(found, applies_to(found.text, device)) for found in read]
+        for found, fit in covers:
+            if fit is None:
+                await self._cannot_read(context, "kb", UnreadPart.CONDITIONS, found.kb_id)
+            if not steps_of(found.text):
+                await self._cannot_read(context, "kb", UnreadPart.STEPS, found.kb_id)
         if any(fit is None for _, fit in covers):  # it could be the one, so no other is picked
             return Verdict.CANNOT_TELL
         fits = [found for found, fit in covers if fit]

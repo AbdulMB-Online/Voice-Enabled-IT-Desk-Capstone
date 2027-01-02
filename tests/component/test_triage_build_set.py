@@ -10,6 +10,7 @@ from support.book import real_book
 from support.loader import load_build_set, load_world
 from support.resilience import no_wait
 from support.triage_facts import DATASET, LABELS, Scripted, scripted_call
+from support.unread import KeptUnread
 
 from deskagent.adapters.caller_text import screen_events
 from deskagent.adapters.clock import FixedClock
@@ -83,6 +84,7 @@ async def decide(
             ports.incidents,
             ports.knowledge,
             llm or ScriptedLLM(),  # none of these calls is about a fault, so no model is asked
+            KeptUnread(),
         ),
         load_triage_config(),
     )

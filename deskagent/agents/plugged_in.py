@@ -47,6 +47,7 @@ class PluggedInTriage:
                 incidents=ports.incidents,
                 knowledge=ports.knowledge,
                 llm=llm,
+                unread=ports.unread,
             ),
             config,
         )

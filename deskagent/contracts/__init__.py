@@ -62,6 +62,7 @@ from deskagent.contracts.enums import (
     StepResult,
     TicketState,
     TicketType,
+    UnreadPart,
     Verification,
     WriteKind,
 )
@@ -201,6 +202,7 @@ from deskagent.contracts.traces import (
     TraceDetail,
     TraceEvent,
     TurnTrace,
+    UnreadTrace,
 )
 from deskagent.contracts.turns import (
     AGENT_TURN,
@@ -408,6 +410,8 @@ __all__ = [
     "TriageRequest",
     "TryStep",
     "TurnTrace",
+    "UnreadPart",
+    "UnreadTrace",
     "Unresolved",
     "Verification",
     "VerificationReply",

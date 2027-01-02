@@ -4,7 +4,7 @@ from deskagent.contracts import Device
 from deskagent.domain.triage.articles import (
     applies_to,
     describes,
-    gives_steps,
+    instructs,
     steps_of,
     symptom_of,
 )
@@ -118,9 +118,44 @@ def test_steps_of_a_list_with_no_heading_that_cannot_be_read_whole_are_none(text
     assert steps_of(text) == ()
 
 
-@pytest.mark.parametrize(("text", "expected"), [(TITLED, True), (TEXT, True), (EXPLAINER, False)])
-def test_gives_steps_is_true_for_an_article_with_a_numbered_line(text: str, expected: bool) -> None:
-    assert gives_steps(text) is expected
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (TITLED, True),
+        (TEXT, True),
+        (EXPLAINER, False),
+        ("# Title\n1) One.\n2) Two.\n", True),
+        ("# Title\n(1) One.\n(2) Two.\n", True),
+        ("# Title\nStep 1: One.\nStep 2: Two.\n", True),
+        ("# Title\n  1. One.\n  2. Two.\n", True),
+        ("# Title\n**1.** One.\n**2.** Two.\n", True),
+        ("Applies to: laptops on the Harbor image.\n- One.\n- Two.\n", True),
+        ("**Applies to** Harbor laptops\nOpen it again.\n", True),
+        ("# Who to ask\n- The owner.\n- Their delegate.\n", False),
+        ("# Changes\n2026. A new owner was named.\n", False),
+        ("# Changes\nThis applies to nobody yet.\n", False),
+    ],
+    ids=[
+        "numbered",
+        "numbered-with-headings",
+        "explains-a-policy",
+        "a-bracket-after",
+        "in-brackets",
+        "the-word-step",
+        "indented",
+        "in-bold",
+        "bullets-and-a-condition",
+        "prose-and-a-condition",
+        "bullets-alone",
+        "a-year",
+        "applies-in-a-sentence",
+    ],
+)
+def test_instructs_is_true_for_steps_or_a_condition_however_written(
+    text: str, expected: bool
+) -> None:
+    """An article left out by mistake is never heard of again, so a doubtful one counts."""
+    assert instructs(text) is expected
 
 
 def test_describes_an_article_by_its_title_and_symptom_line() -> None:
