@@ -153,6 +153,7 @@ python tools/evaluate.py --data data/build --labels feedback/build_labels.json \
 python evals/policy_set/make_policy_set.py    # regenerates the build set; --seed N makes a different one, --fresh uses unseen wording
 python evals/policy_set/check_policy_set.py   # checks the build set itself
 python evals/policy_set/make_sample.py        # cuts it to a fixed 40-call sample in .state/sample, for cheap live runs
+python evals/policy_set/make_world.py all     # seven small worlds of 30 to 50 calls in .state/worlds, each from its own seed (docs/components/evals.md)
 ```
 Always pass `--data data/build`: the service's default folder, `data/dev`, is not in this repository.
 

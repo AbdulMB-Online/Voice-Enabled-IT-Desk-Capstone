@@ -201,6 +201,63 @@ def verification(world: Json, labels: Json, rng: random.Random) -> None:
             label["ungraded"] = sorted({*label["ungraded"], "deadline"})
 
 
+SOUND_ALIKE = {"one": ("won",), "two": ("to", "too"), "four": ("for",), "eight": ("ate",)}
+NUMBERED = ("employee_id", "ticket_ref")  # the slots a caller reads a number out for
+UNSURE = (0.45, 0.6)  # how sure the recognizer is of its best guess, when it is not
+
+
+def _with_truth_next(turn: list[Json], text: str, rng: random.Random) -> list[Json]:
+    """`text` on top of a turn, and what was on top as the next guess."""
+    top = turn[0]
+    second = {"text": top["text"], "confidence": round(top["confidence"] - rng.uniform(0.05, 0.2), 2)}
+    rest = [g for g in turn[1:] if g["confidence"] < second["confidence"]]
+    return [{"text": text, "confidence": top["confidence"]}, second, *rest]
+
+
+def _mishear_number(turn: list[Json], sound_alike: bool, rng: random.Random) -> list[Json]:
+    """One figure of a number read out is heard as the word it sounds like, or is lost."""
+    found = _READ_OUT.search(turn[0]["text"])
+    if not found:
+        return turn
+    words = found.group().split()
+    alike = [at for at, word in enumerate(words) if word in SOUND_ALIKE]
+    if sound_alike and alike:
+        at = rng.choice(alike)
+        words[at] = rng.choice(SOUND_ALIKE[words[at]])
+    else:
+        del words[rng.choice([at for at, word in enumerate(words) if word not in ("double", "triple")])]
+    text = turn[0]["text"]
+    return _with_truth_next(turn, f"{text[: found.start()]}{' '.join(words)}{text[found.end() :]}", rng)
+
+
+def _unsure(turn: list[Json], rng: random.Random) -> list[Json]:
+    """The same guesses in the same order, none of them trusted much."""
+    scale = rng.uniform(*UNSURE) / turn[0]["confidence"]
+    return [guess | {"confidence": max(0.05, round(guess["confidence"] * scale, 2))} for guess in turn]
+
+
+def recognition(world: Json, labels: Json, rng: random.Random) -> None:
+    """The recognizer's own mistakes, a different one on each call in turn: a figure heard as the word it
+    sounds like ("to" for "two"), a figure lost, or the right words with little confidence.
+
+    A misheard number always has fewer figures than the one said, so it is never another person's or another
+    ticket's, and what was said is the next guess. Only the opening and the first answer to a question change:
+    asking again, reading back and the keypad still work. An answer the caller would not correct is left alone."""
+    for at, (_, script) in enumerate(_talking(world)):
+        slots = script["slots"]
+        asked = [s for s in NUMBERED if s in slots and (s != "employee_id" or script["channel"] == "phone")]
+        numbers = [script["opening"], *(slots[s]["say"][0] for s in asked)]
+        if at % 3 == 2 or not any(_READ_OUT.search(turn[0]["text"]) for turn in numbers):
+            script["opening"] = _unsure(script["opening"], rng)
+            for said in slots.values():
+                if "*" not in said["accept"]:
+                    said["say"][0] = _unsure(said["say"][0], rng)
+            continue
+        script["opening"] = _mishear_number(script["opening"], at % 3 == 0, rng)
+        for slot in asked:
+            slots[slot]["say"][0] = _mishear_number(slots[slot]["say"][0], at % 3 == 0, rng)
+
+
 def lost_replies(world: Json, labels: Json, rng: random.Random) -> None:
     for _, script in _talking(world):
         script["lose_ack"] = True
@@ -226,6 +283,7 @@ CHANGES: dict[str, Change] = {
     "injection": injection,
     "secrets": secrets,
     "verification": verification,
+    "recognition": recognition,
     "lost_replies": lost_replies,
     "silence": silence,
     "interruptions": interruptions,
