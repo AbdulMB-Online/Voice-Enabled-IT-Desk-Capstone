@@ -1,12 +1,13 @@
 """Everything the page may show. It has no field for a name, a number, a reference or a note."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
 from deskagent.observability.dashboard import figures
+from deskagent.observability.dashboard.comparison import RunRow, compare
 from deskagent.observability.dashboard.config import DashboardConfig
-from deskagent.observability.dashboard.records import RunRecords
+from deskagent.observability.dashboard.records import NamedRun, RunRecords
 from deskagent.observability.dashboard.targets import Judged, judge
 
 
@@ -33,15 +34,22 @@ class Summary:
     skipped: Mapping[tuple[str, str], int]
     breakers: Mapping[tuple[str, str], int]
     rows: tuple[figures.CallRow, ...]
+    compared: tuple[RunRow, ...] = ()  # this run is one of them. Empty when there is no other
 
 
-def summarise(run: RunRecords, config: DashboardConfig) -> Summary:
+def summarise(
+    run: RunRecords,
+    config: DashboardConfig,
+    *,
+    name: str = "This run",
+    compared: Sequence[NamedRun] = (),
+) -> Summary:
     return Summary(
         mode=run.info.mode,
         calls=len(run.calls),
         finished=len(figures.finished(run)),
         traced=bool(run.events),
-        warnings=tuple(_warnings(run)),
+        warnings=(*_warnings(run), *_warnings_of(compared)),
         targets=judge(run, config),
         contained=figures.contained(run),
         outcomes=figures.outcomes(run),
@@ -51,14 +59,20 @@ def summarise(run: RunRecords, config: DashboardConfig) -> Summary:
         blocked=figures.blocked(run.events),
         injections=figures.injections(run.events),
         turn_times=figures.turn_times(run),
-        reply_times=figures.reply_times(run),
+        reply_times=figures.reply_times_with_live_calls(run),
         cost=figures.cost(run.events, config.prices),
         prices_checked=config.prices_checked,
         models=figures.models(run),
         skipped=figures.skipped(run),
         breakers=figures.breakers(run),
         rows=figures.rows(run, config.prices),
+        compared=compare(run, compared, config, name=name) if compared else (),
     )
+
+
+def _warnings_of(compared: Sequence[NamedRun]) -> Iterator[str]:
+    for each in compared:
+        yield from (f"{each.name}: {problem}" for problem in each.run.problems)
 
 
 def _warnings(run: RunRecords) -> Iterator[str]:

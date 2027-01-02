@@ -197,8 +197,17 @@ def _between(earlier: TraceEvent, later: TraceEvent) -> int:
 
 def reply_times(run: RunRecords) -> Spread | None:
     """How long callers on live calls waited. Empty when the run has no live calls."""
+    return spread(_replies(run))
+
+
+def reply_times_with_live_calls(run: RunRecords) -> Spread | None:
+    """The same, with the live calls that were made apart from the run."""
+    return spread(ms for each in (run, *run.live_calls) for ms in _replies(each))
+
+
+def _replies(run: RunRecords) -> list[int]:
     details = (event.detail for event in run.events)
-    return spread(each.reply_ms for each in details if isinstance(each, ReplyTimeTrace))
+    return [each.reply_ms for each in details if isinstance(each, ReplyTimeTrace)]
 
 
 def cost(events: Iterable[TraceEvent], prices: Mapping[str, Price]) -> Cost | None:
@@ -295,19 +304,23 @@ def _row(
         next_owner=entry.next_owner if entry else None,
         verification=entry.verification.value if entry else None,
         turns=sum(isinstance(event.detail, TurnTrace) for event in events),
-        seconds=_seconds(events),
+        seconds=call_seconds(events),
         cost=cost(events, prices),
         blocked=blocked(events),
         violations=violations,
     )
 
 
-def _seconds(events: Sequence[TraceEvent]) -> float | None:
+def call_seconds(events: Sequence[TraceEvent]) -> float | None:
     """From the call's start. The queue is read before that, and then the call waits its turn."""
+    held = call_span(events)
+    return None if held is None else (held[1] - held[0]).total_seconds()
+
+
+def call_span(events: Sequence[TraceEvent]) -> tuple[datetime, datetime] | None:
+    """When the call began, and when the last thing was done on it."""
     began = _began(events)
-    if began is None:
-        return None
-    return (_call_ended(events) - began).total_seconds()
+    return None if began is None else (began, _call_ended(events))
 
 
 def _call_ended(events: Sequence[TraceEvent]) -> datetime:

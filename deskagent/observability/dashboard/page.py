@@ -7,6 +7,7 @@ from itertools import pairwise, zip_longest
 from typing import TypeVar
 
 from deskagent.observability.dashboard import charts
+from deskagent.observability.dashboard.comparison import RunRow
 from deskagent.observability.dashboard.config import Measure, Target
 from deskagent.observability.dashboard.figures import CallRow, Cost, RoleUse
 from deskagent.observability.dashboard.style import STYLE
@@ -60,6 +61,7 @@ def render(summary: Summary, *, reload_seconds: int | None = None) -> str:
     sections = (
         _where(summary),
         _targets(summary.targets),
+        _compared(summary.compared),
         _counts("How calls ended", summary.outcomes),
         _counts("Who took over", summary.handoffs, named=False),
         _counts("Checking who the caller is", summary.verification),
@@ -201,6 +203,46 @@ def _targets(judged: Sequence[Judged]) -> str:
     return _section("Targets", f'<div class="scroll">{table}</div>', size="wide")
 
 
+def _compared(runs: Sequence[RunRow]) -> str:
+    """One row for each run, the oldest first. Without another run there is nothing to compare."""
+    if not runs:
+        return ""
+    heads = ("Run", "Made", "Mode", "Calls", "Right outcome", "Right ticket changes")
+    more = ("Turn time, 95th percentile", "Model cost", "Violations", "Targets met", "Gates")
+    table = _table((*heads, *more, "First-contact resolution"), map(_run, runs), map(_first, runs))
+    note = (
+        '<p class="quiet">Runs of other calls are not alike, so compare only those of the same '
+        "ones. Targets met leaves out live calls that were made apart from a run.</p>"
+    )
+    return _section("Runs compared", table + note, size="wide")
+
+
+def _run(row: RunRow) -> tuple[str, ...]:
+    began = row.began
+    return (
+        f"{row.name} (this run)" if row.this_run else row.name,
+        f"{began.day} {began:%b %Y, %H:%M} UTC" if began is not None else _DASH,
+        _in_words(row.mode),
+        f"{row.calls:,}{'' if row.same_calls else ', not the same calls'}",
+        _share(row.right_outcome),
+        _share(row.right_writes),
+        _DASH if row.turn_p95 is None else _ms(row.turn_p95),
+        _cost_of(row.cost) or _DASH,
+        _DASH if row.violations is None else f"{row.violations:,}",
+        f"{row.met} of {row.measured}",
+        {True: "Passed", False: "Failed", None: _DASH}[row.gates_passed],
+    )
+
+
+def _share(value: float | None) -> str:
+    return _DASH if value is None else f"{value:.1%}"
+
+
+def _first(row: RunRow) -> str:
+    """Drawn against the goal, as in the table of targets."""
+    return f"<td>{escape(_measured(row.first_contact) or _DASH)}{_meter(row.first_contact)}</td>"
+
+
 def _meter(judged: Judged) -> str:
     """This run against the goal. A share is drawn out of all calls, and anything else out of a
     quarter more than the larger of the two, so the goal is never at the very end."""
@@ -250,6 +292,10 @@ def _timed_out(count: int) -> str:
 def _note(judged: Judged) -> str:
     if judged.state is State.NOT_MEASURED:
         return judged.note or judged.target.why_not_measured
+    if judged.note:
+        return judged.note
+    if judged.counted is not None:
+        return f"{judged.counted.count:,} of {judged.counted.of:,}"
     if judged.timed_out:
         return _timed_out(judged.timed_out)
     left = judged.calls_left

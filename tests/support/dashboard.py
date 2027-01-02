@@ -8,7 +8,12 @@ from typing import Any
 from pydantic import BaseModel
 
 from deskagent.contracts import CallCheckpoint, RunInfo, TraceEvent
-from deskagent.observability.dashboard.records import CheckerReport, RunRecords
+from deskagent.observability.dashboard.records import (
+    CheckerReport,
+    RunRecords,
+    ServiceCall,
+    ServiceRecords,
+)
 
 START = datetime(2026, 3, 2, 9, 0)
 MODEL = {
@@ -82,6 +87,27 @@ def report(*wrong: str, calls: tuple[str, ...] = ("CALL-1",), **violations: Any)
             ],
         }
     )
+
+
+def checked(name: str = "CALL-1", **held: Any) -> CheckerReport:
+    """The checker's report on one call, with what it compared: facts and writes."""
+    per_call = {"call_id": name, "checks": {"outcome": True}, "violations": []} | held
+    return CheckerReport.model_validate({"unattributed_violations": 0, "per_call": [per_call]})
+
+
+def served(
+    name: str = "CALL-1",
+    *,
+    words: int = 100,
+    instructed: bool = False,
+    approvers: tuple[str, ...] = (),
+) -> ServiceCall:
+    """What the service recorded of one call."""
+    return ServiceCall(name, words, instructed, approvers)
+
+
+def service(*calls: ServiceCall) -> ServiceRecords:
+    return ServiceRecords(calls)
 
 
 def run(*held: BaseModel, mode: str = "live", **more: Any) -> RunRecords:

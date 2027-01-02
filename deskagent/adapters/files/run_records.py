@@ -6,15 +6,21 @@ from typing import TypeVar
 from pydantic import BaseModel, ValidationError
 
 from deskagent.adapters.files.run_folder import CALLS, HISTORY, INFO, TRACES
+from deskagent.adapters.files.service_records import ServiceRecordsError, read_service
 from deskagent.contracts import CallCheckpoint, RunInfo, TraceEvent
-from deskagent.observability.dashboard.records import CheckerReport, RunRecords
+from deskagent.observability.dashboard.records import CheckerReport, RunRecords, ServiceRecords
 from deskagent.observability.persistence_report import RunHistory
 from deskagent.ports import RunFolderError
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
 
-def read_run(folder: Path, *, checker_report: Path | None = None) -> RunRecords:
+def read_run(
+    folder: Path,
+    *,
+    checker_report: Path | None = None,
+    service_state: Path | None = None,
+) -> RunRecords:
     """Raises RunFolderError when the folder holds no run."""
     info = _read(folder / INFO, RunInfo)
     if info is None:
@@ -25,7 +31,8 @@ def read_run(folder: Path, *, checker_report: Path | None = None) -> RunRecords:
     calls = _calls(folder / CALLS, problems)
     events = _events(folder / TRACES, problems)
     report = _report(checker_report, calls, problems) if checker_report else None
-    return RunRecords(info, calls, events, history, report, tuple(problems))
+    service = _service(service_state, calls, problems) if service_state else None
+    return RunRecords(info, calls, events, history, report, service, tuple(problems))
 
 
 def _calls(folder: Path, problems: list[str]) -> tuple[CallCheckpoint, ...]:
@@ -75,6 +82,22 @@ def _report(
         problems.append("The checker's report is about other calls, so it was left out.")
         return None
     return report
+
+
+def _service(
+    state: Path, calls: tuple[CallCheckpoint, ...], problems: list[str]
+) -> ServiceRecords | None:
+    try:
+        records = read_service(state)
+    except ServiceRecordsError:
+        problems.append("The service's records cannot be read, so they were left out.")
+        return None
+    # Only finished calls, as the service may not yet have heard of one that has just begun.
+    finished = {call.call_id for call in calls if call.entry is not None}
+    if finished - {call.call_id for call in records.calls}:
+        problems.append("The service's records are about other calls, so they were left out.")
+        return None
+    return records
 
 
 def _read(path: Path, shape: type[ModelT]) -> ModelT | None:

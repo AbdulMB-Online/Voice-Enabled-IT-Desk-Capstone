@@ -110,9 +110,10 @@ def checker(
     return _read(report)
 
 
-def dashboard(run_dir: Path, report: Path, log: Path) -> Path | None:
+def dashboard(run_dir: Path, report: Path, state: Path, log: Path) -> Path | None:
     """One page about the run, or None. A page that cannot be made never costs a run its score."""
     where = ["--run-dir", str(run_dir.resolve()), "--checker-report", str(report.resolve())]
+    where += ["--service-state", str(state.resolve())]
     try:
         with log.open("w", encoding="utf-8") as output:
             made = subprocess.run(

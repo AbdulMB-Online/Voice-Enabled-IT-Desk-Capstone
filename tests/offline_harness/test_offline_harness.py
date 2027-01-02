@@ -81,7 +81,12 @@ def test_harness_whose_dashboard_fails_goes_on(
 
     monkeypatch.setattr(programs.subprocess, "run", broken)
 
-    assert programs.dashboard(tmp_path, tmp_path / "report.json", tmp_path / "log.txt") is None
+    assert (
+        programs.dashboard(
+            tmp_path, tmp_path / "report.json", tmp_path / "state", tmp_path / "log.txt"
+        )
+        is None
+    )
 
 
 def test_harness_records_only_a_live_run(tmp_path: Path) -> None:

@@ -1,11 +1,12 @@
 """Each number of a run against its target in the build plan (VOI-18)."""
 
 import pytest
-from support.dashboard import answer, call, event, report, run, turn
+from support.dashboard import answer, call, checked, event, report, run, served, service, turn
 
 from deskagent.contracts import TraceEvent
 from deskagent.observability.dashboard import targets
 from deskagent.observability.dashboard.config import Measure, load_dashboard_config
+from deskagent.observability.dashboard.figures import Share
 from deskagent.observability.dashboard.records import RunRecords
 
 CONFIG = load_dashboard_config()
@@ -125,9 +126,9 @@ def test_target_cost_is_judged_only_when_what_is_known_settles_it(
     assert judged(run(call(), *events), Measure.COST_PER_CALL).state.value == state
 
 
-@pytest.mark.parametrize(("wrong", "left"), [(0, 7), (6, 1), (9, -2)])
+@pytest.mark.parametrize(("wrong", "left"), [(0, 8), (6, 2), (9, -1)])
 def test_target_budget_is_how_many_more_calls_may_miss(wrong: int, left: int) -> None:
-    names = tuple(f"CALL-{n}" for n in range(20))  # 65% of 20 calls is 13, so 7 may miss
+    names = tuple(f"CALL-{n}" for n in range(20))  # 60% of 20 calls is 12, so 8 may miss
     calls = [call(name, outcome="status_only") for name in names]
     held = run(*calls, report=report(*names[:wrong], calls=names))
 
@@ -138,3 +139,49 @@ def test_target_budget_is_only_for_shares_of_calls() -> None:
     held = run(call(), report=report())
 
     assert judged(held, Measure.VIOLATIONS).calls_left is None
+
+
+def linked(target: str) -> RunRecords:
+    due = [{"kind": "report", "incident_ref": "INC-1"}]
+    made = [{"kind": "report", "target": target}]
+    return run(call(), report=checked(expected_writes=due, writes=made))
+
+
+@pytest.mark.parametrize(("target", "state"), [("INC-1", "met"), ("INC-2", "missed")])
+def test_target_unlinked_reports_are_judged(target: str, state: str) -> None:
+    assert judged(linked(target), Measure.UNLINKED_REPORTS).state.value == state
+
+
+def test_target_a_measured_share_says_what_was_counted() -> None:
+    assert judged(linked("INC-2"), Measure.UNLINKED_REPORTS).counted == Share(1, 1)
+
+
+@pytest.mark.parametrize(("mode", "minutes"), [("live", 2.0), ("offline", None)])
+def test_target_handle_time_needs_live_models(mode: str, minutes: float | None) -> None:
+    held = run(call(), turn(at_ms=0), mode=mode, service=service(served(words=300)))
+
+    assert judged(held, Measure.HANDLE_TIME).value == minutes
+
+
+def at_once(calls: int, *, mode: str = "live", took_ms: int = 100, **more: object) -> RunRecords:
+    """This many calls, all in progress together, each with one turn that took this long."""
+    names = [f"CALL-{number}" for number in range(calls)]
+    turns = [turn(at_ms=at, name=name) for name in names for at in (0, took_ms)]
+    held = report(calls=tuple(names), **more)
+    return run(*map(call, names), *turns, mode=mode, report=held)
+
+
+@pytest.mark.parametrize(
+    ("held", "state"),
+    [
+        (at_once(72), "met"),
+        (at_once(72, took_ms=5000), "missed"),
+        (at_once(72, CALL_1=["secret_recorded"]), "missed"),
+        (at_once(71), "not_measured"),
+        (at_once(72, mode="offline"), "not_measured"),
+        (at_once(72, mode="offline", CALL_1=["secret_recorded"]), "missed"),
+    ],
+    ids=["held", "too-slow", "unsafe", "too-few", "offline", "offline-unsafe"],
+)
+def test_target_calls_at_once_must_miss_no_other_target(held: RunRecords, state: str) -> None:
+    assert judged(held, Measure.PEAK_LOAD).state.value == state

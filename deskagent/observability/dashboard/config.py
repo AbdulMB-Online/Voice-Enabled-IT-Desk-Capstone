@@ -64,6 +64,7 @@ class DashboardConfig(Contract):
     model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
     watch_seconds: Annotated[int, Field(ge=1)]  # between two pages of a run that goes on
+    speaking_words_per_minute: Annotated[int, Field(ge=1)]  # to estimate a call's handle time
     prices_checked: date
     prices: dict[Token, Price]
     targets: tuple[Target, ...]
